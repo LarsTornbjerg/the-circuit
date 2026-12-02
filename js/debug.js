@@ -87,7 +87,23 @@ window.Circuit = window.Circuit || {};
       n: [[1, 0, 2, 1], [0, 0, 2, 2], [0, 0, 0, 1], [0, 0, 1, 1]],
       'mini-4': [[1, 2, 2, 1], [2, 1, 1, 0], [1, 0, 1, 1]],
       // Layer 3: mini-2 swaps mini-1 out of its walled-in corner (see js/levels.js).
-      top: [[1, 0, 'up'], [0, 1, 0, 2], [2, 1, 0, 0], [2, 1, 'left'], [2, 0, 'up']],
+      'layer-3a': [[1, 0, 'up'], [0, 1, 0, 2], [2, 1, 0, 0], [2, 1, 'left'], [2, 0, 'up']],
+      // The rotation layer 3 (milestone 18): everything turns.
+      // Mini-5 needs `o` as a left + bottom corner, not its easier straight.
+      o: [[1, 0, 'turn'], [2, 0, 'turn'], [2, 1, 'turn']],
+      p: [[1, 1, 'turn'], [1, 2, 'turn'], [2, 2, 'turn']],
+      q: [[0, 1, 'turn'], [1, 1, 'turn'], [1, 1, 'turn'], [1, 2, 'turn']],
+      'mini-5': [[2, 1, 'turn'], [1, 2, 'turn'], [2, 0, 'turn'], [2, 2, 'turn']],
+      // Mini-6 needs `r` as a top + left corner, not its easier straight.
+      r: [[0, 1, 'turn'], [0, 1, 'turn'], [0, 1, 'turn'], [0, 0, 'turn']],
+      s: [[1, 1, 'turn'], [2, 1, 'turn'], [2, 2, 'turn'], [1, 2, 'turn']],
+      t: [[1, 1, 'turn'], [0, 1, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn']],
+      'mini-6': [[0, 1, 'turn'], [1, 2, 'turn'], [2, 0, 'turn'], [2, 0, 'turn'], [0, 2, 'turn']],
+      'layer-3b': [[0, 1, 'turn'], [1, 1, 'turn'], [1, 2, 'turn']],
+      // Layer 4: the rotation tile turns, the old layer 3 slides into place.
+      'layer-4': [[0, 0, 'down'], [2, 0, 'right'], [0, 2, 'down'], [1, 1, 'turn'], [1, 1, 'turn']],
+      // Layer 5: points of different types; the path turns up to the top point (see js/levels.js).
+      top: [[2, 1, 'left'], [2, 0, 'up'], [2, 2, 1, 1], [0, 1, 'turn']],
     },
     'rotation-1': {
       r1: [[1, 0, 'turn'], [1, 2, 'turn']],

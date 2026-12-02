@@ -7,7 +7,8 @@
 //   set         - the level set it belongs to: '5x5', '3x3' or 'rotation' (one button
 //                 each in the main menu, see C.menuItems in js/flow.js)
 //   firstPuzzle - the id of the sub-puzzle the game opens on
-//   puzzle      - the top layer (layer 3, whose tiles are whole overviews)
+//   puzzle      - the top layer (layer 3 in level 1, whose tiles are whole
+//                 overviews; layer 5 in the 3x3 level)
 // A puzzle has a `name` (shown above the grid), `points`, `blocked` and
 // `cells`, and a `size` (3 for a 3x3 grid; left out, it is 5). Each cell holds either a `piece` (a piece name from js/pieces.js)
 // or a whole `puzzle` with an `id`.
@@ -659,446 +660,756 @@ window.Circuit.LEVELS = [
   // as level 1, but every grid is 3x3 (`size: 3`): the sub-puzzles, the
   // overviews and layer 3. In a 3x3 grid the points sit in the middle cell of
   // each edge, and rows and columns run 0-2.
+  //
+  // Milestone 18 added two layers on top, so this level has 5:
+  //   layer 5  Mini World    - points of different types
+  //   layer 4  Mini Stage    - the old layer 3 (layer-3a) and a rotation one (layer-3b)
+  //   layer 3  Mini Level 1  - unchanged (layer-3a) / Mini Level 2, all rotation (layer-3b)
+  //   layer 2  overviews     - mini-1 to mini-4 / rotation overviews mini-5, mini-6
+  //   layer 1  sub-puzzles   - a to n / rotation puzzles o to t
+  // Up to layer 4 every puzzle's points have one type, the type of what moves
+  // inside it (green points hold rotation pieces or tiles). Layer 5 is the
+  // first to mix types.
   // ---------------------------------------------------------------------------
   {
     id: 'mini-1',
     set: '3x3',
     firstPuzzle: 'a',
     puzzle: {
-      name: 'Mini Level 1',
+      name: 'Mini World',
       size: 3,
-      // Layer 3. The same four kinds of overview as level 1: two regular
-      // ones (mini-1 and mini-3) and two swap overviews (mini-2 and mini-4),
-      // plus one plain corner.
+      // Layer 5, the top (milestone 18). Its tile is the whole of layer 4.
+      // It is the first puzzle whose points have different types:
+      // left and top are slide (blue), right is swap (amber) and bottom is
+      // rotate (green). A connection only joins points of one type, so the
+      // only connection that counts is left + top.
       //
-      //   row 0:  .  2  1        1 = mini-1 (left + right)
-      //   row 1:  ┘  #  3        2 = mini-2 (swap, left + bottom)
-      //   row 2:  .  4  #        3 = mini-3 (top + right)
-      //                          4 = mini-4 (swap, right + bottom)
-      //                          ┘ = a plain corner
+      //   row 0:  .  =  .        4 = layer-4 (a slide tile, left + right)
+      //   row 1:  .  -  -        = = a rotation straight (green)
+      //   row 2:  .  4  ┘        - = plain straights, ┘ = a swap corner (amber)
       //
-      // The trick: mini-1 starts walled in. Swap tiles never slide, so mini-2
-      // beside it never moves out of the way, and mini-3 below it is boxed
-      // in by blocked cells and mini-1 itself. So mini-1 can never slide out:
-      // a swap overview has to swap it out. The solution (5 moves):
-      //   1. the corner slides up into [0, 0].
-      //   2. mini-2 swaps with mini-1 (mini-1 lands at [0, 1]).
-      //   3. mini-4 swaps with the corner (the corner lands at [2, 1]).
-      //   4. the corner slides left, then up into [1, 0].
-      // The path then runs over the top: left - the corner up - mini-4 -
-      // mini-1 - mini-2 down - mini-3 right - right.
-      points: ['left', 'right'],
-      blocked: [[1, 1], [2, 2]],
+      // The trap: once layer-4 slides into [1, 0], row 1 is a straight line
+      // from the left point to the right one, but it never lights, because
+      // the right point is a swap point. The path has to turn up to the top
+      // point instead. The solution (4 moves, every kind of move):
+      //   1. layer-4 slides left, then up into [1, 0].
+      //   2. the swap corner swaps with the straight in the centre.
+      //   3. the rotation straight at [0, 1] turns once, to a vertical.
+      // The path: left - layer-4 - the corner up - the rotation straight - top.
+      // Connecting this layer does nothing yet.
+      points: ['top', 'right', 'bottom', 'left'],
+      types: { right: 'swap', bottom: 'rotate' },
+      blocked: [],
       cells: [
         {
-          at: [0, 2],
-          id: 'mini-1',
-          puzzle: {
-            name: 'Mini Circuit',
-            size: 3,
-            // The first overview. The centre is blocked, so a straight `a`
-            // leads nowhere: the path dips down and comes back up the right:
-            //
-            //   row 0:  .  e  .        a = left+bottom   d = left+top
-            //   row 1:  a  #  d        b = top+right     e = right+bottom
-            //   row 2:  b  c  .        c = left+right
-            //
-            // Solution (3 slides): d down, then e right and down.
-            // The twist (like level 1): a's easiest shape is a straight
-            // (2 moves), so the player re-solves it as a left + bottom corner
-            // (3 moves). Sub-puzzles (fewest moves): a 2 (corner 3), b 2,
-            // c 3, d 4, e 5.
-            points: ['left', 'right'],
-            blocked: [[1, 1]],
-            cells: [
-              {
-                at: [1, 0],
-                id: 'a',
-                // The first puzzle the player sees.
-                // Easiest: the straight at [0, 1] right then down -> left + right (2 moves).
-                // Harder: left + bottom. The straight in the middle right, the
-                // corner up, the vertical right (3 moves). The overview needs this one.
-                puzzle: {
-                  name: 'Tiny Light',
-                  size: 3,
-                  points: ['left', 'right', 'bottom'],
-                  blocked: [],
-                  cells: [
-                    { at: [1, 0], piece: 'straight-h' },
-                    { at: [0, 1], piece: 'straight-h' },
-                    { at: [1, 1], piece: 'straight-h' },
-                    { at: [2, 1], piece: 'corner-bottom-left' },
-                    { at: [2, 0], piece: 'straight-v' },
-                  ],
-                },
-              },
-              {
-                at: [2, 0],
-                id: 'b',
-                // A tile that is a corner. Top + right in 2 moves: the
-                // vertical at [0, 0] right, the straight at [0, 2] down.
-                puzzle: {
-                  name: 'Small Turn',
-                  size: 3,
-                  points: ['top', 'right'],
-                  blocked: [],
-                  cells: [
-                    { at: [0, 0], piece: 'straight-v' },
-                    { at: [1, 1], piece: 'corner-top-right' },
-                    { at: [0, 2], piece: 'straight-h' },
-                    { at: [2, 1], piece: 'straight-h' },
-                  ],
-                },
-              },
-              {
-                at: [2, 1],
-                id: 'c',
-                // The straights sit one row too low, and the top point is a
-                // red herring. Left + right in 3 moves: the straight in the
-                // middle left, then the two in row 2 up.
-                puzzle: {
-                  name: 'Step Up',
-                  size: 3,
-                  points: ['top', 'left', 'right'],
-                  blocked: [],
-                  cells: [
-                    { at: [1, 1], piece: 'straight-h' },
-                    { at: [2, 1], piece: 'straight-h' },
-                    { at: [2, 2], piece: 'straight-h' },
-                    { at: [0, 1], piece: 'straight-v' },
-                    { at: [0, 2], piece: 'straight-v' },
-                  ],
-                },
-              },
-              {
-                at: [1, 2],
-                id: 'd',
-                // The corner has to get past a vertical. Left + top in 4
-                // moves: the vertical at [2, 1] up, the corner right, the
-                // vertical (now at [1, 1]) right, the corner up.
-                puzzle: {
-                  name: 'Squeeze',
-                  size: 3,
-                  points: ['left', 'top'],
-                  blocked: [[2, 2]],
-                  cells: [
-                    { at: [0, 2], piece: 'straight-h' },
-                    { at: [2, 0], piece: 'corner-left-top' },
-                    { at: [0, 1], piece: 'straight-v' },
-                    { at: [2, 1], piece: 'straight-v' },
-                    { at: [1, 0], piece: 'straight-h' },
-                  ],
-                },
-              },
-              {
-                at: [0, 1],
-                id: 'e',
-                // The hardest one here. Right + bottom in 5 moves: the
-                // straight in the middle down then right, the corner left, the
-                // straight (now at [2, 2]) up, the vertical at [2, 0] right.
-                puzzle: {
-                  name: 'Tight Spot',
-                  size: 3,
-                  points: ['right', 'bottom'],
-                  blocked: [[0, 0]],
-                  cells: [
-                    { at: [1, 1], piece: 'straight-h' },
-                    { at: [1, 2], piece: 'corner-right-bottom' },
-                    { at: [2, 0], piece: 'straight-v' },
-                    { at: [1, 0], piece: 'corner-left-top' },
-                    { at: [0, 2], piece: 'straight-h' },
-                    { at: [0, 1], piece: 'straight-v' },
-                  ],
-                },
-              },
-            ],
-          },
-        },
-        {
-          at: [0, 1],
-          id: 'mini-2',
-          // The first swap overview: swap points and swap pieces all the way down.
-          puzzle: {
-            name: 'Mini Swap',
-            size: 3,
-            // The occupied cells are the route: along row 1, down at the
-            // right, and back left to the bottom point:
-            //
-            //   row 1:  -  h  g        start (- = a plain straight)
-            //   row 2:  .  f  -
-            //
-            // It needs f (left + bottom) at [1, 2], g (left + top) at [2, 2],
-            // h (right + bottom) at [2, 1] and the plain straights in row 1.
-            // Solution (3 swaps): f with g, then g (now at [2, 1]) with h,
-            // then g (now at [1, 1]) with the straight at [2, 2]. The twist: f's easiest shape is a straight (1 swap), but
-            // there is no other left + bottom corner, so f is re-solved as a
-            // corner (2 swaps). Sub-puzzles: f 1 (corner 2), g 2, h 3.
-            points: ['left', 'bottom'],
-            types: { left: 'swap', bottom: 'swap' },
-            blocked: [],
-            cells: [
-              {
-                at: [2, 1],
-                id: 'f',
-                // Swapping, small. Easiest: swap the vertical in the middle
-                // with the straight below -> left + right (1 swap).
-                // Harder: left + bottom. Swap the vertical with the corner,
-                // then the vertical (now at [2, 2]) with the straight at
-                // [2, 1] (2 swaps). The swap overview needs the corner.
-                puzzle: {
-                  name: 'Either Way',
-                  size: 3,
-                  points: ['left', 'right', 'bottom'],
-                  types: { left: 'swap', right: 'swap', bottom: 'swap' },
-                  blocked: [],
-                  cells: [
-                    { at: [1, 0], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 1], piece: 'straight-v', type: 'swap' },
-                    { at: [1, 2], piece: 'straight-h', type: 'swap' },
-                    { at: [2, 2], piece: 'corner-bottom-left', type: 'swap' },
-                    { at: [2, 1], piece: 'straight-h', type: 'swap' },
-                  ],
-                },
-              },
-              {
-                at: [1, 2],
-                id: 'g',
-                // Two pairs in the wrong places. Left + top in 2 swaps: the
-                // corner with the vertical in the middle, then the vertical
-                // at [1, 0] with the straight at [0, 1].
-                puzzle: {
-                  name: 'Pairs',
-                  size: 3,
-                  points: ['left', 'top'],
-                  types: { left: 'swap', top: 'swap' },
-                  blocked: [],
-                  cells: [
-                    { at: [2, 2], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 2], piece: 'corner-left-top', type: 'swap' },
-                    { at: [1, 0], piece: 'straight-v', type: 'swap' },
-                    { at: [0, 1], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 1], piece: 'straight-v', type: 'swap' },
-                  ],
-                },
-              },
-              {
-                at: [1, 1],
-                id: 'h',
-                // A ring of four: every piece on the route is one place off.
-                // Right + bottom in 3 swaps: the piece at [1, 0] swaps with
-                // [1, 2], then with [1, 1], then with [2, 1].
-                puzzle: {
-                  name: 'Ring Road',
-                  size: 3,
-                  points: ['right', 'bottom'],
-                  types: { right: 'swap', bottom: 'swap' },
-                  blocked: [],
-                  cells: [
-                    { at: [1, 0], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 2], piece: 'corner-right-bottom', type: 'swap' },
-                    { at: [1, 1], piece: 'straight-v', type: 'swap' },
-                    { at: [2, 1], piece: 'corner-left-top', type: 'swap' },
-                    { at: [2, 2], piece: 'straight-v', type: 'swap' },
-                    { at: [0, 0], piece: 'straight-h', type: 'swap' },
-                  ],
-                },
-              },
-              { at: [1, 0], piece: 'straight-h', type: 'swap' },
-              { at: [2, 2], piece: 'straight-h', type: 'swap' },
-            ],
-          },
-        },
-        {
-          at: [1, 2],
-          id: 'mini-3',
-          puzzle: {
-            name: 'Mini Turn',
-            size: 3,
-            // The second regular overview: everything slides. The path runs
-            // from the top point down to the centre and turns right:
-            //
-            //   row 0:  .  .  j        i = top+right    j = top+bottom
-            //   row 1:  .  k  ┘        k = left+right   ┘ = a plain corner
-            //   row 2:  .  i  .
-            //
-            // Solution (4 slides): j left, the corner up (out of the way),
-            // k right, i up. The twist: i's easiest shape is a vertical
-            // straight (2 moves), but there is no other corner, so it is
-            // re-solved as a top + right corner (4 moves).
-            // Sub-puzzles: i 2 (corner 4), j 3, k 4.
-            points: ['top', 'right'],
-            blocked: [],
-            cells: [
-              {
-                at: [2, 1],
-                id: 'i',
-                // A twist like tile a. Easiest: the straight in the middle
-                // right, then the vertical at [1, 0] right -> top + bottom
-                // (2 moves). Harder: top + right. The vertical at [2, 1]
-                // right, the corner right, the straight in the middle right,
-                // the corner up (4 moves). The overview needs the corner.
-                puzzle: {
-                  name: 'Second Guess',
-                  size: 3,
-                  points: ['top', 'right', 'bottom'],
-                  blocked: [],
-                  cells: [
-                    { at: [2, 1], piece: 'straight-v' },
-                    { at: [1, 0], piece: 'straight-v' },
-                    { at: [0, 1], piece: 'straight-v' },
-                    { at: [2, 0], piece: 'corner-top-right' },
-                    { at: [0, 2], piece: 'straight-h' },
-                    { at: [1, 1], piece: 'straight-h' },
-                  ],
-                },
-              },
-              {
-                at: [0, 2],
-                id: 'j',
-                // Three verticals, none in the middle column. Top + bottom in
-                // 3 moves: the vertical at [0, 1] down, then the verticals at
-                // [2, 0] and [0, 0] right.
-                puzzle: {
-                  name: 'Line Up',
-                  size: 3,
-                  points: ['top', 'bottom'],
-                  blocked: [[1, 0]],
-                  cells: [
-                    { at: [0, 1], piece: 'straight-v' },
-                    { at: [2, 0], piece: 'straight-v' },
-                    { at: [0, 0], piece: 'straight-v' },
-                    { at: [2, 2], piece: 'straight-h' },
-                    { at: [0, 2], piece: 'straight-h' },
-                  ],
-                },
-              },
-              {
-                at: [1, 1],
-                id: 'k',
-                // A vertical in the way and a corner below. Left + right in 4
-                // moves: the vertical at [1, 2] down, the two straights in
-                // row 1 right, the straight at [2, 0] up.
-                puzzle: {
-                  name: 'Shift Right',
-                  size: 3,
-                  points: ['left', 'right'],
-                  blocked: [[0, 0]],
-                  cells: [
-                    { at: [1, 0], piece: 'straight-h' },
-                    { at: [1, 1], piece: 'straight-h' },
-                    { at: [2, 0], piece: 'straight-h' },
-                    { at: [1, 2], piece: 'straight-v' },
-                    { at: [0, 2], piece: 'straight-v' },
-                    { at: [2, 1], piece: 'corner-left-top' },
-                  ],
-                },
-              },
-              { at: [1, 2], piece: 'corner-left-top' },
-            ],
-          },
-        },
-        {
           at: [2, 1],
-          id: 'mini-4',
-          // The second swap overview.
+          id: 'layer-4',
           puzzle: {
-            name: 'Mini Swap Back',
+            name: 'Mini Stage',
             size: 3,
-            // The route is the occupied cells from the right point to the
-            // bottom one:
+            // Layer 4 (milestone 18). Its tiles are whole layer-3 puzzles: the
+            // old layer 3 (layer-3a, a slide tile) and the rotation layer 3
+            // (layer-3b, a rotation tile). The plain corners slide.
             //
-            //   row 0:  .  .  └        start: n = top+bottom,
-            //   row 1:  n  ┘  l        l = right+bottom, m = left+right,
-            //   row 2:  .  m  .        └ ┘ = plain corners (spares)
+            //   row 0:  A  .  ┌        A = layer-3a (left + right)
+            //   row 1:  .  B  .        B = layer-3b (rotation, top + right)
+            //   row 2:  └  .  ┘
             //
-            // It needs m at [1, 2], l at [1, 1] and n at [2, 1].
-            // Solution (3 swaps): l with m, l (now at [2, 1]) with n, then l
-            // (now at [1, 0]) with the plain corner at [1, 1].
-            // The twist: l's easiest shape is a straight (1 swap), but there
-            // is no other right + bottom corner, so l is re-solved as a corner
-            // (2 swaps). Sub-puzzles: l 1 (corner 2), m 3, n 4.
-            points: ['right', 'bottom'],
-            types: { right: 'swap', bottom: 'swap' },
+            // The rotation tile never moves, so the path has to run through
+            // the centre: there is no bottom + left corner for a path around
+            // it. The solution (5 moves: 3 slides, 2 turns):
+            //   1. layer-3a slides down into [1, 0].
+            //   2. layer-3b turns twice, from top + right to left + bottom.
+            //   3. the corner at [2, 0] slides right, the one at [0, 2] down.
+            // The path: left - A - B down - [2, 1] right - [2, 2] up - [1, 2] right.
+            points: ['left', 'right'],
             blocked: [],
             cells: [
               {
-                at: [1, 2],
-                id: 'l',
-                // A twist like tile f. Easiest: swap the vertical at [1, 2]
-                // with the straight at [0, 1] -> left + right (1 swap).
-                // Harder: right + bottom. Swap the straight in the middle with
-                // the vertical, then the vertical (now in the middle) with the
-                // corner (2 swaps). The overview needs the corner.
+                at: [0, 0],
+                id: 'layer-3a',
+                // The old layer 3 (milestone 13), unchanged.
                 puzzle: {
-                  name: 'Other Way',
+                  name: 'Mini Level 1',
                   size: 3,
-                  points: ['left', 'right', 'bottom'],
-                  types: { left: 'swap', right: 'swap', bottom: 'swap' },
-                  blocked: [],
-                  cells: [
-                    { at: [1, 0], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 1], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 2], piece: 'straight-v', type: 'swap' },
-                    { at: [2, 1], piece: 'corner-right-bottom', type: 'swap' },
-                    { at: [0, 1], piece: 'straight-h', type: 'swap' },
-                  ],
-                },
-              },
-              {
-                at: [2, 1],
-                id: 'm',
-                // A dip: the path runs along row 1, down into row 2 and back
-                // up to the right point. Left + right in 3 swaps: the straight
-                // at [2, 2] with the corner at [0, 0], the vertical in the
-                // middle with the corner at [0, 2], then the corners at
-                // [2, 2] and [2, 1].
-                puzzle: {
-                  name: 'Dip',
-                  size: 3,
+                  // Layer 3. The same four kinds of overview as level 1: two regular
+                  // ones (mini-1 and mini-3) and two swap overviews (mini-2 and mini-4),
+                  // plus one plain corner.
+                  //
+                  //   row 0:  .  2  1        1 = mini-1 (left + right)
+                  //   row 1:  ┘  #  3        2 = mini-2 (swap, left + bottom)
+                  //   row 2:  .  4  #        3 = mini-3 (top + right)
+                  //                          4 = mini-4 (swap, right + bottom)
+                  //                          ┘ = a plain corner
+                  //
+                  // The trick: mini-1 starts walled in. Swap tiles never slide, so mini-2
+                  // beside it never moves out of the way, and mini-3 below it is boxed
+                  // in by blocked cells and mini-1 itself. So mini-1 can never slide out:
+                  // a swap overview has to swap it out. The solution (5 moves):
+                  //   1. the corner slides up into [0, 0].
+                  //   2. mini-2 swaps with mini-1 (mini-1 lands at [0, 1]).
+                  //   3. mini-4 swaps with the corner (the corner lands at [2, 1]).
+                  //   4. the corner slides left, then up into [1, 0].
+                  // The path then runs over the top: left - the corner up - mini-4 -
+                  // mini-1 - mini-2 down - mini-3 right - right.
                   points: ['left', 'right'],
-                  types: { left: 'swap', right: 'swap' },
-                  blocked: [[0, 1]],
+                  blocked: [[1, 1], [2, 2]],
                   cells: [
-                    { at: [2, 2], piece: 'straight-h', type: 'swap' },
-                    { at: [1, 1], piece: 'straight-v', type: 'swap' },
-                    { at: [0, 0], piece: 'corner-top-right', type: 'swap' },
-                    { at: [0, 2], piece: 'corner-bottom-left', type: 'swap' },
-                    { at: [2, 1], piece: 'corner-left-top', type: 'swap' },
-                    { at: [1, 2], piece: 'corner-right-bottom', type: 'swap' },
-                    { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                    {
+                      at: [0, 2],
+                      id: 'mini-1',
+                      puzzle: {
+                        name: 'Mini Circuit',
+                        size: 3,
+                        // The first overview. The centre is blocked, so a straight `a`
+                        // leads nowhere: the path dips down and comes back up the right:
+                        //
+                        //   row 0:  .  e  .        a = left+bottom   d = left+top
+                        //   row 1:  a  #  d        b = top+right     e = right+bottom
+                        //   row 2:  b  c  .        c = left+right
+                        //
+                        // Solution (3 slides): d down, then e right and down.
+                        // The twist (like level 1): a's easiest shape is a straight
+                        // (2 moves), so the player re-solves it as a left + bottom corner
+                        // (3 moves). Sub-puzzles (fewest moves): a 2 (corner 3), b 2,
+                        // c 3, d 4, e 5.
+                        points: ['left', 'right'],
+                        blocked: [[1, 1]],
+                        cells: [
+                          {
+                            at: [1, 0],
+                            id: 'a',
+                            // The first puzzle the player sees.
+                            // Easiest: the straight at [0, 1] right then down -> left + right (2 moves).
+                            // Harder: left + bottom. The straight in the middle right, the
+                            // corner up, the vertical right (3 moves). The overview needs this one.
+                            puzzle: {
+                              name: 'Tiny Light',
+                              size: 3,
+                              points: ['left', 'right', 'bottom'],
+                              blocked: [],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h' },
+                                { at: [0, 1], piece: 'straight-h' },
+                                { at: [1, 1], piece: 'straight-h' },
+                                { at: [2, 1], piece: 'corner-bottom-left' },
+                                { at: [2, 0], piece: 'straight-v' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [2, 0],
+                            id: 'b',
+                            // A tile that is a corner. Top + right in 2 moves: the
+                            // vertical at [0, 0] right, the straight at [0, 2] down.
+                            puzzle: {
+                              name: 'Small Turn',
+                              size: 3,
+                              points: ['top', 'right'],
+                              blocked: [],
+                              cells: [
+                                { at: [0, 0], piece: 'straight-v' },
+                                { at: [1, 1], piece: 'corner-top-right' },
+                                { at: [0, 2], piece: 'straight-h' },
+                                { at: [2, 1], piece: 'straight-h' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [2, 1],
+                            id: 'c',
+                            // The straights sit one row too low, and the top point is a
+                            // red herring. Left + right in 3 moves: the straight in the
+                            // middle left, then the two in row 2 up.
+                            puzzle: {
+                              name: 'Step Up',
+                              size: 3,
+                              points: ['top', 'left', 'right'],
+                              blocked: [],
+                              cells: [
+                                { at: [1, 1], piece: 'straight-h' },
+                                { at: [2, 1], piece: 'straight-h' },
+                                { at: [2, 2], piece: 'straight-h' },
+                                { at: [0, 1], piece: 'straight-v' },
+                                { at: [0, 2], piece: 'straight-v' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 2],
+                            id: 'd',
+                            // The corner has to get past a vertical. Left + top in 4
+                            // moves: the vertical at [2, 1] up, the corner right, the
+                            // vertical (now at [1, 1]) right, the corner up.
+                            puzzle: {
+                              name: 'Squeeze',
+                              size: 3,
+                              points: ['left', 'top'],
+                              blocked: [[2, 2]],
+                              cells: [
+                                { at: [0, 2], piece: 'straight-h' },
+                                { at: [2, 0], piece: 'corner-left-top' },
+                                { at: [0, 1], piece: 'straight-v' },
+                                { at: [2, 1], piece: 'straight-v' },
+                                { at: [1, 0], piece: 'straight-h' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [0, 1],
+                            id: 'e',
+                            // The hardest one here. Right + bottom in 5 moves: the
+                            // straight in the middle down then right, the corner left, the
+                            // straight (now at [2, 2]) up, the vertical at [2, 0] right.
+                            puzzle: {
+                              name: 'Tight Spot',
+                              size: 3,
+                              points: ['right', 'bottom'],
+                              blocked: [[0, 0]],
+                              cells: [
+                                { at: [1, 1], piece: 'straight-h' },
+                                { at: [1, 2], piece: 'corner-right-bottom' },
+                                { at: [2, 0], piece: 'straight-v' },
+                                { at: [1, 0], piece: 'corner-left-top' },
+                                { at: [0, 2], piece: 'straight-h' },
+                                { at: [0, 1], piece: 'straight-v' },
+                              ],
+                            },
+                          },
+                        ],
+                      },
+                    },
+                    {
+                      at: [0, 1],
+                      id: 'mini-2',
+                      // The first swap overview: swap points and swap pieces all the way down.
+                      puzzle: {
+                        name: 'Mini Swap',
+                        size: 3,
+                        // The occupied cells are the route: along row 1, down at the
+                        // right, and back left to the bottom point:
+                        //
+                        //   row 1:  -  h  g        start (- = a plain straight)
+                        //   row 2:  .  f  -
+                        //
+                        // It needs f (left + bottom) at [1, 2], g (left + top) at [2, 2],
+                        // h (right + bottom) at [2, 1] and the plain straights in row 1.
+                        // Solution (3 swaps): f with g, then g (now at [2, 1]) with h,
+                        // then g (now at [1, 1]) with the straight at [2, 2]. The twist: f's easiest shape is a straight (1 swap), but
+                        // there is no other left + bottom corner, so f is re-solved as a
+                        // corner (2 swaps). Sub-puzzles: f 1 (corner 2), g 2, h 3.
+                        points: ['left', 'bottom'],
+                        types: { left: 'swap', bottom: 'swap' },
+                        blocked: [],
+                        cells: [
+                          {
+                            at: [2, 1],
+                            id: 'f',
+                            // Swapping, small. Easiest: swap the vertical in the middle
+                            // with the straight below -> left + right (1 swap).
+                            // Harder: left + bottom. Swap the vertical with the corner,
+                            // then the vertical (now at [2, 2]) with the straight at
+                            // [2, 1] (2 swaps). The swap overview needs the corner.
+                            puzzle: {
+                              name: 'Either Way',
+                              size: 3,
+                              points: ['left', 'right', 'bottom'],
+                              types: { left: 'swap', right: 'swap', bottom: 'swap' },
+                              blocked: [],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 1], piece: 'straight-v', type: 'swap' },
+                                { at: [1, 2], piece: 'straight-h', type: 'swap' },
+                                { at: [2, 2], piece: 'corner-bottom-left', type: 'swap' },
+                                { at: [2, 1], piece: 'straight-h', type: 'swap' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 2],
+                            id: 'g',
+                            // Two pairs in the wrong places. Left + top in 2 swaps: the
+                            // corner with the vertical in the middle, then the vertical
+                            // at [1, 0] with the straight at [0, 1].
+                            puzzle: {
+                              name: 'Pairs',
+                              size: 3,
+                              points: ['left', 'top'],
+                              types: { left: 'swap', top: 'swap' },
+                              blocked: [],
+                              cells: [
+                                { at: [2, 2], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 2], piece: 'corner-left-top', type: 'swap' },
+                                { at: [1, 0], piece: 'straight-v', type: 'swap' },
+                                { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 1], piece: 'straight-v', type: 'swap' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 1],
+                            id: 'h',
+                            // A ring of four: every piece on the route is one place off.
+                            // Right + bottom in 3 swaps: the piece at [1, 0] swaps with
+                            // [1, 2], then with [1, 1], then with [2, 1].
+                            puzzle: {
+                              name: 'Ring Road',
+                              size: 3,
+                              points: ['right', 'bottom'],
+                              types: { right: 'swap', bottom: 'swap' },
+                              blocked: [],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 2], piece: 'corner-right-bottom', type: 'swap' },
+                                { at: [1, 1], piece: 'straight-v', type: 'swap' },
+                                { at: [2, 1], piece: 'corner-left-top', type: 'swap' },
+                                { at: [2, 2], piece: 'straight-v', type: 'swap' },
+                                { at: [0, 0], piece: 'straight-h', type: 'swap' },
+                              ],
+                            },
+                          },
+                          { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                          { at: [2, 2], piece: 'straight-h', type: 'swap' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [1, 2],
+                      id: 'mini-3',
+                      puzzle: {
+                        name: 'Mini Turn',
+                        size: 3,
+                        // The second regular overview: everything slides. The path runs
+                        // from the top point down to the centre and turns right:
+                        //
+                        //   row 0:  .  .  j        i = top+right    j = top+bottom
+                        //   row 1:  .  k  ┘        k = left+right   ┘ = a plain corner
+                        //   row 2:  .  i  .
+                        //
+                        // Solution (4 slides): j left, the corner up (out of the way),
+                        // k right, i up. The twist: i's easiest shape is a vertical
+                        // straight (2 moves), but there is no other corner, so it is
+                        // re-solved as a top + right corner (4 moves).
+                        // Sub-puzzles: i 2 (corner 4), j 3, k 4.
+                        points: ['top', 'right'],
+                        blocked: [],
+                        cells: [
+                          {
+                            at: [2, 1],
+                            id: 'i',
+                            // A twist like tile a. Easiest: the straight in the middle
+                            // right, then the vertical at [1, 0] right -> top + bottom
+                            // (2 moves). Harder: top + right. The vertical at [2, 1]
+                            // right, the corner right, the straight in the middle right,
+                            // the corner up (4 moves). The overview needs the corner.
+                            puzzle: {
+                              name: 'Second Guess',
+                              size: 3,
+                              points: ['top', 'right', 'bottom'],
+                              blocked: [],
+                              cells: [
+                                { at: [2, 1], piece: 'straight-v' },
+                                { at: [1, 0], piece: 'straight-v' },
+                                { at: [0, 1], piece: 'straight-v' },
+                                { at: [2, 0], piece: 'corner-top-right' },
+                                { at: [0, 2], piece: 'straight-h' },
+                                { at: [1, 1], piece: 'straight-h' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [0, 2],
+                            id: 'j',
+                            // Three verticals, none in the middle column. Top + bottom in
+                            // 3 moves: the vertical at [0, 1] down, then the verticals at
+                            // [2, 0] and [0, 0] right.
+                            puzzle: {
+                              name: 'Line Up',
+                              size: 3,
+                              points: ['top', 'bottom'],
+                              blocked: [[1, 0]],
+                              cells: [
+                                { at: [0, 1], piece: 'straight-v' },
+                                { at: [2, 0], piece: 'straight-v' },
+                                { at: [0, 0], piece: 'straight-v' },
+                                { at: [2, 2], piece: 'straight-h' },
+                                { at: [0, 2], piece: 'straight-h' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 1],
+                            id: 'k',
+                            // A vertical in the way and a corner below. Left + right in 4
+                            // moves: the vertical at [1, 2] down, the two straights in
+                            // row 1 right, the straight at [2, 0] up.
+                            puzzle: {
+                              name: 'Shift Right',
+                              size: 3,
+                              points: ['left', 'right'],
+                              blocked: [[0, 0]],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h' },
+                                { at: [1, 1], piece: 'straight-h' },
+                                { at: [2, 0], piece: 'straight-h' },
+                                { at: [1, 2], piece: 'straight-v' },
+                                { at: [0, 2], piece: 'straight-v' },
+                                { at: [2, 1], piece: 'corner-left-top' },
+                              ],
+                            },
+                          },
+                          { at: [1, 2], piece: 'corner-left-top' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [2, 1],
+                      id: 'mini-4',
+                      // The second swap overview.
+                      puzzle: {
+                        name: 'Mini Swap Back',
+                        size: 3,
+                        // The route is the occupied cells from the right point to the
+                        // bottom one:
+                        //
+                        //   row 0:  .  .  └        start: n = top+bottom,
+                        //   row 1:  n  ┘  l        l = right+bottom, m = left+right,
+                        //   row 2:  .  m  .        └ ┘ = plain corners (spares)
+                        //
+                        // It needs m at [1, 2], l at [1, 1] and n at [2, 1].
+                        // Solution (3 swaps): l with m, l (now at [2, 1]) with n, then l
+                        // (now at [1, 0]) with the plain corner at [1, 1].
+                        // The twist: l's easiest shape is a straight (1 swap), but there
+                        // is no other right + bottom corner, so l is re-solved as a corner
+                        // (2 swaps). Sub-puzzles: l 1 (corner 2), m 3, n 4.
+                        points: ['right', 'bottom'],
+                        types: { right: 'swap', bottom: 'swap' },
+                        blocked: [],
+                        cells: [
+                          {
+                            at: [1, 2],
+                            id: 'l',
+                            // A twist like tile f. Easiest: swap the vertical at [1, 2]
+                            // with the straight at [0, 1] -> left + right (1 swap).
+                            // Harder: right + bottom. Swap the straight in the middle with
+                            // the vertical, then the vertical (now in the middle) with the
+                            // corner (2 swaps). The overview needs the corner.
+                            puzzle: {
+                              name: 'Other Way',
+                              size: 3,
+                              points: ['left', 'right', 'bottom'],
+                              types: { left: 'swap', right: 'swap', bottom: 'swap' },
+                              blocked: [],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 1], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 2], piece: 'straight-v', type: 'swap' },
+                                { at: [2, 1], piece: 'corner-right-bottom', type: 'swap' },
+                                { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [2, 1],
+                            id: 'm',
+                            // A dip: the path runs along row 1, down into row 2 and back
+                            // up to the right point. Left + right in 3 swaps: the straight
+                            // at [2, 2] with the corner at [0, 0], the vertical in the
+                            // middle with the corner at [0, 2], then the corners at
+                            // [2, 2] and [2, 1].
+                            puzzle: {
+                              name: 'Dip',
+                              size: 3,
+                              points: ['left', 'right'],
+                              types: { left: 'swap', right: 'swap' },
+                              blocked: [[0, 1]],
+                              cells: [
+                                { at: [2, 2], piece: 'straight-h', type: 'swap' },
+                                { at: [1, 1], piece: 'straight-v', type: 'swap' },
+                                { at: [0, 0], piece: 'corner-top-right', type: 'swap' },
+                                { at: [0, 2], piece: 'corner-bottom-left', type: 'swap' },
+                                { at: [2, 1], piece: 'corner-left-top', type: 'swap' },
+                                { at: [1, 2], piece: 'corner-right-bottom', type: 'swap' },
+                                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 0],
+                            id: 'n',
+                            // The last one: a winding road. From the top point it turns
+                            // left into [0, 0], down to [1, 0], right into the centre and
+                            // down to the bottom point. Top + bottom in 4 swaps; the
+                            // corner at [2, 2] ends up as a spare.
+                            puzzle: {
+                              name: 'Winding Down',
+                              size: 3,
+                              points: ['top', 'bottom'],
+                              types: { top: 'swap', bottom: 'swap' },
+                              blocked: [],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-v', type: 'swap' },
+                                { at: [0, 0], piece: 'straight-v', type: 'swap' },
+                                { at: [2, 2], piece: 'corner-left-top', type: 'swap' },
+                                { at: [2, 1], piece: 'corner-top-right', type: 'swap' },
+                                { at: [0, 1], piece: 'corner-bottom-left', type: 'swap' },
+                                { at: [1, 1], piece: 'corner-right-bottom', type: 'swap' },
+                              ],
+                            },
+                          },
+                          { at: [1, 1], piece: 'corner-left-top', type: 'swap' },
+                          { at: [0, 2], piece: 'corner-top-right', type: 'swap' },
+                        ],
+                      },
+                    },
+                    // A plain corner in layer 3 (it slides).
+                    { at: [1, 0], piece: 'corner-left-top' },
                   ],
                 },
               },
               {
-                at: [1, 0],
-                id: 'n',
-                // The last one: a winding road. From the top point it turns
-                // left into [0, 0], down to [1, 0], right into the centre and
-                // down to the bottom point. Top + bottom in 4 swaps; the
-                // corner at [2, 2] ends up as a spare.
+                at: [1, 1],
+                id: 'layer-3b',
+                // The rotation layer 3: rotate (green) points all the way
+                // down, so everything inside it turns instead of sliding.
                 puzzle: {
-                  name: 'Winding Down',
+                  name: 'Mini Level 2',
                   size: 3,
-                  points: ['top', 'bottom'],
-                  types: { top: 'swap', bottom: 'swap' },
+                  // Two rotation overviews and rotation pieces. Nothing here
+                  // moves, it only turns:
+                  //
+                  //   row 0:  .  5  .        5 = mini-5 (left + right)
+                  //   row 1:  -  6  |        6 = mini-6 (top + left)
+                  //   row 2:  .  └  .        - | └ = rotation pieces
+                  //
+                  // Solution (3 turns): mini-5 turns once (vertical), mini-6
+                  // once (top + right), and the straight at [1, 2] once.
+                  // The path: top - mini-5 down - mini-6 right - right.
+                  points: ['top', 'right'],
+                  types: { top: 'rotate', right: 'rotate' },
                   blocked: [],
                   cells: [
-                    { at: [1, 0], piece: 'straight-v', type: 'swap' },
-                    { at: [0, 0], piece: 'straight-v', type: 'swap' },
-                    { at: [2, 2], piece: 'corner-left-top', type: 'swap' },
-                    { at: [2, 1], piece: 'corner-top-right', type: 'swap' },
-                    { at: [0, 1], piece: 'corner-bottom-left', type: 'swap' },
-                    { at: [1, 1], piece: 'corner-right-bottom', type: 'swap' },
+                    {
+                      at: [0, 1],
+                      id: 'mini-5',
+                      // The first rotation overview.
+                      puzzle: {
+                        name: 'Mini Spin',
+                        size: 3,
+                        // The centre is blocked, so the path runs round the
+                        // bottom:
+                        //
+                        //   row 1:  o  #  q        o = left+bottom (twist)
+                        //   row 2:  └  p  ┐        p = top+bottom, q = top+right
+                        //                          └ ┐ = rotation corners
+                        //
+                        // Solution (4 turns): the corner at [2, 0], p, the
+                        // corner at [2, 2] and q, once each.
+                        // The twist: o's easiest shape is a straight (2 turns),
+                        // but a straight at [1, 0] runs into the blocked
+                        // centre, so o is re-solved as a corner (3 turns).
+                        // Sub-puzzles (fewest turns): o 2 (corner 3), p 3, q 4.
+                        points: ['left', 'right'],
+                        types: { left: 'rotate', right: 'rotate' },
+                        blocked: [[1, 1]],
+                        cells: [
+                          {
+                            at: [1, 0],
+                            id: 'o',
+                            // The first rotation puzzle. Easiest: turn the
+                            // corner at [1, 0] twice -> left + right over the
+                            // top (2 turns). Harder: left + bottom. The corners
+                            // at [1, 0], [2, 0] and [2, 1] once each (3 turns).
+                            // The overview needs the corner.
+                            puzzle: {
+                              name: 'First Spin',
+                              size: 3,
+                              points: ['left', 'right', 'bottom'],
+                              types: { left: 'rotate', right: 'rotate', bottom: 'rotate' },
+                              blocked: [[1, 1]],
+                              cells: [
+                                { at: [1, 0], piece: 'corner-right-bottom', type: 'rotate' },
+                                { at: [0, 0], piece: 'corner-right-bottom', type: 'rotate' },
+                                { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+                                { at: [0, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [1, 2], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [2, 0], piece: 'corner-left-top', type: 'rotate' },
+                                { at: [2, 1], piece: 'corner-right-bottom', type: 'rotate' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [2, 1],
+                            id: 'p',
+                            // The centre is a corner, so the path detours
+                            // round the right. Top + bottom in 3 turns: the
+                            // corners at [1, 1], [1, 2] and [2, 2].
+                            puzzle: {
+                              name: 'Detour',
+                              size: 3,
+                              points: ['top', 'bottom'],
+                              types: { top: 'rotate', bottom: 'rotate' },
+                              blocked: [],
+                              cells: [
+                                { at: [0, 1], piece: 'straight-v', type: 'rotate' },
+                                { at: [1, 1], piece: 'corner-left-top', type: 'rotate' },
+                                { at: [1, 2], piece: 'corner-right-bottom', type: 'rotate' },
+                                { at: [2, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [2, 1], piece: 'corner-right-bottom', type: 'rotate' },
+                                { at: [1, 0], piece: 'straight-h', type: 'rotate' },
+                                { at: [2, 0], piece: 'corner-top-right', type: 'rotate' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 2],
+                            id: 'q',
+                            // Top + right in 4 turns: the straight at [0, 1]
+                            // once, the centre corner twice, the straight at
+                            // [1, 2] once.
+                            puzzle: {
+                              name: 'Quarter Turns',
+                              size: 3,
+                              points: ['top', 'right'],
+                              types: { top: 'rotate', right: 'rotate' },
+                              blocked: [[0, 2]],
+                              cells: [
+                                { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+                                { at: [1, 1], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [1, 2], piece: 'straight-v', type: 'rotate' },
+                                { at: [0, 0], piece: 'corner-left-top', type: 'rotate' },
+                                { at: [1, 0], piece: 'corner-left-top', type: 'rotate' },
+                                { at: [2, 1], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [2, 2], piece: 'straight-v', type: 'rotate' },
+                              ],
+                            },
+                          },
+                          { at: [2, 0], piece: 'corner-left-top', type: 'rotate' },
+                          { at: [2, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                          { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [1, 1],
+                      id: 'mini-6',
+                      // The second rotation overview.
+                      puzzle: {
+                        name: 'Mini Spin Back',
+                        size: 3,
+                        // Two blocked cells, so the path winds all the way
+                        // round from the top point to the left one:
+                        //
+                        //   row 0:  #  r  ┐        r = top+left (twist)
+                        //   row 1:  ┐  #  s        s = left+right
+                        //   row 2:  t  -  ┘        t = left+bottom
+                        //                          ┐ - ┘ = rotation pieces
+                        //
+                        // Solution (5 turns): r once, the corner at [0, 2]
+                        // once, s once, t twice.
+                        // The twist: r's easiest shape is a straight (3 turns),
+                        // but a straight at [0, 1] runs into the blocked
+                        // centre, so r is re-solved as a corner (4 turns).
+                        // Sub-puzzles (fewest turns): r 3 (corner 4), s 4, t 5.
+                        points: ['top', 'left'],
+                        types: { top: 'rotate', left: 'rotate' },
+                        blocked: [[0, 0], [1, 1]],
+                        cells: [
+                          {
+                            at: [0, 1],
+                            id: 'r',
+                            // A twist like tile o. Easiest: top + bottom round
+                            // the right (3 turns). Harder: top + left. The
+                            // corner at [0, 1] three times, the one at [0, 0]
+                            // once (4 turns). The overview needs the corner.
+                            puzzle: {
+                              name: 'Which Way',
+                              size: 3,
+                              points: ['top', 'left', 'bottom'],
+                              types: { top: 'rotate', left: 'rotate', bottom: 'rotate' },
+                              blocked: [[1, 1]],
+                              cells: [
+                                { at: [0, 1], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [0, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [1, 2], piece: 'straight-h', type: 'rotate' },
+                                { at: [2, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [2, 1], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [0, 0], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [1, 0], piece: 'corner-left-top', type: 'rotate' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [1, 2],
+                            id: 's',
+                            // The centre is a corner: the path dips into row 2.
+                            // Left + right in 4 turns: the corners at [1, 1],
+                            // [2, 1], [2, 2] and [1, 2], once each.
+                            puzzle: {
+                              name: 'Dip and Turn',
+                              size: 3,
+                              points: ['left', 'right'],
+                              types: { left: 'rotate', right: 'rotate' },
+                              blocked: [],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h', type: 'rotate' },
+                                { at: [1, 1], piece: 'corner-right-bottom', type: 'rotate' },
+                                { at: [2, 1], piece: 'corner-left-top', type: 'rotate' },
+                                { at: [2, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [1, 2], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+                                { at: [2, 0], piece: 'corner-bottom-left', type: 'rotate' },
+                              ],
+                            },
+                          },
+                          {
+                            at: [2, 0],
+                            id: 't',
+                            // The last one: the long way round. Left + bottom in
+                            // 5 turns: from the centre corner up, over the top,
+                            // down the right and back into the bottom point.
+                            puzzle: {
+                              name: 'Full Circle',
+                              size: 3,
+                              points: ['left', 'bottom'],
+                              types: { left: 'rotate', bottom: 'rotate' },
+                              blocked: [[2, 0]],
+                              cells: [
+                                { at: [1, 0], piece: 'straight-h', type: 'rotate' },
+                                { at: [1, 1], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [0, 1], piece: 'corner-top-right', type: 'rotate' },
+                                { at: [0, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [1, 2], piece: 'straight-h', type: 'rotate' },
+                                { at: [2, 2], piece: 'corner-bottom-left', type: 'rotate' },
+                                { at: [2, 1], piece: 'corner-top-right', type: 'rotate' },
+                              ],
+                            },
+                          },
+                          { at: [0, 2], piece: 'corner-right-bottom', type: 'rotate' },
+                          { at: [2, 2], piece: 'corner-left-top', type: 'rotate' },
+                          { at: [2, 1], piece: 'straight-h', type: 'rotate' },
+                          { at: [1, 0], piece: 'corner-bottom-left', type: 'rotate' },
+                        ],
+                      },
+                    },
+                    { at: [1, 2], piece: 'straight-v', type: 'rotate' },
+                    { at: [1, 0], piece: 'straight-h', type: 'rotate' },
+                    { at: [2, 1], piece: 'corner-top-right', type: 'rotate' },
                   ],
                 },
               },
-              { at: [1, 1], piece: 'corner-left-top', type: 'swap' },
-              { at: [0, 2], piece: 'corner-top-right', type: 'swap' },
+              // Plain corners in layer 4 (they slide).
+              { at: [2, 0], piece: 'corner-top-right' },
+              { at: [2, 2], piece: 'corner-left-top' },
+              { at: [0, 2], piece: 'corner-right-bottom' },
             ],
           },
         },
-        // A plain corner in layer 3 (it slides).
-        { at: [1, 0], piece: 'corner-left-top' },
+        // Layer 5's pieces: one of each type.
+        { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+        { at: [1, 1], piece: 'straight-h' },
+        { at: [1, 2], piece: 'straight-h' },
+        { at: [2, 2], piece: 'corner-left-top', type: 'swap' },
       ],
     },
   },

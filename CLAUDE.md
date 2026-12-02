@@ -43,7 +43,7 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `tests/level.test.js` - level 1's design: fewest moves per puzzle, the twist tiles (`h`, `m`, `q`) and that layer 3 needs a swap with `overview-1` (`node tests/level.test.js`, about 50 s); run after changing `js/levels.js` or `js/puzzle.js`
 - `tests/search.js` - shared search used by the helper and `level.test.js`: `search()` finds the fewest slides and swaps to each shape; `couldEverConnect()` checks whether some pieces could ever connect a puzzle, ignoring how they move
 - `tests/solve-level.js` - level design helper, not a test: `node tests/solve-level.js a 6` prints the fewest moves (slides and swaps) to each tile shape of puzzle `a` (up to 6 moves) and one way to get there, written like a debug solution. Works on overviews and `top` too (their tiles are first completed with their debug solutions). For another level, prefix its id: `node tests/solve-level.js mini-1:e 6`
-- `tests/level-mini.test.js` - the 3x3 level `mini-1`'s design: every grid 3x3, fewest moves per puzzle, the twist tiles (`a`, `f`, `i`, `l`) and that layer 3 needs a swap with `mini-1` (`node tests/level-mini.test.js`, about a second); run after changing `js/levels.js` or `js/puzzle.js`
+- `tests/level-mini.test.js` - the 3x3 level `mini-1`'s design (5 layers): every grid 3x3, fewest moves per puzzle, the twist tiles (`a`, `f`, `i`, `l`, `o`, `r`), that layer 3 needs a swap with `mini-1`, one point type per puzzle up to layer 4, that layer 4 needs `layer-3b` turned and that layer 5's straight row to the swap point never lights (`node tests/level-mini.test.js`, about a second); run after changing `js/levels.js` or `js/puzzle.js`
 
 ## Progress
 
@@ -111,7 +111,11 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Look: every piece shows its type (slide: four blue corner dots, swap: amber brackets, rotate: four green corner arcs) and every powered tile has a full outline in its type's colour (classes `slide`, `swap`, `rotate`). A powered tile's openings show its own colour (`--move-rgb`) until they join a connection on its layer (`.wire.powered`, `--net`).
   - Render: pieces draw into `piece-body` (bump) > `piece-turn` (turn animation, an SVG rotate around the cell centre, `TURN_MS` 250, `view.turnAnimation`). Plain pieces redraw their traces when their shape changes; tiles redraw their point stubs every update.
   - Added by the owner in review: a third menu button, Rotation ("Try rotating"), set `'rotation'`, level `rotation-1` (two layers, all 3x3: `r1` First Turn 2 turns, `r2` Turned Inside 1 slide, `r3` Corner Turns 2 turns; the overview needs 2 turns). Its design is checked by `tests/level-rotation.test.js`.
-- Next is milestone 18: design rotation levels.
+- Milestone 18 (design rotation levels) is done (approved 2026-12-02). Decided by the owner: only the 3x3 set gets new levels; the Mini level grows from 3 to 5 layers, and layers 1-3 stay exactly as they were.
+  - Up to layer 4, every puzzle's points have one type, the type of what moves inside it (tested). Layer 5 is the first puzzle that mixes point types.
+  - Ids: the old layer 3 is now the tile `layer-3a` (its debug solution moved from `top` to `layer-3a`). `layer-3b` "Mini Level 2" is the rotation layer 3: green all the way down, overviews `mini-5` (`o`, `p`, `q`) and `mini-6` (`r`, `s`, `t`), only rotation pieces; twist tiles `o` and `r`. `layer-4` "Mini Stage" (slide points) holds `layer-3a` (slides) and `layer-3b` (a rotation tile that must turn), 5 moves. The top, "Mini World" (layer 5), has left + top slide, right swap, bottom rotate; the straight row to the swap point is a trap, and the path turns up to the top point (4 moves: 2 slides, 1 swap, 1 turn). Layouts and solutions are in the comments in `js/levels.js`.
+  - Known and accepted: layer 5 counts as connected as soon as any valid connection forms; connecting it does nothing yet; placeholder names; rotation sub-puzzles use only rotation pieces, so they are simpler than slide and swap ones. The Rotation menu button and `rotation-1` stay.
+- Next is milestone 19: share (turn off the C debug key first).
 
 ## Working with the owner
 
