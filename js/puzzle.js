@@ -1,0 +1,334 @@
+// Puzzle model and move rules. The same code runs every layer
+// (sub-puzzles and the overview), so it knows nothing about drawing.
+window.Circuit = window.Circuit || {};
+
+(function (C) {
+  C.DIRS = {
+    up: { dr: -1, dc: 0 },
+    down: { dr: 1, dc: 0 },
+    left: { dr: 0, dc: -1 },
+    right: { dr: 0, dc: 1 },
+  };
+
+  function key(row, col) {
+    return row + ',' + col;
+  }
+
+  // Checks that `at` is a [row, col] pair inside a grid of this size.
+  function checkCell(at, size, where) {
+    const ok = Array.isArray(at) && at.length === 2 &&
+      at.every((n) => Number.isInteger(n) && n >= 0 && n < size);
+    if (!ok) throw new Error(where + ': ' + JSON.stringify(at) + ' is not a cell in a ' + size + 'x' + size + ' grid');
+  }
+
+  // The three types. Every connection point has one, and so does every piece:
+  //   'slide'  - blue: slides one cell at a time
+  //   'swap'   - amber: trades places with another piece or tile
+  //   'rotate' - green: turns in place (the turning itself comes in milestone 16)
+  C.TYPES = ['slide', 'swap', 'rotate'];
+
+  // Builds a puzzle from level data:
+  //   { points, types, blocked, cells: [{ at: [row, col], piece, type }  or  { at, id, puzzle }] }
+  // A cell with `puzzle` holds a whole sub-puzzle (a tile), which is built the
+  // same way, so any depth of nesting works. `where` names the puzzle in errors.
+  //
+  // `types` gives the type of each connection point, e.g. { left: 'swap' }.
+  // A point that isn't listed is a 'slide' point.
+  // A piece cell can have `type` ('slide' if left out). A tile has no type of
+  // its own: it takes the type of the points its inner puzzle joins (C.tileType).
+  C.createPuzzle = function (data, where) {
+    where = where || 'puzzle';
+    const size = data.size || 5;
+    const cells = Array.from({ length: size }, () => Array(size).fill(null));
+    const blocked = new Set();
+    const pieces = [];
+    const points = data.points || [];
+
+    points.forEach((side) => {
+      if (!C.SIDES.includes(side)) throw new Error(where + ': unknown point "' + side + '"');
+    });
+    if (new Set(points).size !== points.length) throw new Error(where + ': a point is listed twice');
+
+    // The type of every active point (pointTypes.left is 'slide', 'swap' or 'rotate').
+    const pointTypes = {};
+    points.forEach((side) => (pointTypes[side] = 'slide'));
+    Object.entries(data.types || {}).forEach(([side, type]) => {
+      if (!points.includes(side)) throw new Error(where + ': types names "' + side + '", which is not one of its points');
+      if (!C.TYPES.includes(type)) throw new Error(where + ': unknown type "' + type + '" for the ' + side + ' point');
+      pointTypes[side] = type;
+    });
+
+    (data.blocked || []).forEach((at) => {
+      checkCell(at, size, where + ' blocked cell');
+      blocked.add(key(at[0], at[1]));
+    });
+
+    (data.cells || []).forEach((entry, index) => {
+      checkCell(entry.at, size, where + ' cell');
+      const [row, col] = entry.at;
+      if (blocked.has(key(row, col)) || cells[row][col]) {
+        throw new Error(where + ': cell ' + key(row, col) + ' is already taken');
+      }
+
+      if (entry.swap !== undefined) {
+        throw new Error(where + ': cell ' + key(row, col) + ' has "swap", which is gone: give a piece type: \'swap\', or a tile swap points (types)');
+      }
+
+      let piece;
+      if (entry.piece !== undefined && entry.puzzle !== undefined) {
+        throw new Error(where + ': cell ' + key(row, col) + ' has both a piece and a puzzle');
+      } else if (entry.puzzle !== undefined) {
+        // A tile: its openings come from its inner wiring (see C.wiringOf).
+        // `visited` turns true the first time the player enters it.
+        if (!entry.id) throw new Error(where + ': the puzzle at ' + key(row, col) + ' needs an id');
+        if (entry.type !== undefined) {
+          throw new Error(where + ': tile "' + entry.id + '" has a type, but a tile takes its type from the points its puzzle joins');
+        }
+        const inner = C.createPuzzle(entry.puzzle, 'puzzle "' + entry.id + '"');
+        piece = { id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, row, col };
+      } else {
+        if (!C.SHAPES[entry.piece]) throw new Error(where + ': unknown piece "' + entry.piece + '" at ' + key(row, col));
+        const type = entry.type === undefined ? 'slide' : entry.type;
+        if (!C.TYPES.includes(type)) throw new Error(where + ': unknown type "' + type + '" at ' + key(row, col));
+        piece = { id: index + 1, shape: entry.piece, type, row, col };
+      }
+      cells[row][col] = piece;
+      pieces.push(piece);
+    });
+
+    // `name` is shown above the grid while the player is in this puzzle.
+    return { size, points, pointTypes, blocked, cells, pieces, name: data.name || '' };
+  };
+
+  C.inBounds = function (puzzle, row, col) {
+    return row >= 0 && col >= 0 && row < puzzle.size && col < puzzle.size;
+  };
+
+  C.isBlocked = function (puzzle, row, col) {
+    return puzzle.blocked.has(key(row, col));
+  };
+
+  C.isEmpty = function (puzzle, row, col) {
+    return C.inBounds(puzzle, row, col) && !C.isBlocked(puzzle, row, col) && !puzzle.cells[row][col];
+  };
+
+  C.targetOf = function (piece, dir) {
+    const d = C.DIRS[dir];
+    return { row: piece.row + d.dr, col: piece.col + d.dc };
+  };
+
+  // Basic pieces can always move. A tile can only move while it is powered;
+  // unvisited and unpowered tiles act like blocked cells.
+  C.isMovable = function (piece) {
+    return !piece.puzzle || C.tileState(piece) === 'powered';
+  };
+
+  // How a piece or tile moves right now: 'slide', 'swap' or 'rotate'.
+  // A plain piece keeps the type the level gives it. A tile takes its type from
+  // the points its inner puzzle joins, so it can change when the player
+  // re-solves it, and it is null while the tile has no valid connection.
+  C.moveTypeOf = function (piece) {
+    return piece.puzzle ? C.tileType(piece) : piece.type;
+  };
+
+  // A piece slides exactly one cell, and only into an empty cell inside the grid.
+  // Only 'slide' pieces and tiles slide.
+  C.canMove = function (puzzle, piece, dir) {
+    const t = C.targetOf(piece, dir);
+    return C.isMovable(piece) && C.moveTypeOf(piece) === 'slide' && C.isEmpty(puzzle, t.row, t.col);
+  };
+
+  C.movePiece = function (puzzle, piece, dir) {
+    if (!C.canMove(puzzle, piece, dir)) return false;
+    const t = C.targetOf(piece, dir);
+    puzzle.cells[piece.row][piece.col] = null;
+    piece.row = t.row;
+    piece.col = t.col;
+    puzzle.cells[t.row][t.col] = piece;
+    return true;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Swapping: a swap piece (or swap tile) trades places with one other piece
+  // or tile anywhere in the same grid. The two don't have to be neighbours,
+  // and nothing between them gets in the way. The other one can be any type;
+  // swapping never changes how either of them moves.
+  // Blocked and empty cells hold nothing, so they can never be swapped with.
+  // Both must be ready to move: a tile only while it is powered (plain pieces
+  // have no power state, so they always can).
+  // ---------------------------------------------------------------------------
+  C.canSwap = function (puzzle, swapper, other) {
+    if (!swapper || !other || swapper === other) return false;
+    // Both must sit in this puzzle's grid.
+    if (puzzle.cells[swapper.row][swapper.col] !== swapper) return false;
+    if (puzzle.cells[other.row][other.col] !== other) return false;
+    return C.isMovable(swapper) && C.isMovable(other) && C.moveTypeOf(swapper) === 'swap';
+  };
+
+  // Every piece or tile the swapper could swap with right now
+  // (milestone 10 lights these up while the player drags a swap line).
+  C.swapTargets = function (puzzle, swapper) {
+    return puzzle.pieces.filter((other) => C.canSwap(puzzle, swapper, other));
+  };
+
+  // The piece or tile in cell (row, col) if the swapper may swap with it,
+  // otherwise null. Input uses this to light up the target under the
+  // pointer while the player drags a swap line.
+  C.swapTargetAt = function (puzzle, swapper, row, col) {
+    if (!C.inBounds(puzzle, row, col)) return null;
+    const other = puzzle.cells[row][col];
+    return C.canSwap(puzzle, swapper, other) ? other : null;
+  };
+
+  // Swaps the two, if allowed. Each ends up exactly in the other's cell.
+  C.swapPieces = function (puzzle, swapper, other) {
+    if (!C.canSwap(puzzle, swapper, other)) return false;
+    const { row, col } = swapper;
+    swapper.row = other.row;
+    swapper.col = other.col;
+    other.row = row;
+    other.col = col;
+    puzzle.cells[swapper.row][swapper.col] = swapper;
+    puzzle.cells[other.row][other.col] = other;
+    return true;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Wiring: which sides of a cell are joined to each other.
+  //
+  // A piece's wiring is a list of groups. Sides in the same group are joined
+  // inside the piece; sides in different groups are not.
+  //   basic piece -> one group: 't-no-left' gives [['top', 'right', 'bottom']]
+  //   tile        -> one group per valid network inside its sub-puzzle. A
+  //                  sub-puzzle joining top+left and, separately, right+bottom
+  //                  gives [['top', 'left'], ['right', 'bottom']]: two corners.
+  // An unvisited tile has no wiring. This works at any depth, because the
+  // connections inside a sub-puzzle can run through tiles of their own.
+  // ---------------------------------------------------------------------------
+  const OPPOSITE = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+  const SIDE_TO_DIR = { top: 'up', bottom: 'down', left: 'left', right: 'right' };
+
+  C.wiringOf = function (piece) {
+    if (piece.shape) return [C.SHAPES[piece.shape]];
+    if (!piece.visited) return [];
+    return C.getConnections(piece.puzzle).valid.map((n) => n.points);
+  };
+
+  // Every side the piece opens to, from all of its groups.
+  C.openingsOf = function (piece) {
+    return C.wiringOf(piece).flat();
+  };
+
+  // A tile is 'unvisited' (never entered), 'unpowered' (entered, but no valid
+  // connection inside right now) or 'powered'.
+  C.tileState = function (tile) {
+    if (!tile.visited) return 'unvisited';
+    return C.getConnections(tile.puzzle).solved ? 'powered' : 'unpowered';
+  };
+
+  // A tile's type: the type of the points its inner puzzle joins. null while
+  // it is unvisited or unpowered (it has no type, and can't move anyway).
+  // If the puzzle joins points of two different types at once (two separate
+  // valid connections), the tile stays a 'slide' tile. Levels should avoid that.
+  C.tileType = function (tile) {
+    if (!tile.visited) return null;
+    const types = new Set(C.getConnections(tile.puzzle).valid.map((n) => n.type));
+    if (types.size === 0) return null;
+    return types.size === 1 ? [...types][0] : 'slide';
+  };
+
+  // ---------------------------------------------------------------------------
+  // Connections
+  // ---------------------------------------------------------------------------
+
+  // True when the piece sits in the edge cell that touches the point on `side`
+  // (the middle cell of that edge).
+  function touchesPoint(puzzle, piece, side) {
+    const mid = Math.floor(puzzle.size / 2);
+    const last = puzzle.size - 1;
+    if (side === 'top') return piece.row === 0 && piece.col === mid;
+    if (side === 'bottom') return piece.row === last && piece.col === mid;
+    if (side === 'left') return piece.col === 0 && piece.row === mid;
+    return piece.col === last && piece.row === mid; // right
+  }
+
+  // Groups wires into networks. Current runs through one group of a piece at a
+  // time, and two neighbouring pieces are linked when both open towards each
+  // other. Each network lists:
+  //   wires  - [{ piece, group, sides }]: the groups it runs through
+  //   pieces - the pieces it touches, each once
+  //   points - the active points it reaches, in the order top, right, bottom, left
+  C.findNetworks = function (puzzle) {
+    // Work out every piece's wiring once (for tiles this solves the sub-puzzle).
+    const wiring = new Map(puzzle.pieces.map((p) => [p, C.wiringOf(p)]));
+    const seen = new Set(); // "pieceId:group" for every group already in a network
+    const networks = [];
+
+    puzzle.pieces.forEach((startPiece) => {
+      wiring.get(startPiece).forEach((startSides, startGroup) => {
+        if (seen.has(startPiece.id + ':' + startGroup)) return;
+        seen.add(startPiece.id + ':' + startGroup);
+        const network = { wires: [], pieces: [], points: [] };
+        const stack = [{ piece: startPiece, group: startGroup }];
+
+        while (stack.length) {
+          const { piece, group } = stack.pop();
+          const sides = wiring.get(piece)[group];
+          network.wires.push({ piece, group, sides });
+          if (!network.pieces.includes(piece)) network.pieces.push(piece);
+
+          sides.forEach((side) => {
+            const d = C.DIRS[SIDE_TO_DIR[side]];
+            const row = piece.row + d.dr;
+            const col = piece.col + d.dc;
+
+            if (!C.inBounds(puzzle, row, col)) {
+              // This opening faces outside the grid: is there an active point here?
+              if (puzzle.points.includes(side) && touchesPoint(puzzle, piece, side)) {
+                network.points.push(side);
+              }
+              return;
+            }
+
+            // Follow the link into the neighbour's group that opens back towards us.
+            const next = puzzle.cells[row][col];
+            if (!next) return;
+            const nextGroup = wiring.get(next).findIndex((g) => g.includes(OPPOSITE[side]));
+            if (nextGroup === -1) return;
+            const id = next.id + ':' + nextGroup;
+            if (!seen.has(id)) {
+              seen.add(id);
+              stack.push({ piece: next, group: nextGroup });
+            }
+          });
+        }
+
+        network.points = C.SIDES.filter((s) => network.points.includes(s));
+        networks.push(network);
+      });
+    });
+
+    return networks;
+  };
+
+  // A valid connection is a network that reaches two or more active points,
+  // all of the same type (a slide point can't connect to a swap point).
+  // Each valid network also gets `type`: the type of the points it joins.
+  // `joinedPoints` are the sides this puzzle's tile opens to one layer up.
+  C.getConnections = function (puzzle) {
+    const valid = C.findNetworks(puzzle).filter((n) => {
+      if (n.points.length < 2) return false;
+      const types = new Set(n.points.map((side) => puzzle.pointTypes[side]));
+      if (types.size !== 1) return false;
+      n.type = [...types][0];
+      return true;
+    });
+    const joined = new Set();
+    valid.forEach((n) => n.points.forEach((p) => joined.add(p)));
+    return {
+      valid,
+      joinedPoints: C.SIDES.filter((side) => joined.has(side)),
+      solved: valid.length > 0,
+    };
+  };
+})(window.Circuit);

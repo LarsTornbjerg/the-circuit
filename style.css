@@ -1,0 +1,605 @@
+:root {
+  --bg: #0a0e11;
+  --board: #0f151a;
+  --cell: #121a20;
+  --cell-line: #1b252d;
+  --blocked: #222d36;
+  --piece: #151e25;
+  --piece-edge: #27333d;
+  --trace: #4b5966;
+  --accent: #3fd0ff;
+  --swap: #ffb03a; /* amber: everything to do with swapping */
+  --bar: 40px; /* height of the title and of the layer indicator */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  overflow: hidden;
+}
+
+/* The menu and the game are two screens: only one shows at a time. */
+[hidden] {
+  display: none !important;
+}
+
+#menu,
+#game {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* A quick fade when switching between the menu and the game */
+.fade-in {
+  animation: fade-in 300ms ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+/* ---- Main menu ---- */
+#menu {
+  gap: 20px;
+}
+
+.menu-mark {
+  width: 160px;
+  height: 32px;
+}
+
+.menu-mark-trace {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px rgba(63, 208, 255, 0.55));
+}
+
+.menu-mark-pad {
+  fill: rgba(63, 208, 255, 0.18);
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+
+.menu-title {
+  margin: 0 0 12px;
+  color: #c9dbe6;
+  font: 600 clamp(28px, 8vw, 44px) system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+}
+
+#menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(100%, 280px);
+}
+
+/* Menu buttons look like tiles: dark with a thin edge that lights up cyan */
+.menu-button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  padding: 14px 16px;
+  background: var(--piece);
+  border: 2px solid var(--piece-edge);
+  border-radius: 6px;
+  color: #c9dbe6;
+  font-family: system-ui, sans-serif;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.menu-button:hover,
+.menu-button:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 10px rgba(63, 208, 255, 0.35);
+}
+
+.menu-label {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.menu-note {
+  font-size: 13px;
+  color: #6f8494;
+  letter-spacing: 0.06em;
+}
+
+/* The placeholder level set looks like an unvisited tile: grey and dashed */
+.menu-button.placeholder,
+.menu-button.placeholder:hover {
+  background: #141b20;
+  border: 2px dashed #2e3a44;
+  box-shadow: none;
+  color: #5d6b77;
+  cursor: default;
+}
+
+/* ---- Back-to-menu icon, top-left corner of the game ---- */
+#to-menu {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#to-menu svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+#to-menu path {
+  fill: none;
+  stroke: #46535e;
+  stroke-width: 2;
+  stroke-linecap: round;
+  transition: stroke 150ms ease;
+}
+
+#to-menu circle {
+  fill: #46535e;
+  transition: fill 150ms ease;
+}
+
+#to-menu:focus-visible path {
+  stroke: var(--accent);
+}
+
+#to-menu:focus-visible circle {
+  fill: var(--accent);
+}
+
+/* Only light up on hover with a real mouse: on touch screens the hover
+   would stay stuck on after a tap. */
+@media (hover: hover) {
+  #to-menu:hover path {
+    stroke: var(--accent);
+  }
+
+  #to-menu:hover circle {
+    fill: var(--accent);
+  }
+}
+
+#to-menu:focus-visible {
+  outline: 1px solid rgba(63, 208, 255, 0.4);
+}
+
+#board {
+  /* leaves room for the title above and the layer indicator below */
+  width: min(100%, 640px, calc(100vh - 32px - 2 * (var(--bar) + 12px)));
+  height: auto;
+  aspect-ratio: 1;
+  touch-action: none; /* we handle swipes ourselves */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.board {
+  fill: var(--board);
+  stroke: var(--cell-line);
+  stroke-width: 2;
+}
+
+.cell {
+  fill: var(--cell);
+  stroke: var(--cell-line);
+  stroke-width: 1;
+}
+
+.cell.blocked {
+  fill: var(--blocked);
+  stroke: #2c3944;
+}
+
+.point-lead {
+  stroke: var(--trace);
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.point-pad {
+  fill: var(--piece);
+  stroke: var(--trace);
+  stroke-width: 3;
+}
+
+.piece {
+  cursor: grab;
+  transition: transform 140ms ease-out;
+}
+
+.piece-base {
+  fill: var(--piece);
+  stroke: var(--piece-edge);
+  stroke-width: 2;
+}
+
+.trace {
+  fill: none;
+  stroke: var(--trace);
+  stroke-width: 10;
+  stroke-linecap: butt;
+}
+
+.node {
+  fill: var(--trace);
+}
+
+/* Powered: part of a valid connection */
+.piece.powered .trace,
+.point.powered .point-lead {
+  stroke: var(--accent);
+}
+
+.piece.powered .node {
+  fill: var(--accent);
+}
+
+.piece.powered .piece-base {
+  stroke: rgba(63, 208, 255, 0.35);
+}
+
+.point.powered .point-pad {
+  stroke: var(--accent);
+  fill: rgba(63, 208, 255, 0.18);
+}
+
+.piece.powered .piece-body,
+.point.powered {
+  filter: drop-shadow(0 0 6px rgba(63, 208, 255, 0.55));
+}
+
+.piece .trace,
+.piece .node,
+.piece .piece-base,
+.point .point-lead,
+.point .point-pad {
+  transition: stroke 200ms ease, fill 200ms ease;
+}
+
+/* Overview tiles (each one is a whole sub-puzzle) */
+.tile {
+  cursor: pointer;
+}
+
+.tile-base {
+  fill: var(--piece);
+  stroke: var(--piece-edge);
+  stroke-width: 3;
+}
+
+.tile-frame {
+  fill: none;
+  stroke: var(--cell-line);
+  stroke-width: 1.5;
+}
+
+.tile-mark {
+  display: none;
+  fill: #5d6b77;
+  font: 600 38px system-ui, sans-serif;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+
+/* Miniature of the sub-puzzle inside a tile: unlit pieces and blocked cells
+   are faint, the lit wires inside (the valid connection) stand out. */
+.mini-blocked {
+  fill: #2a3640;
+  opacity: 0.6;
+}
+
+.mini-trace {
+  stroke: #33414c;
+  stroke-width: 22;
+  stroke-linecap: round;
+}
+
+.mini-trace.lit {
+  stroke: var(--accent);
+  stroke-width: 30;
+}
+
+/* Miniature of an overview (a tile in layer 3): faint cells, and each of its
+   tiles as a small tile with its own miniature inside. Sizes are in the
+   miniature's own units, which get smaller every layer down, so deeper
+   lines are drawn wider to stay visible. */
+.mini-cell {
+  fill: none;
+  stroke: #1f2a33;
+  stroke-width: 4;
+}
+
+.mini-tile {
+  fill: #19232b;
+  stroke: #33414c;
+  stroke-width: 6;
+}
+
+.mini-tile.unvisited {
+  fill: #1a2228;
+  stroke: #2a353e;
+  stroke-dasharray: 10 10;
+}
+
+.mini-tile.unpowered {
+  fill: #10171c;
+}
+
+.mini-tile.powered {
+  stroke: rgba(63, 208, 255, 0.5);
+}
+
+.tile .mini-stubs .trace {
+  stroke: #46535e;
+  stroke-width: 12;
+}
+
+.tile .mini-stubs.lit .trace {
+  stroke: var(--accent);
+}
+
+.mini-depth-2 .mini-trace {
+  stroke-width: 60;
+}
+
+.mini-depth-2 .mini-trace.lit {
+  stroke-width: 80;
+}
+
+.mini-depth-2 .mini-blocked {
+  opacity: 0.9;
+}
+
+/* The sides a tile could open to (its sub-puzzle's active points): short
+   stubs outside the miniature, in the same colour as a lit tile's openings. */
+.tile .tile-points .trace,
+.tile.lit .tile-points .trace {
+  stroke: #7fa3b8;
+}
+
+/* The sides a powered tile opens to right now: the same colour as the lit
+   wire in its miniature, so you can see where that wire leaves the tile. */
+.tile.lit .wire .trace {
+  stroke: var(--accent);
+}
+
+.tile.unvisited .tile-mini,
+.tile.unvisited .tile-points {
+  display: none;
+}
+
+.tile.unpowered .tile-mini {
+  opacity: 0.6;
+}
+
+/* Unvisited: grey with a "?" */
+.tile.unvisited .tile-base {
+  fill: #1e272e;
+  stroke: #2e3a44;
+}
+
+.tile.unvisited .tile-frame {
+  stroke: #2a353e;
+  stroke-dasharray: 4 4;
+}
+
+.tile.unvisited .tile-mark {
+  display: block;
+}
+
+/* Unpowered: dark, no open sides (its miniature is dimmed above) */
+.tile.unpowered .tile-base {
+  fill: #10171c;
+}
+
+/* Powered: lit, its openings shown */
+.tile.lit .tile-base {
+  stroke: rgba(63, 208, 255, 0.4);
+}
+
+.tile.lit .tile-frame {
+  stroke: rgba(63, 208, 255, 0.18);
+}
+
+/* A wire group that is part of a valid connection on the overview: it glows */
+.tile .wire.powered {
+  filter: drop-shadow(0 0 6px rgba(63, 208, 255, 0.55));
+}
+
+/* Swapping is amber, so cyan keeps meaning "lit connection".
+   Swap tiles: an amber outline, dimmed while the tile can't swap yet
+   (unvisited or unpowered). Swap pieces: amber corner brackets. */
+.tile.swap .tile-base,
+.tile.swap.lit .tile-base {
+  stroke: var(--swap);
+}
+
+.tile.swap.unvisited .tile-base,
+.tile.swap.unpowered .tile-base {
+  stroke: rgba(255, 176, 58, 0.4);
+}
+
+.mini-tile.swap {
+  stroke: rgba(255, 176, 58, 0.7);
+}
+
+.swap-mark path {
+  fill: none;
+  stroke: var(--swap);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+
+/* The swap line, while dragging from a swap piece or tile: dashed while it
+   follows the pointer, solid and glowing once it snaps onto a legal target. */
+.swap-line-layer {
+  pointer-events: none;
+}
+
+.swap-line {
+  stroke: var(--swap);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 8 8;
+  opacity: 0.8;
+}
+
+.swap-end {
+  fill: var(--swap);
+  opacity: 0.8;
+}
+
+.swap-line-layer.on-target {
+  filter: drop-shadow(0 0 4px rgba(255, 176, 58, 0.6));
+}
+
+.swap-line-layer.on-target .swap-line {
+  stroke-dasharray: none;
+  opacity: 1;
+}
+
+.swap-line-layer.on-target .swap-end {
+  opacity: 1;
+}
+
+/* The piece or tile the line starts from, and the legal target under the pointer */
+.piece.swap-source .piece-base,
+.piece.swap-source .tile-base,
+.piece.swap-target .piece-base,
+.piece.swap-target .tile-base {
+  stroke: var(--swap);
+}
+
+.piece.swap-target .piece-body {
+  filter: drop-shadow(0 0 8px rgba(255, 176, 58, 0.75));
+}
+
+/* The swap animation: both glide into each other's cells (300 ms, the same
+   as SWAP_MS in js/render.js). */
+.piece.swapping {
+  transition: transform 300ms ease-in-out;
+}
+
+/* The puzzle name above the board. It changes as soon as a zoom starts, with
+   a quick slide-in (see .slide-in below). */
+#title {
+  margin: 0;
+  height: var(--bar);
+  line-height: var(--bar);
+  color: #9fb4c3;
+  font: 600 20px/var(--bar) system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* The layer indicator below the board. It never hides: the lit square moves
+   to the new layer while the zoom runs. */
+#layers {
+  height: var(--bar);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #6f8494;
+  font: 600 13px system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Hidden until the first reveal (it keeps its room, so the board doesn't
+   move), then fades in as the reveal zoom starts. */
+#layers {
+  transition: opacity 400ms ease, visibility 400ms;
+}
+
+#layers.waiting {
+  opacity: 0;
+  visibility: hidden;
+}
+
+#layer-label {
+  display: inline-block; /* so the swap animation can move it */
+  min-width: 5.5em; /* the squares don't shift when the text changes */
+}
+
+.layer-ring {
+  fill: none;
+  stroke: #56666f;
+  stroke-width: 2;
+  transition: stroke 250ms ease, filter 250ms ease;
+  animation: ring-in 400ms ease-out; /* a newly revealed layer fades in */
+}
+
+@keyframes ring-in {
+  from { opacity: 0; }
+}
+
+.layer-ring.current {
+  stroke: var(--accent);
+  filter: drop-shadow(0 0 3px rgba(63, 208, 255, 0.6));
+}
+
+/* Quick slide-in when a name or layer number changes: slides up into place */
+.slide-in {
+  animation: slide-in 220ms ease-out;
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+/* Nudge when a move is blocked */
+.bump-up { animation: bump-up 160ms ease-out; }
+.bump-down { animation: bump-down 160ms ease-out; }
+.bump-left { animation: bump-left 160ms ease-out; }
+.bump-right { animation: bump-right 160ms ease-out; }
+
+@keyframes bump-up { 50% { transform: translate(0, -6px); } }
+@keyframes bump-down { 50% { transform: translate(0, 6px); } }
+@keyframes bump-left { 50% { transform: translate(-6px, 0); } }
+@keyframes bump-right { 50% { transform: translate(6px, 0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .piece, .piece.swapping { transition: none; }
+  .bump-up, .bump-down, .bump-left, .bump-right, .slide-in, .layer-ring, .fade-in { animation: none; }
+}

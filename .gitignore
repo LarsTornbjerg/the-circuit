@@ -1,0 +1,14 @@
+# Files Git should never upload to GitHub.
+
+# Claude Code's personal settings for this machine.
+.claude/settings.local.json
+
+# Editor and system clutter.
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Node, in case packages are ever installed.
+node_modules/

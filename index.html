@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>The Circuit</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <!-- The main menu: the game opens here. The buttons are drawn by js/menu.js. -->
+    <section id="menu" aria-label="Main menu">
+      <!-- A small lit trace between two pads, like a solved puzzle -->
+      <svg class="menu-mark" viewBox="0 0 200 40" aria-hidden="true">
+        <path class="menu-mark-trace" d="M20 20 H80 V8 H120 V20 H180" />
+        <circle class="menu-mark-pad" cx="20" cy="20" r="7" />
+        <circle class="menu-mark-pad" cx="180" cy="20" r="7" />
+      </svg>
+      <h1 class="menu-title">The Circuit</h1>
+      <div id="menu-buttons"></div>
+    </section>
+
+    <!-- The game, hidden until a level set is chosen in the menu -->
+    <main id="game" hidden>
+      <!-- Back to the main menu -->
+      <button id="to-menu" type="button" aria-label="Main menu" title="Main menu">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M4 6 H16 M4 12 H20 M4 18 H12" />
+          <circle cx="16" cy="6" r="2" />
+          <circle cx="20" cy="12" r="2" />
+          <circle cx="12" cy="18" r="2" />
+        </svg>
+      </button>
+      <!-- The name of the puzzle on screen -->
+      <h1 id="title"></h1>
+      <svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Circuit puzzle board"></svg>
+      <!-- Which layer the player is in: one square per layer seen so far, the
+           innermost is layer 1. Drawn by C.drawLayers (js/render.js). -->
+      <div id="layers" class="waiting">
+        <svg id="layer-rings" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+        <span id="layer-label"></span>
+      </div>
+    </main>
+
+    <!-- Plain scripts (not modules) so the game runs by opening this file directly. -->
+    <script src="js/pieces.js"></script>
+    <script src="js/puzzle.js"></script>
+    <script src="js/levels.js"></script>
+    <script src="js/loader.js"></script>
+    <script src="js/camera.js"></script>
+    <script src="js/flow.js"></script>
+    <script src="js/render.js"></script>
+    <script src="js/input.js"></script>
+    <script src="js/main.js"></script>
+    <script src="js/menu.js"></script>
+    <!-- DEBUG ONLY: press C to complete the puzzle on screen. Remove before sharing. -->
+    <script src="js/debug.js"></script>
+  </body>
+</html>

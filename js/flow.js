@@ -1,0 +1,87 @@
+// Game flow rules: when the game moves between layers by itself, and when the
+// player is allowed to leave a puzzle. No drawing here, so the tests can run it.
+window.Circuit = window.Circuit || {};
+
+(function (C) {
+  function sameSides(a, b) {
+    return a.length === b.length && a.every((side) => b.includes(side));
+  }
+
+  // Auto-return rule (design doc, "Game flow and screens"): after a move inside
+  // a sub-puzzle, go back up when the move *changed* the set of joined points
+  // and the puzzle now has a valid connection. Entering a tile that is already
+  // powered doesn't count, because no move happened.
+  //   before    - joinedPoints before the move
+  //   after     - C.getConnections(puzzle) after the move
+  //   hasParent - false on the top layer (connecting it does nothing yet)
+  C.shouldAutoReturn = function (before, after, hasParent) {
+    return hasParent && after.solved && !sameSides(before, after.joinedPoints);
+  };
+
+  // Each layer is hidden until its reveal: the player can only zoom out to a
+  // puzzle they have already seen. Before the first solve, Esc, the scroll
+  // wheel and pinch can't leave the first puzzle; before the first overview is
+  // connected, they can't leave it for layer 3.
+  //   parentSeen - has the puzzle one layer up been on screen yet?
+  //   hasParent  - false on the top layer (nothing to zoom out to)
+  C.canExit = function (parentSeen, hasParent) {
+    return hasParent && parentSeen;
+  };
+
+  // How many layers the layer indicator shows: only the layers the player has
+  // seen, so it doesn't give away a reveal. That is the highest layer of any
+  // puzzle that has been on screen.
+  //   layerOf - Map(puzzle -> layer number), from C.loadLevel
+  //   seen    - the puzzles that have been on screen
+  C.shownLayers = function (layerOf, seen) {
+    return Math.max(1, ...[...seen].map((p) => layerOf.get(p)));
+  };
+
+  // The layer indicator stays hidden until the first reveal: with only one
+  // layer seen there is nothing to show, and it would hint that more are coming.
+  //   shown - C.shownLayers(...)
+  C.showIndicator = function (shown) {
+    return shown >= 2;
+  };
+
+  // The main menu's buttons, one per level set, top to bottom:
+  //   '5x5' - the 5x5 levels (level 1)
+  //   '3x3' - the same kind of level with every grid 3x3 (milestone 13)
+  // Once the player has started a set, its button reads "Continue": going
+  // back to the menu keeps that set's level as it was (until the page is
+  // reloaded, since progress isn't saved yet). Each set keeps its own place.
+  //   started - a Set of the level sets the player has opened, e.g. {'5x5'}
+  // Each button: { set, label, note, open } (open: false = can't be chosen).
+  C.menuItems = function (started) {
+    return [
+      { set: '5x5', label: started.has('5x5') ? 'Continue' : 'Play', note: '5×5 levels', open: true },
+      { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
+    ];
+  };
+
+  // The menu icon only works while nothing is moving: not during a zoom, and
+  // not in the pause before an auto-return or a reveal, so the player never
+  // misses one by leaving.
+  //   busy - game.busy
+  C.canOpenMenu = function (busy) {
+    return !busy;
+  };
+
+  // What one scroll of the wheel asks for: 'in' (scroll up), 'out' (scroll
+  // down) or null (ignore it). One scroll gesture zooms once: trackpads keep
+  // sending scroll events for a moment after the finger stops, and those must
+  // not zoom again. So after a scroll zooms, more scrolling the SAME way is
+  // ignored until the scroll events pause (the gesture has ended). A new
+  // scroll after that zooms again straight away, with no fixed wait.
+  // Scrolling the other way always works, so you can zoom back out at once.
+  //   deltaY        - the wheel event's deltaY (above 0 = scrolling down)
+  //   lastDirection - 'in' or 'out': the last zoom, or null if none yet
+  //   sameGesture   - true while this scroll is the one that started that
+  //                   zoom (no pause in the scroll events since)
+  C.wheelZoom = function (deltaY, lastDirection, sameGesture) {
+    const direction = deltaY > 0 ? 'out' : deltaY < 0 ? 'in' : null;
+    if (!direction) return null;
+    if (direction === lastDirection && sameGesture) return null;
+    return direction;
+  };
+})(window.Circuit);
