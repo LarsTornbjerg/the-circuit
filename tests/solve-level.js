@@ -1,5 +1,5 @@
 // Level design helper (not a test): for one puzzle of a level, finds the
-// fewest moves (slides and swaps) to reach each set of joined points, so you
+// fewest moves (slides, swaps and turns) to reach each set of joined points, so you
 // can check that the easy shape really is easiest and the harder ones are
 // reachable. It also prints one way to get there, written like the debug
 // solutions in js/debug.js, so a new solution can be pasted straight in.
@@ -56,7 +56,7 @@ puzzle.pieces.forEach((p) => {
 const fewest = search(puzzle, { maxMoves });
 console.log('Puzzle "' + id + '", points: ' + puzzle.points.join(', ') + ' (searched up to ' + maxMoves + ' moves)');
 Object.entries(fewest).forEach(([shape, r]) => {
-  const kinds = r.swaps ? ' (' + r.slides + ' slides, ' + r.swaps + ' swaps)' : '';
+  const kinds = r.swaps || r.turns ? ' (' + r.slides + ' slides, ' + r.swaps + ' swaps, ' + r.turns + ' turns)' : '';
   console.log('  ' + shape + ': ' + r.moves + ' moves' + kinds);
   if (r.moves) console.log('    ' + JSON.stringify(r.path));
 });

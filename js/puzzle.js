@@ -85,12 +85,12 @@ window.Circuit = window.Circuit || {};
           throw new Error(where + ': tile "' + entry.id + '" has a type, but a tile takes its type from the points its puzzle joins');
         }
         const inner = C.createPuzzle(entry.puzzle, 'puzzle "' + entry.id + '"');
-        piece = { id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, row, col };
+        piece = { id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, turns: 0, row, col };
       } else {
         if (!C.SHAPES[entry.piece]) throw new Error(where + ': unknown piece "' + entry.piece + '" at ' + key(row, col));
         const type = entry.type === undefined ? 'slide' : entry.type;
         if (!C.TYPES.includes(type)) throw new Error(where + ': unknown type "' + type + '" at ' + key(row, col));
-        piece = { id: index + 1, shape: entry.piece, type, row, col };
+        piece = { id: index + 1, shape: entry.piece, type, turns: 0, row, col };
       }
       cells[row][col] = piece;
       pieces.push(piece);
@@ -190,6 +190,76 @@ window.Circuit = window.Circuit || {};
     other.col = col;
     puzzle.cells[swapper.row][swapper.col] = swapper;
     puzzle.cells[other.row][other.col] = other;
+    return true;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Rotating: a rotation piece (or rotation tile) turns a quarter turn
+  // clockwise in place. It never slides or swaps. A tile can only turn while
+  // it is powered (plain pieces have no power state, so they always can).
+  // Turning a tile turns the whole puzzle inside it: its grid, pieces,
+  // blocked cells and connection points (with their types), and every puzzle
+  // nested deeper, so its openings one layer up turn with it.
+  // ---------------------------------------------------------------------------
+
+  // Where each side ends up after a quarter turn clockwise.
+  C.CLOCKWISE = { top: 'right', right: 'bottom', bottom: 'left', left: 'top' };
+
+  // The piece name a shape becomes after a quarter turn clockwise, e.g.
+  // 'straight-h' -> 'straight-v', 'corner-top-right' -> 'corner-right-bottom'.
+  C.turnedShape = function (shape) {
+    const sides = C.SHAPES[shape].map((side) => C.CLOCKWISE[side]);
+    return Object.keys(C.SHAPES).find((name) =>
+      C.SHAPES[name].length === sides.length && sides.every((side) => C.SHAPES[name].includes(side)));
+  };
+
+  // Turns a whole puzzle a quarter turn clockwise, in place (the same puzzle
+  // object, so the level's lookups like tileOf still work). The cell at
+  // (row, col) moves to (col, size - 1 - row).
+  C.turnPuzzle = function (puzzle) {
+    const n = puzzle.size;
+    const turnCell = (row, col) => [col, n - 1 - row];
+
+    // Connection points move to the next side, keeping their types.
+    const pointTypes = {};
+    puzzle.points.forEach((side) => (pointTypes[C.CLOCKWISE[side]] = puzzle.pointTypes[side]));
+    puzzle.points = C.SIDES.filter((side) => side in pointTypes);
+    puzzle.pointTypes = pointTypes;
+
+    // Blocked cells move.
+    puzzle.blocked = new Set([...puzzle.blocked].map((k) => {
+      const [row, col] = k.split(',').map(Number);
+      return turnCell(row, col).join(',');
+    }));
+
+    // Every piece moves and turns with the grid.
+    puzzle.cells = Array.from({ length: n }, () => Array(n).fill(null));
+    puzzle.pieces.forEach((piece) => {
+      [piece.row, piece.col] = turnCell(piece.row, piece.col);
+      puzzle.cells[piece.row][piece.col] = piece;
+      C.turnPiece(piece);
+    });
+  };
+
+  // Turns one piece or tile a quarter turn clockwise, without checking the
+  // rules (C.rotatePiece checks them). `turns` counts quarter turns from the
+  // start (0 to 3), so the search can tell orientations apart.
+  C.turnPiece = function (piece) {
+    if (piece.puzzle) C.turnPuzzle(piece.puzzle);
+    else piece.shape = C.turnedShape(piece.shape);
+    piece.turns = (piece.turns + 1) % 4;
+  };
+
+  // True when the player may turn this piece or tile right now.
+  C.canRotate = function (puzzle, piece) {
+    if (!piece || puzzle.cells[piece.row][piece.col] !== piece) return false;
+    return C.isMovable(piece) && C.moveTypeOf(piece) === 'rotate';
+  };
+
+  // The rotate move: turns the piece or tile, if allowed.
+  C.rotatePiece = function (puzzle, piece) {
+    if (!C.canRotate(puzzle, piece)) return false;
+    C.turnPiece(piece);
     return true;
   };
 
@@ -325,9 +395,15 @@ window.Circuit = window.Circuit || {};
     });
     const joined = new Set();
     valid.forEach((n) => n.points.forEach((p) => joined.add(p)));
+    // Not a check, just a lookup for drawing: "pieceId:group" -> the type of
+    // the valid connection that wire group is part of (it lights up in that
+    // type's colour). Wire groups that aren't in one are left out.
+    const liveWires = new Map();
+    valid.forEach((n) => n.wires.forEach((w) => liveWires.set(w.piece.id + ':' + w.group, n.type)));
     return {
       valid,
       joinedPoints: C.SIDES.filter((side) => joined.has(side)),
+      liveWires,
       solved: valid.length > 0,
     };
   };

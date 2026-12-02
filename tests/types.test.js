@@ -86,6 +86,12 @@ check('re-solved as top + bottom: now a swap tile', C.moveTypeOf(tile), 'swap');
   ],
 }));
 check('two connections of different types', C.getConnections(tile.puzzle).valid.map((n) => n.type).sort(), ['slide', 'swap']);
+// liveWires: each lit wire group lights up in the colour of its own connection.
+const wireTypes = C.getConnections(tile.puzzle).liveWires;
+const typeAt = (r, c) => wireTypes.get(tile.puzzle.cells[r][c].id + ':0');
+check('a wire in the swap connection lights up as swap', [typeAt(2, 0), typeAt(0, 2)], ['swap', 'swap']);
+check('a wire in the slide connection lights up as slide', [typeAt(2, 4), typeAt(4, 2)], ['slide', 'slide']);
+check('every lit wire is listed once', wireTypes.size, 10);
 check('a tile joining two types stays a sliding tile', C.moveTypeOf(tile), 'slide');
 
 // A tile with no connection has no type.

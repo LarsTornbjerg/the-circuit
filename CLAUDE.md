@@ -89,7 +89,17 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - A rotation tile turns 90° clockwise when clicked or tapped, only when powered, and never slides or swaps (a swap tile can still swap with it). Turning it turns its whole inner puzzle and every puzzle nested deeper, connectors included. It is entered by scrolling up or a long press. Rotation pieces exist too and turn freely.
   - Milestones: 14 typed connectors (logic, convert existing levels), 15 connector colours, 16 rotation rules, 17 rotation controls and look (green), 18 design rotation levels, 19 share (turn off the C debug key first).
   - The note "Version 1 levels use only straight and corner pieces" still holds.
-- Next is milestone 14: typed connectors.
+- Milestone 14 (typed connectors) is done (approved 2026-12-02). Game logic only; both level sets play exactly as before.
+  - Level format: a puzzle lists its non-slide points in `types` (e.g. `types: { left: 'swap', bottom: 'swap' }`; a point left out slides). A piece cell can have `type: 'swap'` or `'rotate'` (default `'slide'`). A tile never has a type written on it; `swap: true` and a typed tile are loading errors. The swap overviews (`overview-2`, `overview-4`, `mini-2`, `mini-4`) have swap points, and so do their sub-puzzles; every piece inside them has `type: 'swap'`.
+  - In `js/puzzle.js`: `C.TYPES`, `puzzle.pointTypes`, `piece.type`; a valid network reaches 2+ points all of one type and gets `n.type`; `C.tileType(tile)` (null while unvisited or unpowered, `'slide'` when two types are joined at once) and `C.moveTypeOf(piece)` drive `C.canMove` and `C.canSwap`. `piece.swap` and `createPuzzle`'s `insideSwap` are gone. `tests/search.js` caches `C.tileType` too.
+  - The `swap` class on a tile is set again on every update, since its type is live. Known and accepted: an unsolved swap overview no longer shows a dim amber outline; connector colours come in milestone 15; rotate types don't move until milestone 16.
+- Milestone 15 (connector colours) is done (approved 2026-12-02).
+  - Colours live once in `style.css`: `--slide` blue `#4d8dff`, `--swap` amber `#ffb03a`, `--rotate` green `#3ee08a`, each with an `-rgb` version for glows. `--accent` (menu, menu icon, layer indicator) is the slide blue; cyan is gone everywhere (decided by the owner).
+  - `js/render.js` sets classes: `net-<type>` (a connection point's own type, or what a piece, tile or wire is lit by) and `move-<type>` (how a tile moves, for its outline), via `setType`. CSS turns them into `--net`, `--net-rgb` and `--move-rgb`.
+  - `C.getConnections` also returns `liveWires`: "pieceId:group" -> the type of the connection that wire group is part of. A tile carrying two connections lights each wire group in its own colour; its glow takes the first.
+  - Pads always show their type; unjoined tile stubs are neutral grey (`#8d969c`). Powered tiles: faint blue outline (slide), full amber (swap), faint green (rotate, until milestone 17).
+  - Browser checks: the pane is often hidden, which freezes CSS transitions too (colours read as their old value); inject `*{transition:none!important}` for scripted checks.
+- Next is milestone 16: rotation rules.
 
 ## Working with the owner
 

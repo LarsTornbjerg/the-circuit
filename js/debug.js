@@ -15,6 +15,7 @@
 // Each is a list of moves from the puzzle's starting position:
 //   [row, col, 'down']         - slide the piece at (row, col) one step
 //   [row, col, toRow, toCol]   - swap the piece at (row, col) with the one at (toRow, toCol)
+//   [row, col, 'turn']         - turn the rotation piece or tile at (row, col) clockwise
 // `top` is the level's top layer. tests/debug.test.js checks that every
 // solution still works: if a level changes, update its solution here.
 window.Circuit = window.Circuit || {};
@@ -103,8 +104,12 @@ window.Circuit = window.Circuit || {};
     return starts;
   };
 
-  // Puts every piece of the puzzle back in its starting cell.
+  // Puts every piece of the puzzle back in its starting cell, turned back to
+  // its starting orientation (turning a tile back also turns its inside back).
   function reset(puzzle, starts) {
+    puzzle.pieces.forEach((p) => {
+      while (p.turns !== 0) C.turnPiece(p);
+    });
     puzzle.pieces.forEach((p) => (puzzle.cells[p.row][p.col] = null));
     puzzle.pieces.forEach((p) => {
       [p.row, p.col] = starts.get(p);
@@ -116,6 +121,7 @@ window.Circuit = window.Circuit || {};
   function play(puzzle, move) {
     const piece = C.inBounds(puzzle, move[0], move[1]) ? puzzle.cells[move[0]][move[1]] : null;
     if (!piece) return false;
+    if (move[2] === 'turn') return C.rotatePiece(puzzle, piece);
     if (move.length === 3) return C.movePiece(puzzle, piece, move[2]);
     const other = C.inBounds(puzzle, move[2], move[3]) ? puzzle.cells[move[2]][move[3]] : null;
     return C.swapPieces(puzzle, piece, other);
@@ -128,6 +134,10 @@ window.Circuit = window.Circuit || {};
   C.debugSolve = function (level, puzzle, starts) {
     const solutions = C.DEBUG_SOLUTIONS[level.id] || {};
     const id = puzzle === level.root ? 'top' : level.tileOf.get(puzzle).tileId;
+    // If this puzzle's tile has been turned, turn it back first, so the
+    // puzzle faces the way its stored solution expects.
+    const tile = level.tileOf.get(puzzle);
+    if (tile) while (tile.turns !== 0) C.turnPiece(tile);
     reset(puzzle, starts);
     puzzle.pieces.forEach((p) => {
       if (!p.puzzle) return;

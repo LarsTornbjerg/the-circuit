@@ -7,14 +7,38 @@
   --piece: #151e25;
   --piece-edge: #27333d;
   --trace: #4b5966;
-  --accent: #3fd0ff;
+  /* One colour per type (see C.TYPES): connection points, lit connections and
+     tile outlines use them. Each also has an "r, g, b" version for see-through
+     glows: rgba(var(--swap-rgb), 0.5). */
+  --slide: #4d8dff; /* blue: sliding */
+  --slide-rgb: 77, 141, 255;
   --swap: #ffb03a; /* amber: everything to do with swapping */
+  --swap-rgb: 255, 176, 58;
+  --rotate: #3ee08a; /* green: rotating */
+  --rotate-rgb: 62, 224, 138;
+  --accent: var(--slide); /* menus and the layer indicator */
+  /* Defaults, changed by the .net-* and .move-* classes below */
+  --net: var(--slide);
+  --net-rgb: var(--slide-rgb);
+  --move-rgb: var(--slide-rgb);
   --bar: 40px; /* height of the title and of the layer indicator */
 }
 
 * {
   box-sizing: border-box;
 }
+
+/* Type colours. js/render.js puts these classes on points, pieces, tiles and
+   wires:
+     net-<type>  - lit by a connection of that type (on a connection point:
+                   the point's own type), coloured with --net / --net-rgb
+     move-<type> - how a tile moves, for its outline: --move-rgb */
+.net-slide { --net: var(--slide); --net-rgb: var(--slide-rgb); }
+.net-swap { --net: var(--swap); --net-rgb: var(--swap-rgb); }
+.net-rotate { --net: var(--rotate); --net-rgb: var(--rotate-rgb); }
+.move-slide { --move-rgb: var(--slide-rgb); }
+.move-swap { --move-rgb: var(--swap-rgb); }
+.move-rotate { --move-rgb: var(--rotate-rgb); }
 
 html,
 body {
@@ -71,11 +95,11 @@ body {
   stroke: var(--accent);
   stroke-width: 4;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 4px rgba(63, 208, 255, 0.55));
+  filter: drop-shadow(0 0 4px rgba(var(--slide-rgb), 0.55));
 }
 
 .menu-mark-pad {
-  fill: rgba(63, 208, 255, 0.18);
+  fill: rgba(var(--slide-rgb), 0.18);
   stroke: var(--accent);
   stroke-width: 3;
 }
@@ -117,7 +141,7 @@ body {
 .menu-button:focus-visible {
   outline: none;
   border-color: var(--accent);
-  box-shadow: 0 0 10px rgba(63, 208, 255, 0.35);
+  box-shadow: 0 0 10px rgba(var(--slide-rgb), 0.35);
 }
 
 .menu-label {
@@ -198,7 +222,7 @@ body {
 }
 
 #to-menu:focus-visible {
-  outline: 1px solid rgba(63, 208, 255, 0.4);
+  outline: 1px solid rgba(var(--slide-rgb), 0.4);
 }
 
 #board {
@@ -237,7 +261,7 @@ body {
 
 .point-pad {
   fill: var(--piece);
-  stroke: var(--trace);
+  stroke: rgba(var(--net-rgb), 0.75); /* the point's type, before it is lit too */
   stroke-width: 3;
 }
 
@@ -263,28 +287,28 @@ body {
   fill: var(--trace);
 }
 
-/* Powered: part of a valid connection */
+/* Powered: part of a valid connection, lit in that connection's type colour */
 .piece.powered .trace,
 .point.powered .point-lead {
-  stroke: var(--accent);
+  stroke: var(--net);
 }
 
 .piece.powered .node {
-  fill: var(--accent);
+  fill: var(--net);
 }
 
 .piece.powered .piece-base {
-  stroke: rgba(63, 208, 255, 0.35);
+  stroke: rgba(var(--net-rgb), 0.35);
 }
 
 .point.powered .point-pad {
-  stroke: var(--accent);
-  fill: rgba(63, 208, 255, 0.18);
+  stroke: var(--net);
+  fill: rgba(var(--net-rgb), 0.18);
 }
 
 .piece.powered .piece-body,
 .point.powered {
-  filter: drop-shadow(0 0 6px rgba(63, 208, 255, 0.55));
+  filter: drop-shadow(0 0 6px rgba(var(--net-rgb), 0.55));
 }
 
 .piece .trace,
@@ -334,7 +358,7 @@ body {
 }
 
 .mini-trace.lit {
-  stroke: var(--accent);
+  stroke: var(--net);
   stroke-width: 30;
 }
 
@@ -365,7 +389,7 @@ body {
 }
 
 .mini-tile.powered {
-  stroke: rgba(63, 208, 255, 0.5);
+  stroke: rgba(var(--move-rgb), 0.5);
 }
 
 .tile .mini-stubs .trace {
@@ -374,7 +398,7 @@ body {
 }
 
 .tile .mini-stubs.lit .trace {
-  stroke: var(--accent);
+  stroke: var(--net);
 }
 
 .mini-depth-2 .mini-trace {
@@ -390,16 +414,17 @@ body {
 }
 
 /* The sides a tile could open to (its sub-puzzle's active points): short
-   stubs outside the miniature, in the same colour as a lit tile's openings. */
+   stubs outside the miniature, in a neutral grey so they never look like the
+   blue of a lit slide connection. */
 .tile .tile-points .trace,
 .tile.lit .tile-points .trace {
-  stroke: #7fa3b8;
+  stroke: #8d969c;
 }
 
 /* The sides a powered tile opens to right now: the same colour as the lit
    wire in its miniature, so you can see where that wire leaves the tile. */
 .tile.lit .wire .trace {
-  stroke: var(--accent);
+  stroke: var(--net);
 }
 
 .tile.unvisited .tile-mini,
@@ -431,35 +456,29 @@ body {
   fill: #10171c;
 }
 
-/* Powered: lit, its openings shown */
+/* Powered: lit, its openings shown, its outline in the colour of how it moves */
 .tile.lit .tile-base {
-  stroke: rgba(63, 208, 255, 0.4);
+  stroke: rgba(var(--move-rgb), 0.4);
 }
 
 .tile.lit .tile-frame {
-  stroke: rgba(63, 208, 255, 0.18);
+  stroke: rgba(var(--move-rgb), 0.18);
 }
 
 /* A wire group that is part of a valid connection on the overview: it glows */
 .tile .wire.powered {
-  filter: drop-shadow(0 0 6px rgba(63, 208, 255, 0.55));
+  filter: drop-shadow(0 0 6px rgba(var(--net-rgb), 0.55));
 }
 
-/* Swapping is amber, so cyan keeps meaning "lit connection".
-   Swap tiles: an amber outline, dimmed while the tile can't swap yet
-   (unvisited or unpowered). Swap pieces: amber corner brackets. */
+/* Swapping is amber. Swap tiles (only while powered: before that a tile has
+   no type) get a full amber outline. Swap pieces: amber corner brackets. */
 .tile.swap .tile-base,
 .tile.swap.lit .tile-base {
   stroke: var(--swap);
 }
 
-.tile.swap.unvisited .tile-base,
-.tile.swap.unpowered .tile-base {
-  stroke: rgba(255, 176, 58, 0.4);
-}
-
 .mini-tile.swap {
-  stroke: rgba(255, 176, 58, 0.7);
+  stroke: rgba(var(--swap-rgb), 0.7);
 }
 
 .swap-mark path {
@@ -491,7 +510,7 @@ body {
 }
 
 .swap-line-layer.on-target {
-  filter: drop-shadow(0 0 4px rgba(255, 176, 58, 0.6));
+  filter: drop-shadow(0 0 4px rgba(var(--swap-rgb), 0.6));
 }
 
 .swap-line-layer.on-target .swap-line {
@@ -512,7 +531,7 @@ body {
 }
 
 .piece.swap-target .piece-body {
-  filter: drop-shadow(0 0 8px rgba(255, 176, 58, 0.75));
+  filter: drop-shadow(0 0 8px rgba(var(--swap-rgb), 0.75));
 }
 
 /* The swap animation: both glide into each other's cells (300 ms, the same
@@ -576,7 +595,7 @@ body {
 
 .layer-ring.current {
   stroke: var(--accent);
-  filter: drop-shadow(0 0 3px rgba(63, 208, 255, 0.6));
+  filter: drop-shadow(0 0 3px rgba(var(--slide-rgb), 0.6));
 }
 
 /* Quick slide-in when a name or layer number changes: slides up into place */

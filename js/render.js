@@ -34,6 +34,17 @@ window.Circuit = window.Circuit || {};
   function isSwap(piece) {
     return C.moveTypeOf(piece) === 'swap';
   }
+  // Colours by type (blue slide, amber swap, green rotate). style.css turns
+  // these classes into colours:
+  //   net-<type>  - lit by a valid connection of that type (or, on a
+  //                 connection point, the point's own type)
+  //   move-<type> - how a tile moves (its outline); none while it has no type
+  // setType swaps one of these classes on a node: prefix 'net' or 'move',
+  // type a type name or null (no class).
+  function setType(node, prefix, type) {
+    C.TYPES.forEach((t) => node.classList.toggle(prefix + '-' + t, t === type));
+  }
+
   function pieceClass(piece, extra) {
     return 'piece' + (extra ? ' ' + extra : '') + (isSwap(piece) ? ' swap' : '');
   }
@@ -119,22 +130,21 @@ window.Circuit = window.Circuit || {};
       }
     }
 
-    const live = new Set(C.getConnections(puzzle).valid.flatMap((n) => n.wires.map((w) => w.piece.id + ':' + w.group)));
+    const live = C.getConnections(puzzle).liveWires; // "pieceId:group" -> type
     puzzle.pieces.forEach((piece) => {
       const g = el('g', { transform: `translate(${piece.col * CELL} ${piece.row * CELL})` }, parent);
       const asTile = piece.puzzle && depth < MINI_DEPTH;
       if (asTile) drawMiniTile(piece, g, depth);
       C.wiringOf(piece).forEach((sides, group) => {
-        const lit = live.has(piece.id + ':' + group);
+        const type = live.get(piece.id + ':' + group); // undefined when not lit
         if (asTile) {
           // A small tile: short stubs at its edge, like a real tile.
-          const stubs = drawStubs(sides, g, 'mini-stubs');
-          if (lit) stubs.classList.add('lit');
+          const stubs = drawStubs(sides, g, type ? 'mini-stubs lit net-' + type : 'mini-stubs');
           return;
         }
         sides.forEach((side) => {
           const [x, y] = EDGE[side];
-          el('line', { class: lit ? 'mini-trace lit' : 'mini-trace', x1: MID, y1: MID, x2: x, y2: y }, g);
+          el('line', { class: type ? 'mini-trace lit net-' + type : 'mini-trace', x1: MID, y1: MID, x2: x, y2: y }, g);
         });
       });
     });
@@ -144,7 +154,8 @@ window.Circuit = window.Circuit || {};
   // been visited, its own miniature one layer deeper.
   function drawMiniTile(tile, parent, depth) {
     const state = C.tileState(tile);
-    el('rect', { class: 'mini-tile ' + state + (isSwap(tile) ? ' swap' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
+    const type = C.moveTypeOf(tile);
+    el('rect', { class: 'mini-tile ' + state + (type ? ' move-' + type : '') + (isSwap(tile) ? ' swap' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
     if (state === 'unvisited') return;
     const inner = drawMini(tile.puzzle, parent);
     drawMiniContent(tile.puzzle, inner, depth + 1);
@@ -166,7 +177,7 @@ window.Circuit = window.Circuit || {};
     return g;
   }
 
-  function drawPoint(side, size, layer) {
+  function drawPoint(side, type, size, layer) {
     const mid = (size * CELL) / 2;
     const far = size * CELL;
     const pad = { long: 30, short: 18, gap: 18 };
@@ -177,7 +188,7 @@ window.Circuit = window.Circuit || {};
       right: { x: far + pad.gap, y: mid - pad.long / 2, w: pad.short, h: pad.long, line: [far + pad.gap, mid, far, mid] },
     };
     const s = shapes[side];
-    const g = el('g', { class: 'point', 'data-side': side }, layer);
+    const g = el('g', { class: 'point net-' + type, 'data-side': side }, layer);
     el('line', { class: 'point-lead', x1: s.line[0], y1: s.line[1], x2: s.line[2], y2: s.line[3] }, g);
     el('rect', { class: 'point-pad', x: s.x, y: s.y, width: s.w, height: s.h, rx: 4 }, g);
     return g;
@@ -292,7 +303,7 @@ window.Circuit = window.Circuit || {};
 
     const pointLayer = el('g', { class: 'points' }, root);
     const pointNodes = new Map();
-    puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, puzzle.size, pointLayer)));
+    puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, puzzle.pointTypes[side], puzzle.size, pointLayer)));
 
     const pieceLayer = el('g', { class: 'pieces' }, root);
     const nodes = new Map();
@@ -315,9 +326,10 @@ window.Circuit = window.Circuit || {};
     // its pieces sliding in from the top left corner.
     puzzle.pieces.forEach(place);
 
-    // Redraws a tile's state and wiring. `live` holds "pieceId:group" for every
-    // wire group that is part of a valid connection on this layer.
+    // Redraws a tile's state and wiring. `live` maps "pieceId:group" to the
+    // type of the valid connection on this layer that the wire group is part of.
     function updateTile(tile, live) {
+      setType(nodes.get(tile.id).outer, 'move', C.moveTypeOf(tile));
       const node = nodes.get(tile.id);
       const state = C.tileState(tile);
       node.outer.classList.toggle('unvisited', state === 'unvisited');
@@ -329,7 +341,9 @@ window.Circuit = window.Circuit || {};
       node.wires.innerHTML = '';
       C.wiringOf(tile).forEach((sides, group) => {
         const wire = drawStubs(sides, node.wires);
-        wire.classList.toggle('powered', live.has(tile.id + ':' + group));
+        const type = live.get(tile.id + ':' + group);
+        wire.classList.toggle('powered', !!type);
+        setType(wire, 'net', type);
       });
     }
 
@@ -339,14 +353,24 @@ window.Circuit = window.Circuit || {};
       // Returns the current connections.
       update() {
         const connections = C.getConnections(puzzle);
-        const powered = new Set(connections.valid.flatMap((n) => n.pieces));
-        const live = new Set(connections.valid.flatMap((n) => n.wires.map((w) => w.piece.id + ':' + w.group)));
+        const live = connections.liveWires; // "pieceId:group" -> type
 
         puzzle.pieces.forEach((piece) => {
           place(piece);
           const outer = nodes.get(piece.id).outer;
-          outer.classList.toggle('powered', powered.has(piece));
-          if (piece.puzzle) updateTile(piece, live);
+          if (piece.puzzle) {
+            // A tile can carry two connections (one per wire group); its glow
+            // takes the colour of the first one.
+            const types = C.wiringOf(piece).map((sides, group) => live.get(piece.id + ':' + group)).filter(Boolean);
+            outer.classList.toggle('powered', types.length > 0);
+            setType(outer, 'net', types[0] || null);
+            updateTile(piece, live);
+          } else {
+            // A plain piece has one wire group: it glows in its connection's colour.
+            const type = live.get(piece.id + ':0');
+            outer.classList.toggle('powered', !!type);
+            setType(outer, 'net', type);
+          }
         });
         pointNodes.forEach((g, side) => {
           g.classList.toggle('powered', connections.joinedPoints.includes(side));

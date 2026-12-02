@@ -1,7 +1,7 @@
 // Shared search for level design (used by tests/solve-level.js and the tests).
 // Not part of the game: it only runs in Node.
 //
-// search(puzzle, options) tries every possible move (slides and swaps), then
+// search(puzzle, options) tries every possible move (slides, swaps and turns), then
 // every move after that, and so on (a "breadth-first search"), so the first
 // time it sees a set of joined points is the fewest moves to make it.
 // Like the game, it stops searching past a solved position, because the game
@@ -11,11 +11,12 @@
 //   options.allowSwap - optional function (swapper, other) -> false to leave
 //                       that swap out (to prove a puzzle needs a certain swap)
 //
-// Returns { shape: { moves, slides, swaps, path } } for every set of joined
+// Returns { shape: { moves, slides, swaps, turns, path } } for every set of joined
 // points it reached, e.g. 'right+left'. `path` is the list of moves, written
 // like the debug solutions in js/debug.js:
 //   [row, col, 'down']        - slide the piece at (row, col) one step
 //   [row, col, toRow, toCol]  - swap the piece at (row, col) with the one at (toRow, toCol)
+//   [row, col, 'turn']        - turn the rotation piece or tile at (row, col) clockwise
 //
 // The tiles inside the puzzle don't change while it searches, so their
 // wiring and power are worked out once and remembered (much faster for
@@ -34,8 +35,11 @@ function search(puzzle, options) {
   const stateCache = new Map();
   C.wiringOf = (p) => {
     if (!p.puzzle) return realWiring(p);
-    if (!wiringCache.has(p)) wiringCache.set(p, realWiring(p));
-    return wiringCache.get(p);
+    // A turned tile is wired differently, so remember each orientation.
+    if (!wiringCache.has(p)) wiringCache.set(p, []);
+    const byTurns = wiringCache.get(p);
+    if (!byTurns[p.turns]) byTurns[p.turns] = realWiring(p);
+    return byTurns[p.turns];
   };
   C.tileState = (p) => {
     if (!stateCache.has(p)) stateCache.set(p, realState(p));
@@ -48,13 +52,17 @@ function search(puzzle, options) {
     return typeCache.get(p);
   };
 
-  // A position is written as a string: every piece's row,col in order.
-  const positionOf = () => puzzle.pieces.map((p) => p.row + ',' + p.col).join(';');
+  // A position is written as a string: every piece's row,col,turns in order.
+  // (Turning a tile turns the puzzle inside it, so setPosition turns it the
+  // rest of the way round to the orientation it needs.)
+  const positionOf = () => puzzle.pieces.map((p) => p.row + ',' + p.col + ',' + p.turns).join(';');
   function setPosition(position) {
     puzzle.pieces.forEach((p) => (puzzle.cells[p.row][p.col] = null));
-    position.split(';').forEach((rc, i) => {
+    position.split(';').forEach((rct, i) => {
       const p = puzzle.pieces[i];
-      [p.row, p.col] = rc.split(',').map(Number);
+      const [row, col, turns] = rct.split(',').map(Number);
+      [p.row, p.col] = [row, col];
+      while (p.turns !== turns) C.turnPiece(p);
       puzzle.cells[p.row][p.col] = p;
     });
   }
@@ -79,7 +87,8 @@ function search(puzzle, options) {
         if (!(shape in fewest)) {
           const path = pathTo(position);
           const swaps = path.filter((m) => m.length === 4).length;
-          fewest[shape] = { moves, slides: moves - swaps, swaps, path };
+          const turns = path.filter((m) => m[2] === 'turn').length;
+          fewest[shape] = { moves, slides: moves - swaps - turns, swaps, turns, path };
         }
         if ((connections.solved && moves > 0) || moves === maxMoves) return;
 
@@ -99,6 +108,14 @@ function search(puzzle, options) {
             visit(move);
             C.movePiece(puzzle, piece, BACK[dir]);
           });
+        });
+
+        // Every turn: make it, note the new position, then turn the rest of
+        // the way round (three more quarter turns) back to where it was.
+        puzzle.pieces.forEach((piece) => {
+          if (!C.rotatePiece(puzzle, piece)) return;
+          visit([piece.row, piece.col, 'turn']);
+          for (let i = 0; i < 3; i++) C.turnPiece(piece);
         });
 
         // Every swap: make it, note the new position, then swap back.
