@@ -89,18 +89,47 @@ check('more scrolling down in the gesture that zoomed out is ignored', C.wheelZo
 check('a new scroll up zooms in again straight away', C.wheelZoom(-40, 'in', false), 'in');
 check('a new scroll down zooms out again straight away', C.wheelZoom(40, 'out', false), 'out');
 
+// Pinching: together zooms out, apart zooms in (C.pinchZoom).
+check('fingers barely moving do nothing', [C.pinchZoom(100, 90), C.pinchZoom(100, 120)], [null, null]);
+check('pinching together to below 75% zooms out', C.pinchZoom(100, 74), 'out');
+check('spreading apart to above 133% zooms in', C.pinchZoom(100, 134), 'in');
+check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinchZoom(75, 100)], [null, null]);
+
 // Main menu: one button per level set.
 {
   const fresh = C.menuItems(new Set());
-  check('the menu has two level sets', fresh.map((b) => b.set), ['5x5', '3x3']);
-  check('before starting, the buttons read Play and Mini', fresh.map((b) => b.label), ['Play', 'Mini']);
-  check('both buttons can be chosen', fresh.map((b) => b.open), [true, true]);
+  check('the menu has three level sets', fresh.map((b) => b.set), ['5x5', '3x3', 'rotation']);
+  check('before starting, the buttons read Play, Mini and Rotation', fresh.map((b) => b.label), ['Play', 'Mini', 'Rotation']);
+  check('every button can be chosen', fresh.map((b) => b.open), [true, true, true]);
   check('after starting the 5x5 levels, only that button reads Continue',
-    C.menuItems(new Set(['5x5'])).map((b) => b.label), ['Continue', 'Mini']);
+    C.menuItems(new Set(['5x5'])).map((b) => b.label), ['Continue', 'Mini', 'Rotation']);
   check('after starting the 3x3 levels, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Play', 'Continue']);
-  check('after starting both, both read Continue',
-    C.menuItems(new Set(['5x5', '3x3'])).map((b) => b.label), ['Continue', 'Continue']);
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Play', 'Continue', 'Rotation']);
+  check('after starting the rotation level, only that button reads Continue',
+    C.menuItems(new Set(['rotation'])).map((b) => b.label), ['Play', 'Mini', 'Continue']);
+  check('after starting all three, all read Continue',
+    C.menuItems(new Set(['5x5', '3x3', 'rotation'])).map((b) => b.label), ['Continue', 'Continue', 'Continue']);
+}
+
+// What a tap does (C.tapAction).
+{
+  const ROW = [0, 1, 2, 3, 4].map((col) => ({ at: [2, col], piece: 'straight-h' }));
+  const tile = (types) => ({ at: [0, 0], id: 't', puzzle: { points: ['left', 'right'], types, cells: ROW } });
+  const o = C.createPuzzle({ points: ['left', 'right'], cells: [
+    { ...tile({ left: 'rotate', right: 'rotate' }), at: [0, 0], id: 'rot' },
+    { ...tile({}), at: [0, 1], id: 'slide' },
+    { at: [4, 0], piece: 'straight-h', type: 'rotate' },
+    { at: [4, 1], piece: 'straight-h' },
+  ] });
+  const [rot, slide] = [o.cells[0][0], o.cells[0][1]];
+  check('tapping an unvisited rotation tile enters it (it has no type yet)', C.tapAction(o, rot), 'enter');
+  rot.visited = true;
+  slide.visited = true;
+  check('tapping a powered rotation tile turns it', C.tapAction(o, rot), 'rotate');
+  check('tapping a sliding tile enters it', C.tapAction(o, slide), 'enter');
+  check('tapping a rotation piece turns it', C.tapAction(o, o.cells[4][0]), 'rotate');
+  check('tapping any other piece does nothing', C.tapAction(o, o.cells[4][1]), null);
+  check('tapping an empty cell does nothing', C.tapAction(o, null), null);
 }
 // Every menu button has a level in js/levels.js.
 {

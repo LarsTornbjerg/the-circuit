@@ -2,6 +2,7 @@
 // level set (from C.menuItems in js/flow.js):
 //   - Play: the 5x5 levels.
 //   - Mini: the 3x3 levels (milestone 13).
+//   - Rotation: a small level to try rotation tiles and pieces (milestone 17).
 // Once started, a button reads Continue. The game itself (js/main.js) is only
 // hidden while the menu is open, and it remembers each set's level, so going
 // back to the menu and pressing Continue carries on exactly where the player
@@ -49,7 +50,7 @@ window.Circuit = window.Circuit || {};
     buttons.querySelector('button').focus({ preventScroll: true });
   }
 
-  // Opens a level set ('5x5' or '3x3'): a new one starts at its first
+  // Opens a level set ('5x5', '3x3' or 'rotation'): a new one starts at its first
   // puzzle, one already started carries on where the player left it.
   function openSet(set) {
     started.add(set);

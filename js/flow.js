@@ -44,9 +44,35 @@ window.Circuit = window.Circuit || {};
     return shown >= 2;
   };
 
+  // What a two-finger pinch asks for, once the fingers have moved far enough:
+  //   'out' - pinched together to 75% of where they started: zoom out
+  //   'in'  - spread apart by the same amount (to 1 / 0.75, about 133%):
+  //           zoom into the tile the pinch started on
+  //   null  - not far enough yet
+  //   startDistance, distance - the distance between the two fingers, at the
+  //                             start and now (any unit, the same for both)
+  C.PINCH = 0.75;
+  C.pinchZoom = function (startDistance, distance) {
+    if (distance < startDistance * C.PINCH) return 'out';
+    if (distance > startDistance / C.PINCH) return 'in';
+    return null;
+  };
+
+  // What a tap (or click) on a cell does:
+  //   'rotate' - a rotation piece, or a powered rotation tile: it turns
+  //   'enter'  - any other tile: zoom into it (a rotation tile is entered
+  //              by scrolling up over it or a long press instead)
+  //   null     - an empty cell or any other piece: nothing
+  C.tapAction = function (puzzle, piece) {
+    if (!piece) return null;
+    if (C.canRotate(puzzle, piece)) return 'rotate';
+    return piece.puzzle ? 'enter' : null;
+  };
+
   // The main menu's buttons, one per level set, top to bottom:
-  //   '5x5' - the 5x5 levels (level 1)
-  //   '3x3' - the same kind of level with every grid 3x3 (milestone 13)
+  //   '5x5'      - the 5x5 levels (level 1)
+  //   '3x3'      - the same kind of level with every grid 3x3 (milestone 13)
+  //   'rotation' - a small level to try rotation tiles and pieces (milestone 17)
   // Once the player has started a set, its button reads "Continue": going
   // back to the menu keeps that set's level as it was (until the page is
   // reloaded, since progress isn't saved yet). Each set keeps its own place.
@@ -56,6 +82,7 @@ window.Circuit = window.Circuit || {};
     return [
       { set: '5x5', label: started.has('5x5') ? 'Continue' : 'Play', note: '5×5 levels', open: true },
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
+      { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Try rotating', open: true },
     ];
   };
 

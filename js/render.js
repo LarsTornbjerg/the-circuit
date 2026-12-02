@@ -11,6 +11,7 @@ window.Circuit = window.Circuit || {};
   const MARGIN = 60;
   const MID = CELL / 2;
   const SWAP_MS = 300; // how long a swap animation takes (keep in step with .piece.swapping in style.css)
+  const TURN_MS = 250; // how long a quarter turn takes
   C.CELL = CELL;
 
   function el(name, attrs, parent) {
@@ -28,11 +29,18 @@ window.Circuit = window.Circuit || {};
     left: [0, MID],
   };
 
-  // Every piece and tile gets the class 'swap' when it swaps instead of
-  // sliding, so style.css can draw it amber. A tile's type can change while
-  // the player plays, so updateTile sets the class again on every update.
+  // Every piece and tile gets the class 'slide' when it slides (blue),
+  // 'swap' when it swaps (amber) and 'rotate' when it turns (green), so
+  // style.css can colour its mark or outline. A tile's type can change while the player plays, so updateTile
+  // sets these classes again on every update.
   function isSwap(piece) {
     return C.moveTypeOf(piece) === 'swap';
+  }
+  function isRotate(piece) {
+    return C.moveTypeOf(piece) === 'rotate';
+  }
+  function isSlide(piece) {
+    return C.moveTypeOf(piece) === 'slide';
   }
   // Colours by type (blue slide, amber swap, green rotate). style.css turns
   // these classes into colours:
@@ -46,7 +54,33 @@ window.Circuit = window.Circuit || {};
   }
 
   function pieceClass(piece, extra) {
-    return 'piece' + (extra ? ' ' + extra : '') + (isSwap(piece) ? ' swap' : '');
+    return 'piece' + (extra ? ' ' + extra : '') + (isSlide(piece) ? ' slide' : '') +
+      (isSwap(piece) ? ' swap' : '') + (isRotate(piece) ? ' rotate' : '');
+  }
+
+  // The slide piece mark: four small blue dots in the corners, clear of the
+  // traces. Round dots, so it can't be mistaken for the swap brackets or the
+  // rotation arcs.
+  function drawSlideMark(parent) {
+    const g = el('g', { class: 'slide-mark' }, parent);
+    const a = 18; // how far each dot sits in from the cell edge
+    [[a, a], [CELL - a, a], [a, CELL - a], [CELL - a, CELL - a]].forEach(([x, y]) => {
+      el('circle', { cx: x, cy: y, r: 4 }, g);
+    });
+  }
+
+  // The rotation piece mark: four small green quarter-circle arcs in the
+  // corners, all curving the same way round (clockwise), clear of the traces.
+  // Curved, so it can't be mistaken for the swap mark's straight brackets.
+  function drawRotateMark(parent) {
+    const g = el('g', { class: 'rotate-mark' }, parent);
+    const r = 13; // the radius of each arc
+    const a = 14; // how far each arc's corner sits in from the cell edge
+    // Each corner: its point, then the arc's start and end (from that point).
+    [[a, a, 0, r, r, 0], [CELL - a, a, -r, 0, 0, r], [CELL - a, CELL - a, 0, -r, -r, 0], [a, CELL - a, r, 0, 0, -r]]
+      .forEach(([x, y, x1, y1, x2, y2]) => {
+        el('path', { d: 'M ' + (x + x1) + ' ' + (y + y1) + ' A ' + r + ' ' + r + ' 0 0 1 ' + (x + x2) + ' ' + (y + y2) }, g);
+      });
   }
 
   // The swap piece mark: four small amber corner brackets just inside the
@@ -60,17 +94,31 @@ window.Circuit = window.Circuit || {};
     });
   }
 
+  // A piece's body sits in two groups: 'piece-body' (the bump nudge moves
+  // it) and 'piece-turn' inside it (the turn animation spins it), so the two
+  // animations never fight over the same transform.
   function drawPiece(piece, layer) {
     const outer = el('g', { class: pieceClass(piece), 'data-id': piece.id }, layer);
     const inner = el('g', { class: 'piece-body' }, outer);
-    el('rect', { class: 'piece-base', x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 10 }, inner);
-    C.SHAPES[piece.shape].forEach((side) => {
+    const turn = el('g', { class: 'piece-turn' }, inner);
+    el('rect', { class: 'piece-base', x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 10 }, turn);
+    const traces = el('g', { class: 'traces' }, turn);
+    drawTraces(piece.shape, traces);
+    el('circle', { class: 'node', cx: MID, cy: MID, r: 9 }, turn);
+    if (isSlide(piece)) drawSlideMark(turn);
+    if (isSwap(piece)) drawSwapMark(turn);
+    if (isRotate(piece)) drawRotateMark(turn);
+    return { outer, inner, turn, traces, shape: piece.shape };
+  }
+
+  // A piece's traces, one from the centre to each side it opens to. Redrawn
+  // when a rotation piece turns.
+  function drawTraces(shape, parent) {
+    parent.innerHTML = '';
+    C.SHAPES[shape].forEach((side) => {
       const [x, y] = EDGE[side];
-      el('line', { class: 'trace', x1: MID, y1: MID, x2: x, y2: y }, inner);
+      el('line', { class: 'trace', x1: MID, y1: MID, x2: x, y2: y }, parent);
     });
-    el('circle', { class: 'node', cx: MID, cy: MID, r: 9 }, inner);
-    if (isSwap(piece)) drawSwapMark(inner);
-    return { outer, inner };
   }
 
   // The square inside a tile where its miniature is drawn (inside the frame line).
@@ -82,17 +130,19 @@ window.Circuit = window.Circuit || {};
   function drawTile(piece, layer) {
     const outer = el('g', { class: pieceClass(piece, 'tile'), 'data-id': piece.id }, layer);
     const inner = el('g', { class: 'piece-body' }, outer);
-    el('rect', { class: 'tile-base', x: 5, y: 5, width: CELL - 10, height: CELL - 10, rx: 12 }, inner);
-    el('rect', { class: 'tile-frame', x: TILE_FRAME.x, y: TILE_FRAME.y, width: TILE_FRAME.w, height: TILE_FRAME.h, rx: 6 }, inner);
-    const mini = drawMini(piece.puzzle, inner);
+    const turn = el('g', { class: 'piece-turn' }, inner);
+    el('rect', { class: 'tile-base', x: 5, y: 5, width: CELL - 10, height: CELL - 10, rx: 12 }, turn);
+    el('rect', { class: 'tile-frame', x: TILE_FRAME.x, y: TILE_FRAME.y, width: TILE_FRAME.w, height: TILE_FRAME.h, rx: 6 }, turn);
+    const mini = drawMini(piece.puzzle, turn);
     // Every active point of the sub-puzzle, as a short stub at the tile's edge,
     // outside the miniature: the sides this tile could open to. The openings
-    // it has right now are drawn on top in the lit wire's colour.
-    drawStubs(piece.puzzle.points, inner, 'tile-points');
-    const mark = el('text', { class: 'tile-mark', x: MID, y: MID + 2 }, inner);
+    // it has right now are drawn on top in the lit wire's colour. Redrawn on
+    // every update, since turning a tile moves its points.
+    const points = el('g', { class: 'tile-point-stubs' }, turn);
+    const mark = el('text', { class: 'tile-mark', x: MID, y: MID + 2 }, inner); // the "?" never turns
     mark.textContent = '?';
-    const wires = el('g', { class: 'tile-wires' }, inner);
-    return { outer, inner, wires, mini };
+    const wires = el('g', { class: 'tile-wires' }, turn);
+    return { outer, inner, turn, wires, mini, points };
   }
 
   // The miniature: the sub-puzzle's grid shrunk to fit inside the tile frame.
@@ -155,7 +205,7 @@ window.Circuit = window.Circuit || {};
   function drawMiniTile(tile, parent, depth) {
     const state = C.tileState(tile);
     const type = C.moveTypeOf(tile);
-    el('rect', { class: 'mini-tile ' + state + (type ? ' move-' + type : '') + (isSwap(tile) ? ' swap' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
+    el('rect', { class: 'mini-tile ' + state + (type ? ' move-' + type : '') + (isSlide(tile) ? ' slide' : '') + (isSwap(tile) ? ' swap' : '') + (isRotate(tile) ? ' rotate' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
     if (state === 'unvisited') return;
     const inner = drawMini(tile.puzzle, parent);
     drawMiniContent(tile.puzzle, inner, depth + 1);
@@ -330,6 +380,11 @@ window.Circuit = window.Circuit || {};
     // type of the valid connection on this layer that the wire group is part of.
     function updateTile(tile, live) {
       setType(nodes.get(tile.id).outer, 'move', C.moveTypeOf(tile));
+      nodes.get(tile.id).outer.classList.toggle('rotate', isRotate(tile));
+      nodes.get(tile.id).outer.classList.toggle('slide', isSlide(tile));
+      const pointStubs = nodes.get(tile.id).points;
+      pointStubs.innerHTML = '';
+      drawStubs(tile.puzzle.points, pointStubs, 'tile-points');
       const node = nodes.get(tile.id);
       const state = C.tileState(tile);
       node.outer.classList.toggle('unvisited', state === 'unvisited');
@@ -370,6 +425,12 @@ window.Circuit = window.Circuit || {};
             const type = live.get(piece.id + ':0');
             outer.classList.toggle('powered', !!type);
             setType(outer, 'net', type);
+            // A rotation piece that turned: redraw its traces.
+            const node = nodes.get(piece.id);
+            if (node.shape !== piece.shape) {
+              drawTraces(piece.shape, node.traces);
+              node.shape = piece.shape;
+            }
           }
         });
         pointNodes.forEach((g, side) => {
@@ -426,6 +487,17 @@ window.Circuit = window.Circuit || {};
       },
 
       // A small nudge when a piece can't move that way.
+      // Call right after turning a piece or tile and calling update(): the
+      // piece is already drawn turned, so it starts a quarter turn back
+      // (anticlockwise) and spins clockwise into place.
+      // It spins around the exact centre of its cell (MID, MID).
+      turnAnimation(piece) {
+        const turn = nodes.get(piece.id).turn;
+        C.animate(TURN_MS, (t) => {
+          const angle = -90 * (1 - C.ease(t));
+          turn.setAttribute('transform', t < 1 ? 'rotate(' + angle + ' ' + MID + ' ' + MID + ')' : '');
+        });
+      },
       bump(piece, dir) {
         const inner = nodes.get(piece.id).inner;
         inner.classList.remove('bump-up', 'bump-down', 'bump-left', 'bump-right');

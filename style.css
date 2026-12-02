@@ -424,6 +424,11 @@ body {
 /* The sides a powered tile opens to right now: the same colour as the lit
    wire in its miniature, so you can see where that wire leaves the tile. */
 .tile.lit .wire .trace {
+  stroke: rgb(var(--move-rgb)); /* the tile's own type, like the lit wire inside it */
+}
+
+/* An opening that is part of a connection on this layer: that connection's colour */
+.tile.lit .wire.powered .trace {
   stroke: var(--net);
 }
 
@@ -479,6 +484,41 @@ body {
 
 .mini-tile.swap {
   stroke: rgba(var(--swap-rgb), 0.7);
+}
+
+/* Sliding is blue. Slide tiles (only while powered) get a full blue outline,
+   like swap and rotation tiles. Slide pieces: four blue corner dots. */
+.tile.slide .tile-base,
+.tile.slide.lit .tile-base {
+  stroke: var(--slide);
+}
+
+.mini-tile.slide {
+  stroke: rgba(var(--slide-rgb), 0.7);
+}
+
+.slide-mark circle {
+  fill: var(--slide);
+  opacity: 0.85;
+}
+
+/* Rotating is green. Rotation tiles (only while powered, like swap tiles)
+   get a full green outline. Rotation pieces: four green corner arcs. */
+.tile.rotate .tile-base,
+.tile.rotate.lit .tile-base {
+  stroke: var(--rotate);
+}
+
+.mini-tile.rotate {
+  stroke: rgba(var(--rotate-rgb), 0.7);
+}
+
+.rotate-mark path {
+  fill: none;
+  stroke: var(--rotate);
+  stroke-width: 4;
+  stroke-linecap: round;
+  opacity: 0.85;
 }
 
 .swap-mark path {

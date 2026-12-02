@@ -4,7 +4,7 @@
 //
 // A level has:
 //   id          - a name for the level
-//   set         - the level set it belongs to: '5x5' or '3x3' (one button
+//   set         - the level set it belongs to: '5x5', '3x3' or 'rotation' (one button
 //                 each in the main menu, see C.menuItems in js/flow.js)
 //   firstPuzzle - the id of the sub-puzzle the game opens on
 //   puzzle      - the top layer (layer 3, whose tiles are whole overviews)
@@ -15,7 +15,7 @@
 // types: { left: 'swap', bottom: 'swap' }. A point left out is a 'slide' point.
 // A connection only joins points of the same type, and a tile takes the type
 // of the points its puzzle joins: swap points make it a swap tile one layer up.
-// A piece cell can have type: 'swap' (left out, the piece slides).
+// A piece cell can have type: 'swap' or 'rotate' (left out, the piece slides).
 // A tile never has a type written on it.
 // Rows and columns run from 0 at the top left (0-4 in a 5x5 grid, 0-2 in 3x3).
 window.Circuit = window.Circuit || {};
@@ -1099,6 +1099,84 @@ window.Circuit.LEVELS = [
         },
         // A plain corner in layer 3 (it slides).
         { at: [1, 0], piece: 'corner-left-top' },
+      ],
+    },
+  },
+  {
+    // A small level to try rotation (the menu's Rotation button, milestone 17).
+    // Two layers, every grid 3x3. Every sub-puzzle has rotate (green) points,
+    // so every tile here is a rotation tile once solved: tap it to turn it,
+    // scroll up over it or long-press it to go inside.
+    id: 'rotation-1',
+    set: 'rotation',
+    firstPuzzle: 'r1',
+    puzzle: {
+      name: 'Rotation',
+      // The overview. Solved, r1 is a horizontal straight, but r2 and r3 are
+      // vertical straights, so each has to be turned once (2 turns):
+      //
+      //   row 1:  r1  r2  r3      points left + right (slide)
+      size: 3,
+      points: ['left', 'right'],
+      blocked: [],
+      cells: [
+        {
+          at: [1, 0],
+          id: 'r1',
+          // Rotation pieces: tap the two vertical straights to turn them
+          // (2 turns). The corner below is a slide piece, in the way of nothing.
+          puzzle: {
+            name: 'First Turn',
+            size: 3,
+            points: ['left', 'right'],
+            types: { left: 'rotate', right: 'rotate' },
+            blocked: [],
+            cells: [
+              { at: [1, 0], piece: 'straight-v', type: 'rotate' },
+              { at: [1, 1], piece: 'straight-h' },
+              { at: [1, 2], piece: 'straight-v', type: 'rotate' },
+              { at: [2, 1], piece: 'corner-top-right' },
+            ],
+          },
+        },
+        {
+          at: [1, 1],
+          id: 'r2',
+          // Slide the straight at [1, 0] right (1 move): top + bottom. In the
+          // overview the tile then needs one turn, and going back inside
+          // shows the whole puzzle turned with it.
+          puzzle: {
+            name: 'Turned Inside',
+            size: 3,
+            points: ['top', 'bottom'],
+            types: { top: 'rotate', bottom: 'rotate' },
+            blocked: [],
+            cells: [
+              { at: [0, 1], piece: 'straight-v' },
+              { at: [1, 0], piece: 'straight-v' },
+              { at: [2, 1], piece: 'straight-v' },
+            ],
+          },
+        },
+        {
+          at: [1, 2],
+          id: 'r3',
+          // Turn the two horizontal straights in column 1 (2 turns): top +
+          // bottom. The corner at [1, 2] turns too, but leads nowhere.
+          puzzle: {
+            name: 'Corner Turns',
+            size: 3,
+            points: ['top', 'bottom'],
+            types: { top: 'rotate', bottom: 'rotate' },
+            blocked: [],
+            cells: [
+              { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+              { at: [1, 1], piece: 'straight-h', type: 'rotate' },
+              { at: [2, 1], piece: 'straight-v' },
+              { at: [1, 2], piece: 'corner-left-top', type: 'rotate' },
+            ],
+          },
+        },
       ],
     },
   },

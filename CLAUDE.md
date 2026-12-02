@@ -37,6 +37,8 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `tests/overview.test.js` - tile wiring, tile states and connections through tiles (`node tests/overview.test.js`); run after changing `js/puzzle.js`, `js/loader.js` or `js/levels.js`
 - `tests/swap.test.js` - swap rules and the swap overview placeholders (`node tests/swap.test.js`); run after changing `js/puzzle.js` or `js/levels.js`
 - `tests/types.test.js` - typed connectors: point and piece types in the level data, same-type connections, a tile's live type (`node tests/types.test.js`); run after changing `js/puzzle.js`
+- `tests/rotate.test.js` - rotation rules: turned shapes, rotation pieces and tiles, turning a whole puzzle (nested ones too, 3x3 too), and turns in the search (`node tests/rotate.test.js`); run after changing `js/puzzle.js` or `tests/search.js`
+- `tests/level-rotation.test.js` - the Rotation level `rotation-1` (menu button Rotation): every grid 3x3, fewest moves and turns per puzzle, and that the overview needs its tiles turned (`node tests/level-rotation.test.js`); run after changing `js/levels.js` or `js/puzzle.js`
 - `tests/check.js` - the shared `check()` / `finish()` helper every test file uses
 - `tests/level.test.js` - level 1's design: fewest moves per puzzle, the twist tiles (`h`, `m`, `q`) and that layer 3 needs a swap with `overview-1` (`node tests/level.test.js`, about 50 s); run after changing `js/levels.js` or `js/puzzle.js`
 - `tests/search.js` - shared search used by the helper and `level.test.js`: `search()` finds the fewest slides and swaps to each shape; `couldEverConnect()` checks whether some pieces could ever connect a puzzle, ignoring how they move
@@ -99,7 +101,17 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - `C.getConnections` also returns `liveWires`: "pieceId:group" -> the type of the connection that wire group is part of. A tile carrying two connections lights each wire group in its own colour; its glow takes the first.
   - Pads always show their type; unjoined tile stubs are neutral grey (`#8d969c`). Powered tiles: faint blue outline (slide), full amber (swap), faint green (rotate, until milestone 17).
   - Browser checks: the pane is often hidden, which freezes CSS transitions too (colours read as their old value); inject `*{transition:none!important}` for scripted checks.
-- Next is milestone 16: rotation rules.
+- Milestone 16 (rotation rules) is done (approved 2026-12-02). Game logic only, nothing on screen yet.
+  - In `js/puzzle.js`: `C.CLOCKWISE`, `C.turnedShape(shape)`, `C.turnPuzzle(puzzle)` (turns a puzzle in place, same object, so `tileOf` etc. still work: cell (row, col) -> (col, size - 1 - row); points, `pointTypes`, blocked cells, pieces and every nested puzzle turn too), `C.turnPiece(piece)` (no rule checks), `C.canRotate`, `C.rotatePiece` (the move). Every piece has `turns` (0-3, counts every quarter turn, including ones from a parent tile turning).
+  - Rules: rotation pieces always turn; rotation tiles only while powered; neither slides nor starts a swap; a swap tile can swap with either.
+  - Debug moves: `[row, col, 'turn']`. `reset` turns pieces back to `turns: 0` before placing them, and `debugSolve` turns the puzzle's own tile back first (so pressing C inside a turned puzzle turns its tile back one layer up).
+  - `tests/search.js` tries turns; a position includes each piece's `turns`, and tile wiring is cached per orientation. Results have `turns`.
+- Milestone 17 (rotation controls and look) is done (approved 2026-12-02).
+  - Input: `C.tapAction(puzzle, piece)` in `js/flow.js` ('rotate' for a rotation piece or powered rotation tile, 'enter' for other tiles, else null). Entering also works by wheel up, a long press (`LONG_PRESS_MS` 500, any tile, mouse too) or a pinch out over the tile (`C.pinchZoom`: 'out' below 75%, 'in' above 1/0.75 of the start distance; the tile is the one under the fingers' midpoint at the start).
+  - Look: every piece shows its type (slide: four blue corner dots, swap: amber brackets, rotate: four green corner arcs) and every powered tile has a full outline in its type's colour (classes `slide`, `swap`, `rotate`). A powered tile's openings show its own colour (`--move-rgb`) until they join a connection on its layer (`.wire.powered`, `--net`).
+  - Render: pieces draw into `piece-body` (bump) > `piece-turn` (turn animation, an SVG rotate around the cell centre, `TURN_MS` 250, `view.turnAnimation`). Plain pieces redraw their traces when their shape changes; tiles redraw their point stubs every update.
+  - Added by the owner in review: a third menu button, Rotation ("Try rotating"), set `'rotation'`, level `rotation-1` (two layers, all 3x3: `r1` First Turn 2 turns, `r2` Turned Inside 1 slide, `r3` Corner Turns 2 turns; the overview needs 2 turns). Its design is checked by `tests/level-rotation.test.js`.
+- Next is milestone 18: design rotation levels.
 
 ## Working with the owner
 

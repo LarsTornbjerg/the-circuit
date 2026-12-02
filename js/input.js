@@ -2,10 +2,14 @@
 // - Drag or swipe a piece towards an empty neighbour cell to move it one step.
 //   (Tapping a piece does nothing: dragging is the only way to move.)
 // - Tap a tile to zoom into its sub-puzzle (drag still moves a powered tile).
+// - Tap a rotation piece or a powered rotation tile to turn it clockwise.
+//   A rotation tile is entered by scrolling up over it, or by a long press
+//   (holding still on any tile for LONG_PRESS_MS enters it).
 // - Drag from a swap piece or swap tile to draw an amber line; let go on a
 //   legal target (it lights up) to swap the two. Anywhere else does nothing.
 // - Scroll the wheel up over a tile to zoom into it.
 // - Esc, scrolling the wheel down, or pinching zooms out one layer.
+// - Spreading two fingers apart over a tile (a pinch out) zooms into it.
 // `game` holds the current puzzle and view, which change when the layer changes,
 // and has enter(tile) / exit() / afterMove(connections). While `game.busy` is
 // true (a zoom is running) all input is ignored.
@@ -14,18 +18,24 @@ window.Circuit = window.Circuit || {};
 (function (C) {
   C.attachInput = function (svg, game) {
     const DRAG_THRESHOLD = C.CELL / 3; // a third of a cell, in board units
-    const PINCH_OUT = 0.75; // fingers closer than 75% of where they started = zoom out
     const WHEEL_PAUSE_MS = 150; // a gap this long between scroll events ends a scroll gesture
+    const LONG_PRESS_MS = 500; // holding still on a tile this long enters it
     let lastWheelAt = 0; // when the last scroll event came in
     let wheelZoomed = false; // has the current scroll gesture already zoomed?
     let gesture = null; // one finger or the mouse: a drag or a tap
-    let pinch = null; // two fingers: { startDistance }
+    let pinch = null; // two fingers: { startDistance, tile } (tile: the tile between them at the start, or null)
     const pointers = new Map(); // every finger on the board: pointerId -> { x, y } on screen
 
     // A new layer is on screen: forget the old gesture.
     game.onShow = () => {
-      gesture = null;
+      forgetGesture();
     };
+
+    // Drops the current gesture, and its long-press timer if one is running.
+    function forgetGesture() {
+      if (gesture) clearTimeout(gesture.longPress);
+      gesture = null;
+    }
 
     function toBoard(evt) {
       const pt = svg.createSVGPoint();
@@ -54,15 +64,22 @@ window.Circuit = window.Circuit || {};
       if (didMove) game.afterMove(connections);
     }
 
-    // A tap only does something on a tile: it zooms into it.
+    // A tap turns a rotation piece or powered rotation tile, enters any
+    // other tile, and does nothing anywhere else (see C.tapAction).
     function handleTap(row, col) {
       const piece = pieceAt(row, col);
-      if (piece && piece.puzzle) game.enter(piece);
+      const action = C.tapAction(game.puzzle, piece);
+      if (action === 'enter') game.enter(piece);
+      if (action === 'rotate') {
+        C.rotatePiece(game.puzzle, piece);
+        redraw(true);
+        game.view.turnAnimation(piece);
+      }
     }
 
     function goUp() {
       if (game.busy) return;
-      gesture = null;
+      forgetGesture();
       game.exit();
     }
 
@@ -81,24 +98,46 @@ window.Circuit = window.Circuit || {};
       if (pointers.size === 2) {
         // A second finger: this is a pinch, not a drag or a tap.
         cancelSwap();
-        gesture = null;
-        pinch = { startDistance: fingerDistance() };
+        forgetGesture();
+        // The tile under the point halfway between the two fingers: a pinch
+        // out enters it.
+        const [a, b] = [...pointers.values()];
+        const middle = toBoard({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+        const { row, col } = cellAt(middle);
+        const under = pieceAt(row, col);
+        pinch = { startDistance: fingerDistance(), tile: under && under.puzzle ? under : null };
         return;
       }
       if (game.busy || pointers.size > 2) return;
       const start = toBoard(e);
       const { row, col } = cellAt(start);
       // swapping: true while the player draws a swap line from this piece.
-      gesture = { start, row, col, piece: pieceAt(row, col), moved: false, swapping: false };
+      gesture = { start, row, col, piece: pieceAt(row, col), moved: false, swapping: false, longPress: null };
+      // Holding still on a tile enters it (the way into a rotation tile on a
+      // touch screen, since a tap turns it). Moving, lifting or a second
+      // finger cancels the timer.
+      if (gesture.piece && gesture.piece.puzzle) {
+        const held = gesture;
+        held.longPress = setTimeout(() => {
+          if (gesture !== held || held.moved || game.busy) return;
+          held.moved = true; // so lifting the finger isn't also a tap
+          game.enter(held.piece);
+        }, LONG_PRESS_MS);
+      }
     });
 
     svg.addEventListener('pointermove', (e) => {
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
       if (pinch && pointers.size === 2) {
-        if (fingerDistance() < pinch.startDistance * PINCH_OUT) {
+        const want = C.pinchZoom(pinch.startDistance, fingerDistance());
+        if (want === 'out') {
           pinch = null; // one zoom per pinch
           goUp();
+        } else if (want === 'in') {
+          const tile = pinch.tile;
+          pinch = null; // one zoom per pinch
+          if (tile && !game.busy) game.enter(tile);
         }
         return;
       }
@@ -118,6 +157,7 @@ window.Circuit = window.Circuit || {};
       if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_THRESHOLD) return;
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
       gesture.moved = true; // one step per drag (and no tap when the finger lifts)
+      clearTimeout(gesture.longPress);
 
       if (C.moveTypeOf(gesture.piece) === 'swap') {
         // A swap piece or (powered) swap tile never slides: dragging draws a
@@ -168,13 +208,13 @@ window.Circuit = window.Circuit || {};
       release(e);
       if (gesture && gesture.swapping && !game.busy) finishSwap(e);
       else if (gesture && !gesture.moved && !game.busy) handleTap(gesture.row, gesture.col);
-      gesture = null;
+      forgetGesture();
     });
 
     svg.addEventListener('pointercancel', (e) => {
       release(e);
       cancelSwap();
-      gesture = null;
+      forgetGesture();
     });
 
     // Scrolling the wheel down zooms out; scrolling up over a tile zooms into

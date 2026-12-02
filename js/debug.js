@@ -89,6 +89,13 @@ window.Circuit = window.Circuit || {};
       // Layer 3: mini-2 swaps mini-1 out of its walled-in corner (see js/levels.js).
       top: [[1, 0, 'up'], [0, 1, 0, 2], [2, 1, 0, 0], [2, 1, 'left'], [2, 0, 'up']],
     },
+    'rotation-1': {
+      r1: [[1, 0, 'turn'], [1, 2, 'turn']],
+      r2: [[1, 0, 'right']],
+      r3: [[0, 1, 'turn'], [1, 1, 'turn']],
+      // The overview: r2 and r3 are vertical, so turn each once.
+      top: [[1, 1, 'turn'], [1, 2, 'turn']],
+    },
   };
 
   // Remembers where every piece in the level starts (call once, before any
