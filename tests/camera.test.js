@@ -55,4 +55,31 @@ check('miniature: grid top-left lands on the frame top-left', r3([mini.dx, mini.
 check('miniature: grid bottom-right lands on the frame bottom-right',
   r3([500 * mini.scale + mini.dx, 500 * mini.scale + mini.dy]), [86, 86]);
 
+// Feel easings (milestone 19)
+check('easeOutBack starts at 0', C.easeOutBack(0), 0);
+check('easeOutBack ends at 1', C.easeOutBack(1), 1);
+check('easeOutBack overshoots 1 on the way', C.easeOutBack(0.7) > 1, true);
+check('easeOutBack overshoot is small by default (under 8%)', C.easeOutBack(0.7) < 1.08, true);
+check('a bigger bounce overshoots more', C.easeOutBack(0.7, 2.6) > C.easeOutBack(0.7, 1.2), true);
+
+// Zoom feel: pull-back, overshoot and the reveal's slow-motion dip (milestone 19)
+check('zoom in starts on the whole parent (k = 0)', C.zoomK(0, 'in', false), 0);
+check('zoom in ends on the tile (k = 1)', C.zoomK(1, 'in', false), 1);
+check('zoom in pulls back first (k goes below 0)', C.zoomK(0.07, 'in', false) < 0, true);
+check('the pull-back is small (under 5%)', C.zoomK(0.07, 'in', false) > -0.05, true);
+check('zoom in is never behind after the pull-back', C.zoomK(0.5, 'in', false) > 0, true);
+check('zoom out starts on the tile (k = 1)', C.zoomK(0, 'out', false), 1);
+check('zoom out ends on the whole parent (k = 0)', C.zoomK(1, 'out', false), 0);
+check('zoom out overshoots near the end (k below 0)', C.zoomK(0.87, 'out', false) < 0, true);
+check('zoom out only overshoots a little (under 5%)', C.zoomK(0.87, 'out', false) > -0.05, true);
+check('a reveal zoom also ends on the whole parent', C.zoomK(1, 'out', true), 0);
+// slow-motion: around the middle the reveal moves less per step than a normal zoom
+const step = (reveal) => C.zoomK(0.5, 'out', reveal) - C.zoomK(0.55, 'out', reveal);
+check('a reveal is slower in the middle than a normal zoom out', step(true) < step(false), true);
+// the camera can go a little past the ends without breaking
+const wideBox = { x: -60, y: -60, w: 620, h: 620 };
+const closeBox = { x: 100, y: 100, w: 100, h: 100 };
+check('camera at k just below 0 is a bit wider than the whole view', C.cameraAt(wideBox, closeBox, -0.03).w > wideBox.w, true);
+check('camera at k = 0 is exactly the whole view', C.cameraAt(wideBox, closeBox, 0), wideBox);
+
 finish();

@@ -11,6 +11,43 @@ window.Circuit = window.Circuit || {};
     return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   };
 
+  // Ease out with a small overshoot: runs 0..1 but goes a little past 1 on the
+  // way and settles back (milestone 19: pieces landing, turns). `bounce` is
+  // how big the overshoot is: 1.2 is about 5%, 2.4 about 15%.
+  C.easeOutBack = function (t, bounce) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const c1 = bounce === undefined ? 1.2 : bounce;
+    const c3 = c1 + 1;
+    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+  };
+
+  // How far through a zoom the camera is, as a number k: 0 = the whole parent
+  // puzzle on screen, 1 = only the tile's cell on screen. Normally this is
+  // just the eased progress, with the feel added in milestone 19:
+  //   zooming in   - a tiny pull-back first (k dips below 0), then the dive
+  //   zooming out  - it overshoots the whole view a little and settles back
+  //   a reveal     - the first zoom out to a layer also slows down in the
+  //                  middle (a slow-motion dip), so the new board can land
+  // k is allowed to go a little past 0 (that is the pull-back or overshoot).
+  //   t         - progress of the animation, 0..1
+  //   direction - 'in' or 'out'
+  //   reveal    - true for the first zoom out to a layer
+  C.zoomK = function (t, direction, reveal) {
+    if (t <= 0) return direction === 'in' ? 0 : 1;
+    if (t >= 1) return direction === 'in' ? 1 : 0;
+    if (direction === 'in') {
+      const PULL = 0.14; // the first part of the time is the pull-back
+      if (t < PULL) return -0.035 * Math.sin((Math.PI * t) / PULL);
+      return C.ease((t - PULL) / (1 - PULL));
+    }
+    // Out. A reveal warps time so the middle of the zoom is slower.
+    const u = reveal ? t + (0.6 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI) : t;
+    let k = 1 - C.ease(u);
+    if (t > 0.75) k -= 0.03 * Math.sin((Math.PI * (t - 0.75)) / 0.25); // overshoot, then settle
+    return k;
+  };
+
   // One axis of the zoom. While zooming, one point stays put on screen (like
   // zooming a map around your finger). That point sits at the same fraction
   // of both boxes, so we solve (p - a) / aw = (p - b) / bw for p.
@@ -24,8 +61,10 @@ window.Circuit = window.Circuit || {};
   // The width changes by the same factor every frame (not by the same amount),
   // which makes a zoom feel even instead of rushing at the end.
   C.cameraAt = function (from, to, t) {
-    if (t <= 0) return { ...from };
+    if (t === 0) return { ...from };
     if (t >= 1) return { ...to };
+    // (t can be a little below 0: the pull-back and the overshoot of a zoom
+    // push the camera slightly past the whole view.)
     if (Math.abs(from.w - to.w) < 1e-9) {
       // Same size: just slide.
       return {

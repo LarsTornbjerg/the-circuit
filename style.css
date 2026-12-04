@@ -71,6 +71,15 @@ body {
   justify-content: center;
 }
 
+/* Darkens the screen edges while the camera zooms (opacity set by js/main.js) */
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(0, 0, 0, 0.7) 100%);
+}
+
 /* A quick fade when switching between the menu and the game */
 .fade-in {
   animation: fade-in 300ms ease-out;
@@ -266,8 +275,238 @@ body {
 }
 
 .piece {
-  cursor: grab;
   transition: transform 140ms ease-out;
+}
+
+/* The animations that move a piece themselves (a landing, a swap) switch the
+   glide off while they run. */
+.piece.no-glide {
+  transition: none;
+}
+
+/* Pieces that can be acted on right now: a grab cursor, and a gentle hover
+   (mouse only, so it doesn't stay stuck on touch screens). Unvisited and
+   unpowered tiles only get the pointer from .tile below. */
+.piece.active {
+  cursor: grab;
+}
+
+/* Rotation pieces and tiles turn when clicked and never move, so they get a
+   pointer, not a grab hand. */
+.piece.active.rotate {
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .piece.active:not(.tile):hover .piece-base {
+    stroke: rgba(var(--move-rgb), 0.6);
+  }
+
+  .piece.active.tile:hover .tile-base {
+    stroke-width: 4.5;
+  }
+}
+
+/* Rings and flashes are drawn above the pieces and never catch the pointer. */
+.ring-layer {
+  pointer-events: none;
+}
+
+.ring {
+  fill: none;
+  stroke: var(--net);
+}
+
+/* ---- Connection effects (milestone 19) ---- */
+
+/* A piece or pad that has just lit up pops: a small grow and settle. */
+.piece.pop .piece-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: piece-pop 280ms ease-out;
+}
+
+.point.pop .point-pad {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: piece-pop 300ms ease-out;
+}
+
+@keyframes piece-pop {
+  40% { transform: scale(1.09); }
+}
+
+/* When a puzzle is solved the pieces seat with a tiny settle. */
+.piece.seat .piece-pop {
+  animation: piece-seat 260ms ease-out;
+}
+
+@keyframes piece-seat {
+  45% { transform: translateY(3px); }
+}
+
+/* A connection that broke flickers out: muted, nothing red. */
+.piece.draining .piece-fx,
+.point.draining .point-pad,
+.point.draining .point-lead {
+  animation: drain-flicker 320ms linear;
+}
+
+@keyframes drain-flicker {
+  0% { opacity: 1; }
+  15% { opacity: 0.45; }
+  35% { opacity: 0.95; }
+  55% { opacity: 0.35; }
+  75% { opacity: 0.8; }
+  100% { opacity: 0.5; }
+}
+
+/* The solve moment: the lit wire blooms and the board edge flashes in the
+   connection's colour (the layer takes it from a net-<type> class). */
+.layer.bloom .piece.powered .piece-body,
+.layer.bloom .point.powered {
+  animation: bloom 600ms ease-out;
+}
+
+@keyframes bloom {
+  35% { filter: drop-shadow(0 0 16px rgba(var(--net-rgb), 1)) drop-shadow(0 0 5px rgba(var(--net-rgb), 1)); }
+}
+
+.layer.edge-flash .board {
+  animation: edge-flash 600ms ease-out;
+}
+
+@keyframes edge-flash {
+  from { stroke: var(--net); stroke-width: 7; filter: drop-shadow(0 0 10px rgba(var(--net-rgb), 0.8)); }
+}
+
+/* After a zoom out, the tile that was just solved pulses its outline and
+   snaps the lit wire in its miniature (muted when it broke a connection). */
+.tile.cue .piece-body {
+  animation: cue-pulse 560ms ease-out;
+}
+
+@keyframes cue-pulse {
+  30% { filter: drop-shadow(0 0 14px rgba(var(--move-rgb), 0.95)); }
+}
+
+.tile.cue.muted .piece-body {
+  animation: cue-pulse-muted 560ms ease-out;
+}
+
+@keyframes cue-pulse-muted {
+  30% { filter: drop-shadow(0 0 5px rgba(var(--move-rgb), 0.5)); }
+}
+
+.tile.snap .tile-mini {
+  animation: snap 520ms ease-out;
+}
+
+@keyframes snap {
+  30% { filter: brightness(2.2); }
+}
+
+/* ---- Idle life: lit wires only ---- */
+
+/* A faint band travels slowly along each lit trace, and the lit trace breathes
+   a little. Cheap on purpose (a dash offset and an opacity), and nothing
+   moves on unlit pieces, so movement always means power. */
+.shimmer {
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 8 42;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.piece.powered .shimmer {
+  opacity: 0.22;
+  animation: shimmer 2.6s linear infinite;
+}
+
+@keyframes shimmer {
+  to { stroke-dashoffset: -50; }
+}
+
+.piece.powered .trace,
+.tile.lit .wire.powered .trace {
+  animation: breathe 4s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% { opacity: 0.82; }
+}
+
+/* ---- The parent puzzle, as an abstract soft background behind the board ----
+   Only the shapes of its pieces and tiles are left, blurred and faint: every
+   detail is hidden (js/main.js draws it without the tile the player is in, and
+   sets its opacity as part of the zoom). */
+#parent-bg {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: blur(12px);
+  opacity: 0;
+}
+
+#parent-bg .board,
+#parent-bg .points,
+#parent-bg .tile-mini,
+#parent-bg .tile-wires,
+#parent-bg .tile-point-stubs,
+#parent-bg .tile-mark,
+#parent-bg .tile-frame,
+#parent-bg .traces,
+#parent-bg .node,
+#parent-bg .slide-mark,
+#parent-bg .swap-mark,
+#parent-bg .rotate-mark,
+#parent-bg .shimmer,
+#parent-bg .ring-layer,
+#parent-bg .swap-line-layer {
+  display: none;
+}
+
+/* The grid cells stay as soft, plain squares (blocked ones a little lighter),
+   so the layer around the board has some structure. */
+#parent-bg .cell {
+  fill: #1d2a33;
+  stroke: none;
+}
+
+#parent-bg .cell.blocked {
+  fill: #2a3a45;
+}
+
+#parent-bg .piece-base,
+#parent-bg .tile-base {
+  fill: #33454f;
+  stroke: none;
+}
+
+#parent-bg .piece-body {
+  filter: none;
+}
+
+/* The empty screen around the board zooms out (when there is a layer to zoom
+   out to): the cursor says so. The board and the icon keep their own. */
+#game.bg-on {
+  cursor: zoom-out;
+}
+
+#board,
+#layers,
+#title {
+  cursor: default;
+}
+
+/* A turning tile brightens its miniature for a moment: its whole inside turned. */
+.tile.flash .tile-mini {
+  filter: brightness(1.9);
 }
 
 .piece-base {
@@ -392,15 +631,6 @@ body {
   stroke: rgba(var(--move-rgb), 0.5);
 }
 
-.tile .mini-stubs .trace {
-  stroke: #46535e;
-  stroke-width: 12;
-}
-
-.tile .mini-stubs.lit .trace {
-  stroke: var(--net);
-}
-
 .mini-depth-2 .mini-trace {
   stroke-width: 60;
 }
@@ -427,9 +657,33 @@ body {
   stroke: rgb(var(--move-rgb)); /* the tile's own type, like the lit wire inside it */
 }
 
-/* An opening that is part of a connection on this layer: that connection's colour */
+/* An opening that is part of a connection on this layer: that connection's
+   colour. The dot in the middle follows, so the tile's wire looks like a
+   piece's in layer 1. */
 .tile.lit .wire.powered .trace {
   stroke: var(--net);
+}
+
+.tile .wire .node {
+  fill: var(--trace);
+}
+
+.tile.lit .wire .node {
+  fill: rgb(var(--move-rgb));
+}
+
+.tile.lit .wire.powered .node {
+  fill: var(--net);
+}
+
+/* A powered tile's miniature is dimmed behind its wire, and the tiles inside a
+   miniature too (their own miniatures are only a hint). */
+.tile.lit .tile-mini {
+  opacity: 0.55;
+}
+
+.mini-inner {
+  opacity: 0.4;
 }
 
 .tile.unvisited .tile-mini,
@@ -574,12 +828,6 @@ body {
   filter: drop-shadow(0 0 8px rgba(var(--swap-rgb), 0.75));
 }
 
-/* The swap animation: both glide into each other's cells (300 ms, the same
-   as SWAP_MS in js/render.js). */
-.piece.swapping {
-  transition: transform 300ms ease-in-out;
-}
-
 /* The puzzle name above the board. It changes as soon as a zoom starts, with
    a quick slide-in (see .slide-in below). */
 #title {
@@ -626,11 +874,15 @@ body {
   stroke: #56666f;
   stroke-width: 2;
   transition: stroke 250ms ease, filter 250ms ease;
-  animation: ring-in 400ms ease-out; /* a newly revealed layer fades in */
+  /* a newly revealed layer grows in with a flash */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring-in 900ms ease-out;
 }
 
 @keyframes ring-in {
-  from { opacity: 0; }
+  from { opacity: 0; transform: scale(0.55); stroke: #ffffff; }
+  40% { opacity: 1; stroke: #ffffff; }
 }
 
 .layer-ring.current {
@@ -647,18 +899,17 @@ body {
   from { opacity: 0; transform: translateY(6px); }
 }
 
-/* Nudge when a move is blocked */
-.bump-up { animation: bump-up 160ms ease-out; }
-.bump-down { animation: bump-down 160ms ease-out; }
-.bump-left { animation: bump-left 160ms ease-out; }
-.bump-right { animation: bump-right 160ms ease-out; }
-
-@keyframes bump-up { 50% { transform: translate(0, -6px); } }
-@keyframes bump-down { 50% { transform: translate(0, 6px); } }
-@keyframes bump-left { 50% { transform: translate(-6px, 0); } }
-@keyframes bump-right { 50% { transform: translate(6px, 0); } }
-
 @media (prefers-reduced-motion: reduce) {
-  .piece, .piece.swapping { transition: none; }
-  .bump-up, .bump-down, .bump-left, .bump-right, .slide-in, .layer-ring, .fade-in { animation: none; }
+  .piece { transition: none; }
+  .slide-in, .layer-ring, .fade-in { animation: none; }
+  .pop .piece-pop, .pop .point-pad, .seat .piece-pop, .draining .piece-fx, .draining .point-pad,
+  .draining .point-lead, .bloom .piece-body, .bloom .point, .edge-flash .board, .cue .piece-body,
+  .snap .tile-mini, .piece.powered .shimmer, .piece.powered .trace,
+  .tile.lit .wire.powered .trace { animation: none; }
+}
+
+/* Nothing in the blurred background animates (it is only a faint backdrop). */
+#parent-bg *,
+#parent-bg *::before {
+  animation: none !important;
 }

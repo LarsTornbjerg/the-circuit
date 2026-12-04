@@ -15,13 +15,18 @@
   const svg = document.getElementById('board');
   const title = document.getElementById('title'); // the puzzle name above the board
   const layerBar = document.getElementById('layers'); // the layer indicator below it
+  const gameEl = document.getElementById('game');
+  const background = document.getElementById('parent-bg'); // the blurred parent puzzle behind the board
+  const vignette = document.getElementById('vignette'); // darkens the screen edges while zooming
 
   // Timings in milliseconds. Tweak these to change the feel.
   const ZOOM_IN_MS = 500; // zooming into a tile
   const ZOOM_MS = 650; // a normal zoom out (design doc: 0.5 to 0.8 s)
   const REVEAL_MS = 1600; // the first zoom out to a layer, slower so the surprise can land
-  const RETURN_PAUSE_MS = 500; // after a solve, time to see the glow before zooming out
-  const REVEAL_PAUSE_MS = 900; // the same pause before a reveal
+  const RETURN_PAUSE_MS = 420; // after a solve, time to see the glow before zooming out (counted from the end of the power-up ripple)
+  const VIGNETTE = 0.85; // how dark the screen edges get at the middle of a zoom (0 to 1)
+  const TYPE_MS = 32; // a reveal writes the new puzzle name one letter every this many ms
+  const REVEAL_PAUSE_MS = 1000; // the same pause before a reveal
 
   // One record per level set the player has opened:
   //   set -> { level, seen, joinedOf, puzzle }
@@ -29,6 +34,10 @@
   //   joinedOf - puzzle -> its joined points when last checked, to spot changes
   //   puzzle   - the puzzle that was on screen when the player left
   const sets = new Map();
+  // puzzle -> view.snapshot() from when the player zoomed into one of its tiles.
+  // When the camera comes back, the view uses it to ripple what lit up (or
+  // drain what went dark) while the player was away, and to cue the tile.
+  const snapshots = new Map();
   // The set being played. These three point into its record.
   let level = null;
   let seen = null;
@@ -63,13 +72,20 @@
     },
 
     // Draws a puzzle on its own and makes it the one the player is playing.
-    show(puzzle) {
+    //   cueTile - the tile the player has just come out of, if any
+    show(puzzle, cueTile) {
       svg.innerHTML = '';
       game.puzzle = puzzle;
-      game.view = C.createView(svg, puzzle);
+      // Back from a tile: what was lit when the player left, or (the first
+      // time this puzzle is ever on screen, a reveal) nothing, so everything
+      // that is lit now ripples and the tile that was just solved gets its cue.
+      const before = snapshots.get(puzzle) || (cueTile ? { live: new Set(), signs: new Map() } : undefined);
+      snapshots.delete(puzzle); // used once
+      game.view = C.createView(svg, puzzle, before ? { before, cueTile } : undefined);
       C.setCamera(svg, C.boxOf(puzzle));
       seen.add(puzzle);
       showNames(puzzle);
+      showBackground(puzzle);
       if (game.onShow) game.onShow();
       // Coming back from a sub-puzzle can finish this puzzle too (the tile
       // changed shape), so check for auto-return here as well as after moves.
@@ -83,6 +99,7 @@
       if (game.busy) return;
       const target = tile.puzzle;
       tile.visited = true; // it loses its "?"
+      snapshots.set(game.puzzle, game.view.snapshot());
       zoom(game.puzzle, tile, 'in', ZOOM_IN_MS, target).then(() => game.show(target));
     },
 
@@ -91,7 +108,7 @@
       if (game.busy) return;
       const parent = level.parentOf.get(game.puzzle);
       if (!C.canExit(seen.has(parent), !!parent)) return;
-      zoomOut(ZOOM_MS);
+      zoomOut(ZOOM_MS, false);
     },
 
     // Input calls this after every move that happened, with the new connections.
@@ -100,12 +117,98 @@
     },
   };
 
+  // The parent puzzle (the layer this one is nested in) as an abstract, soft
+  // background behind the board: only blurred, faint shapes of its pieces and
+  // tiles (style.css hides every detail), and without the tile the player is
+  // inside, so it never previews the level on screen. It is part of the zoom:
+  // it is the same world as the board, follows the camera, and fades in as
+  // the player zooms in (the layer above going soft), so it is already there
+  // when the zoom ends. It stays hidden until the player has seen that parent,
+  // so it never spoils a reveal. Tapping the empty screen around the board
+  // zooms out to it (see below).
+  const BG_OPACITY = 0.5; // how faint it is when the zoom has ended
+  let bgParent = null; // the puzzle drawn in the background, or null
+  let bgTile = null; // the tile in it that holds the puzzle on screen (left out)
+
+  // Draws `parent` into the background, without `tile`. Drawing the same
+  // thing again changes nothing.
+  function buildBackground(parent, tile) {
+    if (bgParent === parent && bgTile === tile) return;
+    background.innerHTML = '';
+    bgParent = parent;
+    bgTile = tile;
+    C.createView(background, parent).update();
+    const own = background.querySelector('[data-id="' + CSS.escape(String(tile.id)) + '"]');
+    if (own) own.style.display = 'none';
+    gameEl.classList.add('bg-on');
+  }
+
+  function clearBackground() {
+    bgParent = null;
+    bgTile = null;
+    background.innerHTML = '';
+    background.style.opacity = '0';
+    gameEl.classList.remove('bg-on');
+  }
+
+  // Points the background's camera. It shows the same world as the board, so
+  // wherever the board's camera is (`box`, in the parent's units; the tile's
+  // cell when the zoom has ended), the background is scaled to match and
+  // simply continues beyond the board's edges to fill the screen.
+  function placeBackground(box) {
+    if (!bgTile) return;
+    const board = svg.getBoundingClientRect();
+    if (!board.width) return;
+    const cam = box || C.cellBox(bgTile);
+    const scale = board.width / cam.w; // screen pixels per parent unit
+    const x = cam.x - board.left / scale;
+    const y = cam.y - board.top / scale;
+    background.setAttribute('viewBox', `${x} ${y} ${window.innerWidth / scale} ${window.innerHeight / scale}`);
+  }
+
+  // Called when a puzzle is on screen after a zoom (or at the start): the
+  // background is already there after a zoom in; otherwise it fades in.
+  function showBackground(puzzle) {
+    const parent = level.parentOf.get(puzzle);
+    if (!parent || !seen.has(parent)) {
+      clearBackground();
+      return;
+    }
+    const tile = level.tileOf.get(puzzle);
+    const fresh = bgParent !== parent || bgTile !== tile;
+    buildBackground(parent, tile);
+    placeBackground();
+    if (fresh) background.style.transition = 'opacity 400ms ease';
+    background.style.opacity = BG_OPACITY;
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => placeBackground()).observe(svg);
+  window.addEventListener('resize', () => placeBackground());
+
+  // Tapping or clicking the empty screen around the board zooms out, like
+  // Esc (game.exit ignores it while zooming or when that layer isn't seen).
+  gameEl.addEventListener('click', (e) => {
+    if (e.target === gameEl && bgTile && !game.inMenu) game.exit();
+  });
+
   // Puts the puzzle's name above the board and lights its layer in the
   // indicator below (which only shows the layers seen so far, plus this one,
   // and stays hidden until the first reveal: see C.showIndicator).
   // Called as soon as a zoom starts, so both change straight away.
-  function showNames(puzzle) {
-    if (title.textContent !== puzzle.name) {
+  // The new name normally slides in at once. For a reveal (typeAfter: ms) the
+  // old name stays until then, and the new one is written one letter at a
+  // time, so the new layer announces itself.
+  let typing = []; // timers of a name being typed
+  function showNames(puzzle, typeAfter) {
+    typing.forEach(clearTimeout);
+    typing = [];
+    if (title.textContent !== puzzle.name && typeAfter !== undefined) {
+      typing.push(setTimeout(() => {
+        title.textContent = '';
+        [...puzzle.name].forEach((_, i) => {
+          typing.push(setTimeout(() => { title.textContent = puzzle.name.slice(0, i + 1); }, i * TYPE_MS));
+        });
+      }, typeAfter));
+    } else if (title.textContent !== puzzle.name) {
       title.textContent = puzzle.name;
       C.replay(title, 'slide-in');
     }
@@ -129,14 +232,21 @@
 
     const isReveal = !seen.has(parent);
     game.busy = true; // no more moves while we pause
-    setTimeout(() => zoomOut(isReveal ? REVEAL_MS : ZOOM_MS), isReveal ? REVEAL_PAUSE_MS : RETURN_PAUSE_MS);
+    // Let the power-up ripple finish, then the solve moment (bloom, edge flash,
+    // settle), then pause and zoom out.
+    const view = game.view;
+    const ripple = view.rippleMs;
+    setTimeout(() => { if (game.view === view) view.solveMoment(isReveal); }, Math.max(0, ripple - 120));
+    setTimeout(() => zoomOut(isReveal ? REVEAL_MS : ZOOM_MS, isReveal), ripple + (isReveal ? REVEAL_PAUSE_MS : RETURN_PAUSE_MS));
   }
 
   // Zooms from the puzzle on screen out to its parent (no checks).
-  function zoomOut(ms) {
+  //   reveal - true for the first zoom out to a layer (the extra effects)
+  function zoomOut(ms, reveal) {
     const parent = level.parentOf.get(game.puzzle);
     const tile = level.tileOf.get(game.puzzle);
-    zoom(parent, tile, 'out', ms, game.puzzle).then(() => game.show(parent));
+    const child = game.puzzle;
+    zoom(parent, tile, 'out', ms, child, reveal).then(() => game.show(parent, tile));
   }
 
   // Animates the camera between a whole puzzle and one of its tiles.
@@ -145,9 +255,12 @@
   // the tile's own puzzle, or the puzzle we land on when entering an unvisited
   // overview. As the camera closes in, the parent fades out and `inner` fades in.
   // 'in' goes from the whole parent to the tile; 'out' goes the other way.
-  function zoom(parent, tile, direction, ms, innerPuzzle) {
+  //   reveal - true for the first zoom out to a layer: a ring ripples out from
+  //            the solved tile, the zoom slows down in the middle, and the new
+  //            name is typed (see C.zoomK and showNames)
+  function zoom(parent, tile, direction, ms, innerPuzzle, reveal) {
     game.busy = true;
-    showNames(direction === 'in' ? innerPuzzle : parent); // where we are going
+    showNames(direction === 'in' ? innerPuzzle : parent, reveal ? ms * 0.45 : undefined); // where we are going
     svg.innerHTML = '';
     const outer = C.createView(svg, parent);
     const inner = C.createView(svg, innerPuzzle);
@@ -159,13 +272,34 @@
 
     const wide = C.boxOf(parent);
     const close = C.cellBox(tile);
+    // The background (the parent, soft) is part of the zoom: it follows the
+    // camera and is faintest with the parent on screen, strongest with the
+    // tile on screen. Not during a reveal: that parent hasn't been seen yet.
+    const withBackground = seen.has(parent);
+    background.style.transition = 'none';
+    if (withBackground) buildBackground(parent, tile); else clearBackground();
+    if (reveal) {
+      // A ring grows out from the tile that was just solved, across the new board.
+      outer.ring(close.x + close.w / 2, close.y + close.h / 2, C.moveTypeOf(tile) || 'slide',
+        { from: 30, to: 900, ms: ms * 0.9, width: 1.4 });
+    }
+    const clamp = (v) => Math.max(0, Math.min(1, v));
     return C.animate(ms, (t) => {
-      // k: 0 = the whole parent on screen, 1 = only the tile on screen.
-      const k = C.ease(direction === 'in' ? t : 1 - t);
-      C.setCamera(svg, C.cameraAt(wide, close, k));
-      outer.root.style.opacity = 1 - k;
-      inner.root.style.opacity = Math.min(1, k * 2);
+      // k: 0 = the whole parent on screen, 1 = only the tile on screen. It can
+      // go a little below 0: the pull-back before zooming in, the overshoot
+      // after zooming out (see C.zoomK).
+      const k = C.zoomK(t, direction, reveal);
+      const cam = C.cameraAt(wide, close, k);
+      C.setCamera(svg, cam);
+      if (withBackground) {
+        placeBackground(cam);
+        background.style.opacity = (BG_OPACITY * clamp(k)).toFixed(3);
+      }
+      outer.root.style.opacity = clamp(1 - k);
+      inner.root.style.opacity = clamp(k * 2);
+      vignette.style.opacity = (VIGNETTE * Math.sin(Math.PI * t)).toFixed(3); // darker edges while moving
     }).then(() => {
+      vignette.style.opacity = '';
       game.busy = false;
       game.lastZoom = direction;
     });

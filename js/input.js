@@ -52,15 +52,11 @@ window.Circuit = window.Circuit || {};
       return C.inBounds(game.puzzle, row, col) ? game.puzzle.cells[row][col] : null;
     }
 
-    function tryMove(piece, dir) {
-      if (C.movePiece(game.puzzle, piece, dir)) return true;
-      game.view.bump(piece, dir);
-      return false;
-    }
-
     // Redraws, and tells the game when a move happened (for auto-return).
-    function redraw(didMove) {
-      const connections = game.view.update();
+    //   hint - { breaks: [{ row, col }] }: the cells the move left, so a
+    //          connection that broke drains away from there
+    function redraw(didMove, hint) {
+      const connections = game.view.update(hint);
       if (didMove) game.afterMove(connections);
     }
 
@@ -72,7 +68,7 @@ window.Circuit = window.Circuit || {};
       if (action === 'enter') game.enter(piece);
       if (action === 'rotate') {
         C.rotatePiece(game.puzzle, piece);
-        redraw(true);
+        redraw(true, { breaks: [{ row: piece.row, col: piece.col }] });
         game.view.turnAnimation(piece);
       }
     }
@@ -111,6 +107,7 @@ window.Circuit = window.Circuit || {};
       if (game.busy || pointers.size > 2) return;
       const start = toBoard(e);
       const { row, col } = cellAt(start);
+      // swapping: true while the player draws a swap line from this piece.
       // swapping: true while the player draws a swap line from this piece.
       gesture = { start, row, col, piece: pieceAt(row, col), moved: false, swapping: false, longPress: null };
       // Holding still on a tile enters it (the way into a rotation tile on a
@@ -158,16 +155,34 @@ window.Circuit = window.Circuit || {};
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
       gesture.moved = true; // one step per drag (and no tap when the finger lifts)
       clearTimeout(gesture.longPress);
+      const piece = gesture.piece;
 
-      if (C.moveTypeOf(gesture.piece) === 'swap') {
+      if (C.moveTypeOf(piece) === 'swap') {
         // A swap piece or (powered) swap tile never slides: dragging draws a
         // swap line instead. An unpowered tile has no type yet, so it never
-        // gets here: it just bumps when tryMove fails below.
+        // gets here.
         gesture.swapping = true;
         drawSwapLine(p);
         return;
       }
-      redraw(tryMove(gesture.piece, dir));
+      if (!C.isMovable(piece)) {
+        // An unvisited or unpowered tile can't be moved: a locked shake.
+        game.view.lockedShake(piece);
+        return;
+      }
+      // A rotation piece or tile never slides and shows nothing when dragged:
+      // it turns when it is tapped.
+      if (C.moveTypeOf(piece) !== 'slide') return;
+
+      if (C.canMove(game.puzzle, piece, dir)) {
+        const landed = game.view.slideAnimation(piece, dir); // before the move
+        const from = { row: piece.row, col: piece.col };
+        C.movePiece(game.puzzle, piece, dir);
+        redraw(true, { breaks: [from] });
+        landed(); // after it
+      } else {
+        game.view.nudge(piece, dir); // blocked: a small push against the wall
+      }
     });
 
     // The legal swap target under board point p, or null.
@@ -186,11 +201,16 @@ window.Circuit = window.Circuit || {};
     // target, otherwise do nothing.
     function finishSwap(e) {
       const target = swapTargetUnder(toBoard(e));
-      game.view.hideSwapLine();
-      if (!target) return;
-      game.view.swapAnimation(gesture.piece, target);
+      if (!target) {
+        game.view.retractSwapLine(); // the line runs back and fades
+        return;
+      }
+      game.view.collapseSwapLine(); // the line shortens as the pieces move
+      const swapped = game.view.swapAnimation(gesture.piece, target); // before the swap
+      const breaks = [gesture.piece, target].map((p) => ({ row: p.row, col: p.col }));
       C.swapPieces(game.puzzle, gesture.piece, target);
-      redraw(true);
+      redraw(true, { breaks });
+      swapped(); // after it
     }
 
     // Stops a swap line without swapping (a pinch started, or the browser

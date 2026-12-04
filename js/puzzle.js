@@ -407,4 +407,56 @@ window.Circuit = window.Circuit || {};
       solved: valid.length > 0,
     };
   };
+
+  // For the power-up ripple (milestone 19): how far each part of a valid
+  // network is from the network's first point, counted in steps. The ripple
+  // starts at the left or top point when there is one (reading order), so it
+  // runs left to right and top to bottom. The first point is step 0, the wire group touching it
+  // step 1, the next one step 2, and so on; a point at the far end of a wire
+  // is one step after that wire. Branches spread out at the same time, so
+  // parts at the same distance get the same step.
+  //   returns { wires: Map("pieceId:group" -> step), points: Map(side -> step), last }
+  //   (last is the highest step)
+  C.rippleSteps = function (puzzle, network) {
+    const steps = { wires: new Map(), points: new Map(), last: 0 };
+    const first = ['left', 'top', 'right', 'bottom'].find((side) => network.points.includes(side));
+    if (!first) return steps;
+    const wiring = new Map(network.pieces.map((p) => [p, C.wiringOf(p)]));
+    steps.points.set(first, 0);
+
+    // Start at the wire group of the piece that touches the first point.
+    const queue = [];
+    network.wires.forEach((w) => {
+      if (w.sides.includes(first) && touchesPoint(puzzle, w.piece, first)) {
+        steps.wires.set(w.piece.id + ':' + w.group, 1);
+        queue.push(w);
+      }
+    });
+
+    while (queue.length) {
+      const w = queue.shift();
+      const step = steps.wires.get(w.piece.id + ':' + w.group);
+      steps.last = Math.max(steps.last, step);
+      w.sides.forEach((side) => {
+        const d = C.DIRS[SIDE_TO_DIR[side]];
+        const row = w.piece.row + d.dr;
+        const col = w.piece.col + d.dc;
+        if (!C.inBounds(puzzle, row, col)) {
+          // An opening to a point of this network.
+          if (network.points.includes(side) && touchesPoint(puzzle, w.piece, side) && !steps.points.has(side)) {
+            steps.points.set(side, step + 1);
+            steps.last = Math.max(steps.last, step + 1);
+          }
+          return;
+        }
+        const next = puzzle.cells[row][col];
+        if (!next || !network.pieces.includes(next)) return;
+        const group = wiring.get(next).findIndex((g) => g.includes(OPPOSITE[side]));
+        if (group === -1 || steps.wires.has(next.id + ':' + group)) return;
+        steps.wires.set(next.id + ':' + group, step + 1);
+        queue.push({ piece: next, group, sides: wiring.get(next)[group] });
+      });
+    }
+    return steps;
+  };
 })(window.Circuit);

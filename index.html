@@ -21,6 +21,9 @@
 
     <!-- The game, hidden until a level set is chosen in the menu -->
     <main id="game" hidden>
+      <!-- The puzzle this one is nested in, blurred and faint behind the board (js/main.js).
+           Tapping the empty screen around the board zooms out to it. -->
+      <svg id="parent-bg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <!-- Back to the main menu -->
       <button id="to-menu" type="button" aria-label="Main menu" title="Main menu">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -40,6 +43,9 @@
         <span id="layer-label"></span>
       </div>
     </main>
+
+    <!-- Darkens the screen edges while the camera zooms (js/main.js sets its opacity) -->
+    <div id="vignette" aria-hidden="true"></div>
 
     <!-- Plain scripts (not modules) so the game runs by opening this file directly. -->
     <script src="js/pieces.js"></script>
