@@ -147,27 +147,21 @@ window.Circuit = window.Circuit || {};
     return JSON.stringify(value);
   }
 
-  // Builds the text of js/custom-levels.js from the levels to save. The game
-  // loads it after js/levels.js: a level with an id that already exists
-  // replaces that level, any other is added.
-  E.customFileText = function (levels) {
+  // Builds the text of js/custom-levels.js: ONE level, "My level" (the one
+  // that was being edited when Save was pressed). The game adds it to
+  // C.LEVELS as the set 'mine' (the main menu's My level button).
+  // C.BUILTIN_LEVELS keeps every built-in level by id so the editor can revert to it.
+  E.customFileText = function (level) {
     return [
-      '// Custom levels: written by the level editor (editor.html). Edit them there, not by hand.',
-      '// Each level is added to C.LEVELS; one with the id of a built-in level replaces it.',
+      '// Custom levels: written by the level editor (editor.html). Edit it there, not by hand.',
+      '// It holds one level, "My level": the one that was open in the editor when Save was pressed.',
       'window.Circuit = window.Circuit || {};',
       '',
       '(function (C) {',
-      '  C.CUSTOM_LEVELS = ' + format(levels, 1) + ';',
-      '  C.BUILTIN_LEVELS = {}; // the original of every level a custom one replaced (the editor can revert to it)',
-      '  C.CUSTOM_LEVELS.forEach((level) => {',
-      '    const at = C.LEVELS.findIndex((l) => l.id === level.id);',
-      '    if (at >= 0) {',
-      '      C.BUILTIN_LEVELS[level.id] = C.LEVELS[at];',
-      '      C.LEVELS[at] = level;',
-      '    } else {',
-      '      C.LEVELS.push(level);',
-      '    }',
-      '  });',
+      '  C.MY_LEVEL = ' + (level ? format(level, 1) : 'null') + ';',
+      '  C.BUILTIN_LEVELS = {}; // every built-in level by id (the editor can revert to them)',
+      '  C.LEVELS.forEach((level) => { C.BUILTIN_LEVELS[level.id] = level; });',
+      "  if (C.MY_LEVEL) C.LEVELS.push(Object.assign({}, C.MY_LEVEL, { set: 'mine', title: 'My level', hidden: false }));",
       '})(window.Circuit);',
       '',
     ].join('\n');

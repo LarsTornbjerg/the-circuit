@@ -659,12 +659,16 @@ window.Circuit.LEVELS = [
   // The Mini level, redesigned (2026-12-04): easier, and sliding only until
   // layer 4. Three 3x3 layers teach the core mechanic, going back and forth
   // between layers to make different shapes; layer 4 is a 5x5 grid and
-  // introduces the swap piece (amber).
+  // introduces the swap tiles (amber), whose insides go all the way down.
   //
-  //   layer 4  Mini World    5x5  slide tile `layer-3` + one swap piece
+  //   layer 4  Mini World    5x5  slide tiles `layer-3` and `blockade`, swap tiles `two-ways`, `swap-3`
   //   layer 3  Mini Level 1  3x3  the overviews `mini-1`, `mini-2`, `mini-3`
+  //            Swap Tower    3x3  (inside `swap-3`) the overviews `so-1`, `so-2`
+  //            Blockade      5x5  (inside `blockade`, slide) the overviews `k1`, `k2`
+  //            Two Ways      3x3  (the swap tile `two-ways`, with x1-x3 one layer below)
   //   layer 2  overviews     3x3  `mini-1` (a-c), `mini-2` (d-f), `mini-3` (g, h)
-  //   layer 1  sub-puzzles   3x3  a to h, straights and corners only
+  //                               `so-1` (s1, s2), `so-2` (s3, s4, s5), `x1`-`x3` (Two Ways), `k1` (a1, a2), `k2` (a3, a4)
+  //   layer 1  sub-puzzles   3x3  a to h (straights and corners only), a1 to a4 (blockade, slide), s1 to s5 (swaps)
   //
   // The back-and-forth idea, in three steps:
   //   - `b` (in mini-1): a tile only slides while it is powered, so you solve
@@ -684,30 +688,460 @@ window.Circuit.LEVELS = [
     puzzle: {
       name: 'Mini World',
       size: 5,
-      // Layer 4, the top: the first 5x5 grid and the first swap piece.
+      // Layer 4, the top: the first 5x5 grid, a 5x5 slide tile with its own nested
+      // sliding levels (`blockade`) and the two swap tiles.
       // Points left and top. The tile `layer-3` is a left + top corner once
       // solved. The path: row 2 left to the tile, then up the column:
       //
       //        0  1  2  3  4
       //   0    .  #  V  #  .        V = a vertical (slides)
       //   1    .  #  D  #  .        D = a decoy corner, boxed in by walls
-      //   2    S  .  T  .  .        S, A = horizontals, T = layer-3
-      //   3    .  A  .  c  .        W = the swap vertical (amber), c = a spare corner
-      //   4    .  .  W  .  .
+      //   2    S  ┌  T  .  .        S = the slide tile `blockade`, T = layer-3, ┌ = a blocking corner
+      //   3    .  X  .  c  .        X = the swap tile `two-ways` (amber), c = a spare corner
+      //   4    .  .  W  .  .        W = the swap tile `swap-3` (amber)
       //
       // The column above the tile is a corridor: D sits in it and the tile
       // below keeps it shut, so D can't just slide out of the way. W never
-      // slides, but a swap reaches anywhere: swap W with D. The solution
-      // (2 moves after layer 3 is solved): A up, then W swaps with D.
+      // slides, but a swap reaches anywhere: swap W with D. Row 2 is shut by
+      // a corner that can't slide away (walls around it); X swaps with it, and
+      // only X fits the row (a horizontal) while only W fits the corridor (a vertical).
+      // X and W are tiles, so they only swap once they are powered: the
+      // player must solve everything inside them, down to layer 1. Layer 3
+      // (Mini Level 1) only slides; the two swap tiles only swap. The
+      // solution (2 swaps after layer 3, `two-ways` and `swap-3` are solved):
+      // X swaps with the corner, then W swaps with D.
       // Layer 4 only joins two slide points, so connecting it does nothing yet.
       points: ['left', 'top'],
       blocked: [[0, 1], [0, 3], [1, 1], [1, 3]],
       cells: [
-        { at: [2, 0], piece: 'straight-h' },
-        { at: [3, 1], piece: 'straight-h' },
+        {
+          at: [2, 0],
+          id: 'blockade',
+          // A slide tile with its own nested levels, all sliding and all walled in
+          // (it replaces the plain horizontal that used to start row 2). Three
+          // layers like the other branches:
+          //
+          //   blockade  (layer 3)  5x5, 12 blocked cells; left + right      7 slides
+          //   k1, k2    (layer 2)  3x3 overviews, 3 blocked cells each       3 and 4 slides
+          //   a1-a4     (layer 1)  3x3 puzzles, 3 blocked cells each         3, 3, 4, 4 slides
+          //
+          // The walls leave a ring of cells round the middle block, so the route
+          // has to bend up, across and down again:
+          //
+          //   solved:   #  #  #  #  #      # = blocked, H = horizontal,
+          //             .  RB H  k2 .      RB, TR = plain corners,
+          //             H  k1 #  TR H      k1 = left + top tile, k2 = bottom + left tile
+          //             .  #  #  #  .
+          //             .  #  #  #  .
+          //
+          // The pieces start scrambled out in the side corridors; k1 and k2 only
+          // slide once they are solved. Fewest moves are in
+          // tests/level-basics.test.js.
+          puzzle: {
+            name: 'Blockade',
+            size: 5,
+            points: ['left', 'right'],
+            blocked: [[0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [2, 2], [3, 1], [3, 2], [3, 3], [4, 1], [4, 2], [4, 3]],
+            cells: [
+              { at: [3, 0], piece: 'straight-h' },
+              {
+                at: [1, 0],
+                id: 'k1',
+                // The first wing: a left + top corner made of two corner tiles and a plain
+                // corner between them (3 slides once its tiles are solved).
+                puzzle: {
+                  name: 'Left Wing',
+                  size: 3,
+                  points: ['left', 'top'],
+                  blocked: [[1, 1], [1, 2], [2, 2]],
+                  cells: [
+                    {
+                      at: [0, 0],
+                      id: 'a1',
+                      // A corner in 3 slides: the walls leave a small L of free cells, and the
+                      // spare horizontal is in the way.
+                      puzzle: {
+                        name: 'Cornered',
+                        size: 3,
+                        points: ['left', 'top'],
+                        blocked: [[0, 0], [0, 2], [2, 0]],
+                        cells: [
+                          { at: [1, 1], piece: 'straight-h' },
+                          { at: [2, 2], piece: 'corner-left-top' },
+                          { at: [0, 1], piece: 'straight-v' },
+                          { at: [2, 1], piece: 'straight-h' },
+                        ],
+                      },
+                    },
+                    { at: [0, 1], piece: 'corner-right-bottom' },
+                    {
+                      at: [0, 2],
+                      id: 'a2',
+                      // Three corners round a bend, on a single track (the walls leave one path
+                      // of free cells), so the order of the pieces never changes.
+                      puzzle: {
+                        name: 'Three Corners',
+                        size: 3,
+                        points: ['left', 'top'],
+                        blocked: [[1, 1], [1, 2], [2, 2]],
+                        cells: [
+                          { at: [0, 0], piece: 'corner-left-top' },
+                          { at: [0, 1], piece: 'corner-right-bottom' },
+                          { at: [0, 2], piece: 'corner-left-top' },
+                          { at: [2, 0], piece: 'straight-v' },
+                        ],
+                      },
+                    },
+                    { at: [2, 0], piece: 'straight-v' },
+                  ],
+                },
+              },
+              { at: [2, 0], piece: 'corner-right-bottom' },
+              { at: [1, 2], piece: 'straight-h' },
+              {
+                at: [1, 3],
+                id: 'k2',
+                // The second wing: a bottom + left corner, a horizontal tile, a plain corner
+                // and a vertical tile (4 slides once its tiles are solved).
+                puzzle: {
+                  name: 'Lower Wing',
+                  size: 3,
+                  points: ['left', 'bottom'],
+                  blocked: [[0, 0], [0, 2], [2, 2]],
+                  cells: [
+                    {
+                      at: [1, 0],
+                      id: 'a3',
+                      // Left + right in 4 slides along a corridor with a wall on both ends.
+                      puzzle: {
+                        name: 'Long Corridor',
+                        size: 3,
+                        points: ['left', 'right'],
+                        blocked: [[0, 0], [2, 0], [2, 2]],
+                        cells: [
+                          { at: [1, 2], piece: 'straight-h' },
+                          { at: [0, 1], piece: 'straight-h' },
+                          { at: [0, 2], piece: 'straight-h' },
+                          { at: [2, 1], piece: 'corner-bottom-left' },
+                        ],
+                      },
+                    },
+                    { at: [1, 2], piece: 'corner-bottom-left' },
+                    {
+                      at: [2, 0],
+                      id: 'a4',
+                      // Top + bottom in 4 slides: a vertical run with a horizontal in the way.
+                      puzzle: {
+                        name: 'Up and Down',
+                        size: 3,
+                        points: ['top', 'bottom'],
+                        blocked: [[0, 0], [0, 2], [2, 2]],
+                        cells: [
+                          { at: [2, 1], piece: 'straight-v' },
+                          { at: [1, 2], piece: 'straight-v' },
+                          { at: [2, 0], piece: 'straight-v' },
+                          { at: [1, 0], piece: 'straight-h' },
+                        ],
+                      },
+                    },
+                    { at: [2, 1], piece: 'straight-h' },
+                  ],
+                },
+              },
+              { at: [2, 4], piece: 'corner-top-right' },
+              { at: [1, 4], piece: 'straight-h' },
+            ],
+          },
+        },
+        { at: [2, 1], piece: 'corner-top-right' },
+        {
+          at: [3, 1],
+          id: 'two-ways',
+          // The second swap tile (it used to be inside Mini Level 1, which now
+          // only slides). A left + right straight once solved: it swaps up into
+          // [2, 1] in place of the corner that blocks the row. Its inside is
+          // all swaps, and the routes bend instead of running in straight lines.
+          puzzle: {
+            name: 'Two Ways',
+            size: 3,
+            // The overview comes in two shapes:
+            //
+            //   row 0:  F  f  Q        F, f = wrong-way corners,
+            //   row 1:  x1 -  z        Q = a corner (right + bottom)
+            //   row 2:  .  x3 x2       - = a horizontal, z = a spare corner
+            //
+            // Straight (what the top layer needs): x1 and x3 as left + right,
+            // x3 swaps with z (1 swap). Corner (left + top): the route winds
+            // up through the top row, x1 (left + top), Q (swapped with F) and
+            // x2 (left + top, swapped with f): 3 swaps.
+            points: ['left', 'right', 'top'],
+            types: { left: 'swap', right: 'swap', top: 'swap' },
+            blocked: [],
+            cells: [
+              { at: [0, 0], piece: 'corner-top-right', type: 'swap' },
+              { at: [0, 1], piece: 'corner-right-bottom', type: 'swap' },
+              { at: [0, 2], piece: 'corner-right-bottom', type: 'swap' },
+              { at: [1, 1], piece: 'straight-h', type: 'swap' },
+              { at: [1, 2], piece: 'corner-bottom-left', type: 'swap' },
+          {
+            at: [1, 0],
+            id: 'x1',
+            // The shape changer, as `b` was. Easiest: left + right (1 swap).
+            // Left + top takes 2 swaps, and the route loops round the right-hand side:
+            // the horizontal goes out, a corner comes in, and so on.
+            puzzle: {
+              name: 'Loop the Loop',
+              size: 3,
+              points: ['left', 'right', 'top', 'bottom'],
+              types: { left: 'swap', right: 'swap', top: 'swap', bottom: 'swap' },
+              blocked: [],
+              cells: [
+                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                { at: [1, 1], piece: 'corner-left-top', type: 'swap' },
+                { at: [1, 2], piece: 'straight-h', type: 'swap' },
+                { at: [2, 2], piece: 'straight-h', type: 'swap' },
+                { at: [0, 0], piece: 'corner-top-right', type: 'swap' },
+                { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                { at: [2, 0], piece: 'corner-left-top', type: 'swap' },
+                { at: [2, 1], piece: 'corner-right-bottom', type: 'swap' },
+                { at: [0, 2], piece: 'corner-bottom-left', type: 'swap' },
+              ],
+            },
+          },
+          {
+            at: [2, 1],
+            id: 'x3',
+            // Left + right in 3 swaps, but there is no straight run: the only way
+            // is a loop over the top, five pieces, four of them corners.
+            puzzle: {
+              name: 'Over the Top',
+              size: 3,
+              points: ['left', 'right'],
+              types: { left: 'swap', right: 'swap' },
+              blocked: [],
+              cells: [
+                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                { at: [0, 0], piece: 'corner-right-bottom', type: 'swap' },
+                { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                { at: [0, 2], piece: 'straight-v', type: 'swap' },
+                { at: [1, 2], piece: 'straight-v', type: 'swap' },
+                { at: [2, 0], piece: 'corner-left-top', type: 'swap' },
+                { at: [2, 1], piece: 'corner-bottom-left', type: 'swap' },
+                { at: [2, 2], piece: 'corner-top-right', type: 'swap' },
+              ],
+            },
+          },
+          {
+            at: [2, 2],
+            id: 'x2',
+            // Left + top in 3 swaps: an empty middle forces a route of three corners.
+            puzzle: {
+              name: 'Three Corners',
+              size: 3,
+              points: ['left', 'top'],
+              types: { left: 'swap', top: 'swap' },
+              blocked: [],
+              cells: [
+                { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                { at: [0, 0], piece: 'corner-top-right', type: 'swap' },
+                { at: [0, 1], piece: 'straight-v', type: 'swap' },
+                { at: [2, 0], piece: 'corner-left-top', type: 'swap' },
+                { at: [2, 1], piece: 'corner-right-bottom', type: 'swap' },
+                { at: [2, 2], piece: 'corner-left-top', type: 'swap' },
+              ],
+            },
+          },
+            ],
+          },
+        },
         { at: [0, 2], piece: 'straight-v' },
         { at: [1, 2], piece: 'corner-right-bottom' },
-        { at: [4, 2], piece: 'straight-v', type: 'swap' },
+        {
+          at: [4, 2],
+          id: 'swap-3',
+          // The swap tile: a top + bottom vertical once solved, and it never
+          // slides. Its inside is a second branch of the same depth as
+          // `layer-3`, all amber (swap points, swap pieces), and built round
+          // bends, loops and one shape-changing twist, like Two Ways (mini-2):
+          //
+          //   swap-3  Swap Tower     (layer 3)  winds top to bottom: so-1 as a top + right
+          //                                     corner, so-2 as a right + bottom corner
+          //   so-1    Corner Office  (layer 2)  s1, s2, both top + right        (2 swaps)
+          //   so-2    Two Ways Down  (layer 2)  s3, s4, s5; a straight or the corner (3 swaps)
+          //   s1-s5   (layer 1)  2, 3, 1 or 2 (s3, the twist), 3, 3 swaps
+          //
+          // A swap needs both tiles powered, so every tile has to be solved
+          // before it can move: the player must go all the way down to layer 1.
+          // The tower's route (row 0 to row 2):
+          //
+          //   row 0:  .  so-1 ┐        the pieces start scrambled; so-1 and so-2
+          //   row 1:  .  so-2 ┘        are swapped in, and a vertical swaps into
+          //   row 2:  .  |    .        the bottom of the middle column
+          // Fewest moves are in tests/level-basics.test.js.
+          puzzle: {
+            name: 'Swap Tower',
+            size: 3,
+            points: ['top', 'bottom'],
+            types: { top: 'swap', bottom: 'swap' },
+            blocked: [],
+            cells: [
+              {
+                at: [0, 0],
+                id: 'so-1',
+                puzzle: {
+                  name: 'Corner Office',
+                  size: 3,
+                  points: ['top', 'right'],
+                  types: { top: 'swap', right: 'swap' },
+                  blocked: [],
+                  cells: [
+                    {
+                      at: [0, 0],
+                      id: 's1',
+                      // Top + right in 2 swaps. Corners all round: only one straight in the
+                      // whole puzzle, so the route has to bend.
+                      puzzle: {
+                        name: 'Spiral In',
+                        size: 3,
+                        points: ['top', 'right'],
+                        types: { top: 'swap', right: 'swap' },
+                        blocked: [],
+                        cells: [
+                          { at: [0, 0], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [0, 1], piece: 'corner-top-right', type: 'swap' },
+                          { at: [2, 1], piece: 'straight-v', type: 'swap' },
+                          { at: [2, 0], piece: 'corner-left-top', type: 'swap' },
+                          { at: [1, 2], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [1, 1], piece: 'corner-bottom-left', type: 'swap' },
+                          { at: [0, 2], piece: 'corner-top-right', type: 'swap' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [2, 0],
+                      id: 's2',
+                      // Top + right in 3 swaps. An empty middle forces a route of three
+                      // corners (a turned copy of Three Corners).
+                      puzzle: {
+                        name: 'Three Turns',
+                        size: 3,
+                        points: ['top', 'right'],
+                        types: { top: 'swap', right: 'swap' },
+                        blocked: [],
+                        cells: [
+                          { at: [0, 1], piece: 'straight-v', type: 'swap' },
+                          { at: [0, 2], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [1, 2], piece: 'straight-h', type: 'swap' },
+                          { at: [0, 0], piece: 'corner-top-right', type: 'swap' },
+                          { at: [1, 0], piece: 'corner-bottom-left', type: 'swap' },
+                          { at: [2, 0], piece: 'corner-top-right', type: 'swap' },
+                        ],
+                      },
+                    },
+                    { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                    { at: [0, 2], piece: 'straight-v', type: 'swap' },
+                    { at: [1, 2], piece: 'corner-top-right', type: 'swap' },
+                    { at: [2, 2], piece: 'corner-bottom-left', type: 'swap' },
+                    { at: [1, 1], piece: 'corner-right-bottom', type: 'swap' },
+                  ],
+                },
+              },
+              {
+                at: [2, 2],
+                id: 'so-2',
+                puzzle: {
+                  name: 'Two Ways Down',
+                  size: 3,
+                  points: ['left', 'right', 'bottom'],
+                  types: { left: 'swap', right: 'swap', bottom: 'swap' },
+                  blocked: [],
+                  cells: [
+                    {
+                      at: [0, 2],
+                      id: 's3',
+                      // The overview twist, as `x1` was. Easiest: left + right (1 swap), the wrong
+                      // shape for so-2. Right + bottom takes 2 swaps, and it is what so-2 needs.
+                      puzzle: {
+                        name: 'Fork Again',
+                        size: 3,
+                        points: ['left', 'right', 'top', 'bottom'],
+                        types: { left: 'swap', right: 'swap', top: 'swap', bottom: 'swap' },
+                        blocked: [],
+                        cells: [
+                          { at: [1, 2], piece: 'straight-h', type: 'swap' },
+                          { at: [1, 1], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                          { at: [0, 0], piece: 'straight-h', type: 'swap' },
+                          { at: [2, 2], piece: 'corner-bottom-left', type: 'swap' },
+                          { at: [2, 1], piece: 'straight-h', type: 'swap' },
+                          { at: [0, 2], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [0, 1], piece: 'corner-left-top', type: 'swap' },
+                          { at: [2, 0], piece: 'corner-top-right', type: 'swap' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [1, 0],
+                      id: 's5',
+                      // Left + right in 3 swaps, but there is no straight run: the only way is a
+                      // loop over the top (as Over the Top).
+                      puzzle: {
+                        name: 'Over the Top',
+                        size: 3,
+                        points: ['left', 'right'],
+                        types: { left: 'swap', right: 'swap' },
+                        blocked: [],
+                        cells: [
+                          { at: [1, 0], piece: 'straight-h', type: 'swap' },
+                          { at: [0, 0], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                          { at: [0, 2], piece: 'straight-v', type: 'swap' },
+                          { at: [1, 2], piece: 'straight-v', type: 'swap' },
+                          { at: [2, 0], piece: 'corner-left-top', type: 'swap' },
+                          { at: [2, 1], piece: 'corner-bottom-left', type: 'swap' },
+                          { at: [2, 2], piece: 'corner-top-right', type: 'swap' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [0, 0],
+                      id: 's4',
+                      // Right + bottom in 3 swaps, mostly corners: the route bends down the left
+                      // and across the top before it gets out.
+                      puzzle: {
+                        name: 'Down the Drain',
+                        size: 3,
+                        points: ['right', 'bottom'],
+                        types: { right: 'swap', bottom: 'swap' },
+                        blocked: [],
+                        cells: [
+                          { at: [1, 2], piece: 'corner-bottom-left', type: 'swap' },
+                          { at: [2, 0], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [0, 0], piece: 'corner-right-bottom', type: 'swap' },
+                          { at: [2, 2], piece: 'corner-bottom-left', type: 'swap' },
+                          { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                          { at: [0, 2], piece: 'corner-top-right', type: 'swap' },
+                          { at: [2, 1], piece: 'corner-left-top', type: 'swap' },
+                        ],
+                      },
+                    },
+                    { at: [1, 2], piece: 'corner-top-right', type: 'swap' },
+                    { at: [1, 1], piece: 'straight-h', type: 'swap' },
+                    { at: [0, 1], piece: 'corner-left-top', type: 'swap' },
+                    { at: [2, 2], piece: 'straight-h', type: 'swap' },
+                    { at: [2, 1], piece: 'corner-bottom-left', type: 'swap' },
+                  ],
+                },
+              },
+              { at: [0, 1], piece: 'straight-h', type: 'swap' },
+              { at: [0, 2], piece: 'corner-bottom-left', type: 'swap' },
+              { at: [1, 0], piece: 'straight-v', type: 'swap' },
+              { at: [1, 1], piece: 'straight-h', type: 'swap' },
+              { at: [1, 2], piece: 'corner-left-top', type: 'swap' },
+              { at: [2, 1], piece: 'corner-top-right', type: 'swap' },
+            ],
+          },
+        },
         { at: [3, 3], piece: 'corner-top-right' },
         {
           at: [2, 2],
@@ -814,7 +1248,7 @@ window.Circuit.LEVELS = [
                 at: [2, 1],
                 id: 'mini-2',
                 puzzle: {
-                  name: 'Two Ways',
+                  name: 'Crossroads',
                   size: 3,
                   // The second overview comes in two shapes:
                   //
@@ -1818,4 +2252,821 @@ window.Circuit.LEVELS = [
   C.LEVELS.push(light);
 
   C.LEVELS.push(copyOf('mini-basics', 'juice'));
+})(window.Circuit);
+
+// The meta tile prototype (experimental, menu button 'Meta'): a 3x3 level in the
+// Flow look where purple meta tiles are carried through the inventory. See
+// js/inventory.js. It has four layers: layers 1-3 below (the tile `meta-a`),
+// and a layer 4 with a second layer 3, Workshop, added in the block after this one.
+//
+//   layer 3  meta-a    Meta Test  points left + bottom: needs Donor (a straight) and Receiver (a corner)
+//   layer 2  donor     Donor      m1 blocks its route; lift m1 out, then b slides down
+//   layer 2  receiver  Receiver   a gap only m1 can fill (no tile can slide into it)
+//   layer 1  m1 (meta), a, b, c (in Donor), d, e (in Receiver)
+//
+// The intended play: solve m1 (the game opens there), then a, b and c, lift m1
+// into the inventory (or move it aside), slide b down: Donor connects. Zoom out,
+// enter Receiver, solve d and e, slide e down, drop m1 into the gap: Receiver
+// connects. In the top, Receiver slides down and the vertical slides left.
+window.Circuit.LEVELS.push({
+  id: 'meta-1',
+  set: 'meta',
+  look: 'flow-juice',
+  firstPuzzle: 'm1',
+  puzzle: {
+    name: 'Meta Test',
+    size: 3,
+    // Points left and bottom. Route: Donor at [1,0] (a straight), Receiver
+    // slides down into [1,1] (a left + bottom corner), the vertical slides left
+    // into [2,1]. 2 moves. The blocked corners keep Donor where it is.
+    //
+    //   row 0:  #  R  .        D = donor, R = receiver
+    //   row 1:  D  .  .        | = a vertical
+    //   row 2:  #  .  |
+    //
+    // m1 dropped here doesn't help: it is a vertical, and the route needs a
+    // corner at [1,1], which only Receiver can be (and Receiver needs m1).
+    points: ['left', 'bottom'],
+    blocked: [[0, 0], [2, 0]],
+    cells: [
+      { at: [2, 2], piece: 'straight-v' },
+      {
+        at: [1, 0],
+        id: 'donor',
+        puzzle: {
+          name: 'Donor',
+          size: 3,
+          // Points left and right: a, the middle cell and c in row 1. m1 (a
+          // vertical once solved) sits in the middle and never slides: lift it
+          // out (or move it to [2,1]), then b slides down.
+          //
+          //   row 0:  #  b  #
+          //   row 1:  a  m1 c
+          //   row 2:  #  .  #
+          points: ['left', 'right'],
+          blocked: [[0, 0], [0, 2], [2, 0], [2, 2]],
+          cells: [
+            {
+              at: [1, 1],
+              id: 'm1',
+              puzzle: {
+                name: 'Carry Me',
+                size: 3,
+                // The meta tile: purple points top and bottom (a vertical).
+                // 2 moves: the left vertical slides right, the corner one slides left.
+                //   row 0:  .  |  .
+                //   row 1:  |  .  .
+                //   row 2:  .  .  |
+                points: ['top', 'bottom'],
+                types: { top: 'meta', bottom: 'meta' },
+                cells: [
+                  { at: [0, 1], piece: 'straight-v' },
+                  { at: [1, 0], piece: 'straight-v' },
+                  { at: [2, 2], piece: 'straight-v' },
+                ],
+              },
+            },
+            {
+              at: [1, 0],
+              id: 'a',
+              puzzle: {
+                name: 'Step In',
+                size: 3,
+                // 1 move: the top one slides down.
+                points: ['left', 'right'],
+                cells: [
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [0, 1], piece: 'straight-h' },
+                  { at: [1, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [0, 1],
+              id: 'b',
+              puzzle: {
+                name: 'Two Up',
+                size: 3,
+                // 2 moves: the bottom left one up, the top one down.
+                points: ['left', 'right'],
+                cells: [
+                  { at: [2, 0], piece: 'straight-h' },
+                  { at: [0, 1], piece: 'straight-h' },
+                  { at: [1, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [1, 2],
+              id: 'c',
+              puzzle: {
+                name: 'Crossing',
+                size: 3,
+                // 2 moves: the bottom one up, the top right one down.
+                points: ['left', 'right'],
+                cells: [
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [2, 1], piece: 'straight-h' },
+                  { at: [0, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        at: [0, 1],
+        id: 'receiver',
+        puzzle: {
+          name: 'Receiver',
+          size: 3,
+          // Points left and bottom: d at [1,0], e (a corner) slides down into
+          // [1,1], and the gap at [2,1] needs a vertical. No tile can slide into
+          // it (its sides are blocked, and e must stay above it): only m1 fits.
+          //
+          //   row 0:  .  e  .
+          //   row 1:  d  .  .
+          //   row 2:  #  _  #
+          points: ['left', 'bottom'],
+          blocked: [[2, 0], [2, 2]],
+          cells: [
+            {
+              at: [1, 0],
+              id: 'd',
+              puzzle: {
+                name: 'Diagonal',
+                size: 3,
+                // 2 moves: the top left one down, the bottom right one up.
+                points: ['left', 'right'],
+                cells: [
+                  { at: [0, 0], piece: 'straight-h' },
+                  { at: [1, 1], piece: 'straight-h' },
+                  { at: [2, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [0, 1],
+              id: 'e',
+              puzzle: {
+                name: 'Turn Down',
+                size: 3,
+                // A left + bottom corner, 3 moves: the corner slides left, the
+                // vertical slides left, the top left horizontal slides down.
+                points: ['left', 'bottom'],
+                cells: [
+                  { at: [0, 0], piece: 'straight-h' },
+                  { at: [1, 2], piece: 'corner-bottom-left' },
+                  { at: [2, 2], piece: 'straight-v' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+});
+
+// (The 3x3 Meta World below was replaced by the 5x5 one at the end of this file;
+// its Meta Test and Workshop are kept.)
+// The Meta level grows to four layers. The level above becomes the tile
+// `meta-a` (layer 3) inside a new top, Meta World (layer 4), next to a second
+// layer 3, Workshop, which tries two more ways to use a meta tile:
+//
+//   layer 4  top          Meta World   needs the overview Courier carried up into its gap
+//   layer 3  meta-a       Meta Test    (the level above, unchanged)
+//   layer 3  workshop     Workshop     Courier blocks its route: carry it out (up to layer 4)
+//   layer 2  full-house   Full House   no empty cell, nothing slides: lift m2 to make a gap,
+//                                      slide two things, drop m2 back into the new gap
+//   layer 2  courier      Courier      an overview that is itself a meta tile (meta points)
+//   layer 1  m2 (meta), f1 (in Full House), k1, k2 (in Courier)
+//
+// m1 and m2 are both verticals, so either one fits Receiver's gap and Full
+// House's top cell: meta tiles of the same shape are interchangeable.
+(function (C) {
+  const level = C.LEVELS.find((l) => l.id === 'meta-1');
+  const metaTest = level.puzzle; // the old top, now the tile meta-a
+
+  level.puzzle = {
+    name: 'Meta World',
+    size: 3,
+    // Points left and right. Route: meta-a at [1,0] (a left + bottom corner),
+    // c1 slides left into [2,0], Courier (a straight) drops into the gap at
+    // [2,1], Workshop slides down into [2,2] (a left + top corner), c2 slides
+    // down into [1,2]. 3 slides and 1 drop.
+    //
+    //   row 0:  #  .  c2       A = meta-a, W = workshop
+    //   row 1:  A  #  W        c1 = a top + right corner
+    //   row 2:  .  c1 .        c2 = a right + bottom corner
+    //
+    // Nothing else is a straight, so only Courier fills [2,1]. Courier is a
+    // layer 2 tile carried up into layer 4: its puzzles are numbered again
+    // (Courier becomes layer 3, k1 and k2 layer 2).
+    points: ['left', 'right'],
+    blocked: [[0, 0], [1, 1]],
+    cells: [
+      { at: [0, 2], piece: 'corner-right-bottom' },
+      { at: [2, 1], piece: 'corner-top-right' },
+      { at: [1, 0], id: 'meta-a', puzzle: metaTest },
+      {
+        at: [1, 2],
+        id: 'workshop',
+        puzzle: {
+          name: 'Workshop',
+          size: 3,
+          // Points left and top, the middle blocked, so the only route is round
+          // the top left corner: Full House at [1,0] (a left + top corner), a
+          // right + bottom corner at [0,0], a left + top corner at [0,1].
+          // Courier (a meta straight) starts in [0,0] and never slides: carry it
+          // out (lift it, or move it aside first), then both corners slide left.
+          // 3 slides and 1 lift.
+          //
+          //   row 0:  K  ┌  ┘        K = courier, F = full-house
+          //   row 1:  .  #  .
+          //   row 2:  F  .  .
+          //
+          // A straight fits nowhere on this route, so Courier can't help here.
+          points: ['left', 'top'],
+          blocked: [[1, 1]],
+          cells: [
+            { at: [0, 1], piece: 'corner-right-bottom' },
+            { at: [0, 2], piece: 'corner-left-top' },
+            {
+              at: [2, 0],
+              id: 'full-house',
+              puzzle: {
+                name: 'Full House',
+                size: 3,
+                // Points left and top. Only 5 cells (the rest blocked), all full,
+                // so nothing can slide. Lift m2 (a meta vertical): its cell is
+                // the gap. f1 slides left, the corner slides down, and m2 goes
+                // back in at [0,1], the new gap. 2 slides, a lift and a drop.
+                //
+                //   row 0:  -  ┘  -        - = plain straights (fillers): neither fits the
+                //                          top cell, which needs a vertical (only m2 is one)
+                //   row 1:  m2 f1 #        ┘ = a left + top corner
+                //   row 2:  #  #  #
+                points: ['left', 'top'],
+                blocked: [[1, 2], [2, 0], [2, 1], [2, 2]],
+                cells: [
+                  { at: [0, 0], piece: 'straight-h' },
+                  { at: [0, 1], piece: 'corner-left-top' },
+                  { at: [0, 2], piece: 'straight-h' },
+                  {
+                    at: [1, 0],
+                    id: 'm2',
+                    puzzle: {
+                      name: 'Second Key',
+                      size: 3,
+                      // A meta vertical, 2 moves: the top right one slides
+                      // left, the bottom left one slides right.
+                      points: ['top', 'bottom'],
+                      types: { top: 'meta', bottom: 'meta' },
+                      cells: [
+                        { at: [0, 2], piece: 'straight-v' },
+                        { at: [1, 1], piece: 'straight-v' },
+                        { at: [2, 0], piece: 'straight-v' },
+                      ],
+                    },
+                  },
+                  {
+                    at: [1, 1],
+                    id: 'f1',
+                    puzzle: {
+                      name: 'Filler',
+                      size: 3,
+                      // 2 moves: the top left one down, the bottom one up.
+                      points: ['left', 'right'],
+                      cells: [
+                        { at: [0, 0], piece: 'straight-h' },
+                        { at: [2, 1], piece: 'straight-h' },
+                        { at: [1, 2], piece: 'straight-h' },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+            {
+              at: [0, 0],
+              id: 'courier',
+              puzzle: {
+                name: 'Courier',
+                size: 3,
+                // An overview with meta points: once connected, the whole
+                // overview is a meta tile (a straight). 2 slides: k1 down, the
+                // straight up.
+                //
+                //   row 0:  k1 .  .
+                //   row 1:  .  k2 .
+                //   row 2:  .  .  -
+                points: ['left', 'right'],
+                types: { left: 'meta', right: 'meta' },
+                cells: [
+                  { at: [2, 2], piece: 'straight-h' },
+                  {
+                    at: [0, 0],
+                    id: 'k1',
+                    puzzle: {
+                      name: 'Parcel',
+                      size: 3,
+                      // 2 moves: the top one down, the bottom right one up.
+                      points: ['left', 'right'],
+                      cells: [
+                        { at: [1, 0], piece: 'straight-h' },
+                        { at: [0, 1], piece: 'straight-h' },
+                        { at: [2, 2], piece: 'straight-h' },
+                      ],
+                    },
+                  },
+                  {
+                    at: [1, 1],
+                    id: 'k2',
+                    puzzle: {
+                      name: 'Stamp',
+                      size: 3,
+                      // 3 moves: the bottom left one up, the top one down, the
+                      // bottom right one up.
+                      points: ['left', 'right'],
+                      cells: [
+                        { at: [2, 0], piece: 'straight-h' },
+                        { at: [0, 1], piece: 'straight-h' },
+                        { at: [2, 2], piece: 'straight-h' },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+})(window.Circuit);
+
+// The Meta level grows again (it now also holds what was tried as "Meta 2"):
+// its top, Meta World, becomes a 5x5 grid with five layer 3 puzzles (and Key):
+//
+//   layer 4  top        Meta World  5x5: needs all five layer 3s, and a meta straight dropped into its gap
+//   layer 3  meta-a     Meta Test   (above: m1 carried from Donor to Receiver)
+//   layer 3  workshop   Workshop    (above: lift m2 in Full House, carry Courier out)
+//   layer 3  exchange   Exchange    West and East swap their meta tiles through the inventory
+//   layer 3  refit      Refit       the meta overview Hub moves, and must be changed inside
+//   layer 3  yard       Yard        a full swap overview: lift the spare, drop Key, swap it into place
+//   layer 3  key        Key         a meta corner on the top (carried down into Yard)
+//   layer 2  west, east (in Exchange); hub (meta), r1, r2 (in Refit); y1, y2 (swap), spare (meta) (in Yard)
+//   layer 1  e1-e3, w1-w3 (meta, start in West and East); h2 (in Hub)
+//
+// Exchange: West and East both need the other one's tiles. Each has one
+// parking cell off its route, so one round trip is enough: in West lift e1,
+// e2 and e3; in East drop e1 in the parking cell, lift w1, move e1 into its
+// place (a meta tile moves straight to any empty cell of its puzzle), and the
+// same for e2 and e3; back in West drop w1, w2 and w3. w2 comes out of East as
+// a straight (1 move) but West needs it as a corner (4 moves): enter it again
+// in West and re-solve it.
+//
+// Yard: a swap overview (amber) that is full, so nothing can be dropped in
+// it. Lift its spare meta tile to make a gap, drop Key (a meta corner that
+// starts in Meta World, in Workshop's way) into the gap, and swap it into
+// place with a swap piece. In Meta World, Yard is a swap tile: once
+// connected, it swaps with the vertical in the route.
+//
+// Refit: Hub, a meta overview, is a straight the easy way, but Refit needs it
+// as a corner: go into Hub, then into h2, and re-solve h2 as a corner.
+//
+// Meta tiles of the same shape stand in for each other all over the level
+// (m1, m2 and w3 are verticals; Courier, w1 and Hub can be straights; w2 and
+// Hub can be left + bottom corners). Each is needed somewhere at the end.
+(function (C) {
+  const level = C.LEVELS.find((l) => l.id === 'meta-1');
+  const tileOf = (id) => level.puzzle.cells.find((c) => c.id === id).puzzle;
+  const metaTest = tileOf('meta-a');
+  const workshop = tileOf('workshop');
+
+  const exchange = {
+    name: 'Exchange',
+    size: 3,
+    // Points left and right. Route: West at [1,0] (a left + bottom corner),
+    // the top + right corner slides left into [2,0], the straight slides left
+    // into [2,1], East slides down into [2,2] (a left + top corner), the
+    // corner slides down into [1,2]. 4 slides.
+    //
+    //   row 0:  #  .  ┌        W = west, E = east
+    //   row 1:  W  #  E
+    //   row 2:  .  └  -
+    //
+    // East only slides once it is connected (powered), so it can't just be
+    // replaced by a meta corner dropped into [2,2].
+    points: ['left', 'right'],
+    blocked: [[0, 0], [1, 1]],
+    cells: [
+      { at: [0, 2], piece: 'corner-right-bottom' },
+      { at: [2, 1], piece: 'corner-top-right' },
+      { at: [2, 2], piece: 'straight-h' },
+      {
+        at: [1, 0],
+        id: 'west',
+        puzzle: {
+          name: 'West',
+          size: 3,
+          // Points left and bottom. Three cells make the route: [1,0] needs a
+          // straight, [1,1] a left + bottom corner, [2,1] a vertical. It starts
+          // full of East's corners (e1, e2, e3), so nothing slides. [0,2] is a
+          // parking cell (P): walled in, off the route, a place to drop a tile.
+          //   row 0:  #  #  P
+          //   row 1:  e1 e2 #
+          //   row 2:  #  e3 #
+          points: ['left', 'bottom'],
+          blocked: [[0, 0], [0, 1], [1, 2], [2, 0], [2, 2]],
+          cells: [
+            {
+              at: [1, 0],
+              id: 'e1',
+              puzzle: {
+                name: 'Hook',
+                size: 3,
+                // Meta points left and top (a corner). 2 slides.
+                //   row 0:  .  .  |
+                //   row 1:  .  ┘  .
+                //   row 2:  -  .  .
+                points: ['left', 'top'],
+                types: { left: 'meta', top: 'meta' },
+                cells: [
+                  { at: [0, 2], piece: 'straight-v' },
+                  { at: [1, 1], piece: 'corner-left-top' },
+                  { at: [2, 0], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [1, 1],
+              id: 'e2',
+              puzzle: {
+                name: 'Bend',
+                size: 3,
+                // Meta points right and bottom (a corner). 2 slides.
+                //   row 0:  .  ┌  .
+                //   row 1:  .  .  -
+                //   row 2:  |  .  .
+                points: ['right', 'bottom'],
+                types: { right: 'meta', bottom: 'meta' },
+                cells: [
+                  { at: [0, 1], piece: 'corner-right-bottom' },
+                  { at: [1, 2], piece: 'straight-h' },
+                  { at: [2, 0], piece: 'straight-v' },
+                ],
+              },
+            },
+            {
+              at: [2, 1],
+              id: 'e3',
+              puzzle: {
+                name: 'Elbow',
+                size: 3,
+                // Meta points left and top (a corner, like e1). 2 slides.
+                //   row 0:  |  .  .
+                //   row 1:  -  .  ┘
+                //   row 2:  .  .  .
+                points: ['left', 'top'],
+                types: { left: 'meta', top: 'meta' },
+                cells: [
+                  { at: [0, 0], piece: 'straight-v' },
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [1, 2], piece: 'corner-left-top' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        at: [1, 2],
+        id: 'east',
+        puzzle: {
+          name: 'East',
+          size: 3,
+          // Points left and top. Three cells make the route: [1,0] needs a
+          // left + top corner, [0,0] a right + bottom corner, [0,1] a left + top
+          // corner. It starts full of West's tiles (w1, w2, w3), so nothing
+          // slides. [2,2] is a parking cell (P), like West's.
+          //   row 0:  w2 w3 #
+          //   row 1:  w1 #  #
+          //   row 2:  #  #  P
+          points: ['left', 'top'],
+          blocked: [[0, 2], [1, 1], [1, 2], [2, 0], [2, 1]],
+          cells: [
+            {
+              at: [1, 0],
+              id: 'w1',
+              puzzle: {
+                name: 'Bar',
+                size: 3,
+                // Meta points left and right (a straight). 2 slides.
+                //   row 0:  .  -  .
+                //   row 1:  -  .  .
+                //   row 2:  .  .  -
+                points: ['left', 'right'],
+                types: { left: 'meta', right: 'meta' },
+                cells: [
+                  { at: [0, 1], piece: 'straight-h' },
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [2, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [0, 0],
+              id: 'w2',
+              puzzle: {
+                name: 'Two Ways',
+                size: 3,
+                // Meta points left, top and bottom: it can be a vertical (1 slide:
+                // [1,2] slides left) or a left + bottom corner (4 slides: the
+                // straight below slides up, the vertical on the right slides down,
+                // the corner slides down and then left). West needs the corner.
+                //   row 0:  .  |  ┐
+                //   row 1:  .  .  |
+                //   row 2:  -  |  .
+                points: ['left', 'top', 'bottom'],
+                types: { left: 'meta', top: 'meta', bottom: 'meta' },
+                cells: [
+                  { at: [0, 1], piece: 'straight-v' },
+                  { at: [0, 2], piece: 'corner-bottom-left' },
+                  { at: [1, 2], piece: 'straight-v' },
+                  { at: [2, 0], piece: 'straight-h' },
+                  { at: [2, 1], piece: 'straight-v' },
+                ],
+              },
+            },
+            {
+              at: [0, 1],
+              id: 'w3',
+              puzzle: {
+                name: 'Post',
+                size: 3,
+                // Meta points top and bottom (a vertical). 1 slide.
+                //   row 0:  |  .  .
+                //   row 1:  .  |  .
+                //   row 2:  .  |  .
+                points: ['top', 'bottom'],
+                types: { top: 'meta', bottom: 'meta' },
+                cells: [
+                  { at: [0, 0], piece: 'straight-v' },
+                  { at: [1, 1], piece: 'straight-v' },
+                  { at: [2, 1], piece: 'straight-v' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  const refit = {
+    name: 'Refit',
+    size: 3,
+    // Points top and right. Route: r1 slides up into [0,1] (a top + right
+    // corner), Hub at [0,2] as a left + bottom corner, r2 slides up into [1,2]
+    // (a top + right corner). Hub starts in [1,2], in r2's way, and never
+    // slides: move it (or lift it and drop it) into [0,2]. Hub is a straight
+    // the easy way: it only fits as the corner, changed inside (in h2).
+    //
+    //   row 0:  #  .  .        H = hub
+    //   row 1:  .  r1 H
+    //   row 2:  .  .  r2
+    points: ['top', 'right'],
+    blocked: [[0, 0]],
+    cells: [
+      {
+        at: [1, 1],
+        id: 'r1',
+        puzzle: {
+          name: 'Way In',
+          size: 3,
+          // Points top and right. 2 slides: the corner slides right, the
+          // straight in the corner slides up.
+          //   row 0:  .  |  .
+          //   row 1:  └  .  .
+          //   row 2:  .  .  -
+          points: ['top', 'right'],
+          cells: [
+            { at: [0, 1], piece: 'straight-v' },
+            { at: [1, 0], piece: 'corner-top-right' },
+            { at: [2, 2], piece: 'straight-h' },
+          ],
+        },
+      },
+      {
+        at: [2, 2],
+        id: 'r2',
+        puzzle: {
+          name: 'Way Out',
+          size: 3,
+          // Points top and right. 3 slides: the vertical slides right, the
+          // corner slides up, the straight slides down.
+          //   row 0:  |  .  -
+          //   row 1:  .  .  .
+          //   row 2:  .  └  .
+          points: ['top', 'right'],
+          cells: [
+            { at: [0, 0], piece: 'straight-v' },
+            { at: [0, 2], piece: 'straight-h' },
+            { at: [2, 1], piece: 'corner-top-right' },
+          ],
+        },
+      },
+      {
+        at: [1, 2],
+        id: 'hub',
+        puzzle: {
+          name: 'Hub',
+          size: 3,
+          // A meta overview with three meta points: left, right and bottom.
+          // With h2 a straight, the straight on top slides down: a straight (1
+          // slide). With h2 a left + bottom corner, the vertical slides left: a
+          // left + bottom corner (1 slide). Refit needs the corner.
+          //   row 0:  .  .  -
+          //   row 1:  -  h2 .
+          //   row 2:  .  .  |
+          points: ['left', 'right', 'bottom'],
+          types: { left: 'meta', right: 'meta', bottom: 'meta' },
+          cells: [
+            { at: [0, 2], piece: 'straight-h' },
+            { at: [1, 0], piece: 'straight-h' },
+            { at: [2, 2], piece: 'straight-v' },
+            {
+              at: [1, 1],
+              id: 'h2',
+              puzzle: {
+                name: 'Switch',
+                size: 3,
+                // Points left, right and bottom. A straight in 1 slide (the top
+                // one slides down), or a left + bottom corner in 4 (the
+                // vertical slides right, the top straight slides left, the
+                // corner slides left and then down).
+                //   row 0:  .  -  ┐
+                //   row 1:  -  .  -
+                //   row 2:  |  .  .
+                points: ['left', 'right', 'bottom'],
+                cells: [
+                  { at: [0, 1], piece: 'straight-h' },
+                  { at: [0, 2], piece: 'corner-bottom-left' },
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [1, 2], piece: 'straight-h' },
+                  { at: [2, 0], piece: 'straight-v' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  // Every piece in Yard swaps (type 'swap'); its tiles y1 and y2 have swap
+  // points. The spare (a meta straight) and Key (a meta corner) don't swap
+  // themselves, but swap pieces and tiles can swap with them.
+  const yard = {
+    name: 'Yard',
+    size: 3,
+    // Swap points left and right. Route: y1 at [1,0] (a straight), Key at
+    // [1,1] (a left + bottom corner), the corner at [2,1], y2 at [2,2] (a left
+    // + top corner), the corner at [1,2]. It starts full, so nothing can be
+    // dropped in: lift the spare (S) for a gap at [0,0], drop Key there and
+    // swap the vertical at [1,1] with it. y2 swaps down with [2,2], the corner
+    // at [2,0] swaps into [1,2]. 3 swaps, a lift and a drop. (Key is no use
+    // where it is dropped: in the corner it opens onto the board's edge.)
+    //
+    //   row 0:  S  |  |
+    //   row 1:  y1 |  y2
+    //   row 2:  ┌  └  |
+    //
+    // Nothing else in reach is a left + bottom corner, so only Key (or another
+    // meta corner of that shape) fills [1,1].
+    points: ['left', 'right'],
+    types: { left: 'swap', right: 'swap' },
+    cells: [
+      { at: [0, 1], piece: 'straight-v', type: 'swap' },
+      { at: [0, 2], piece: 'straight-v', type: 'swap' },
+      { at: [1, 1], piece: 'straight-v', type: 'swap' },
+      { at: [2, 0], piece: 'corner-right-bottom', type: 'swap' },
+      { at: [2, 1], piece: 'corner-top-right', type: 'swap' },
+      { at: [2, 2], piece: 'straight-v', type: 'swap' },
+      {
+        at: [1, 0],
+        id: 'y1',
+        puzzle: {
+          name: 'Rail',
+          size: 3,
+          // Swap points left and right. 2 swaps: each vertical in row 1 swaps
+          // with the straight above it.
+          //   row 0:  -  .  -
+          //   row 1:  |  -  |
+          points: ['left', 'right'],
+          types: { left: 'swap', right: 'swap' },
+          cells: [
+            { at: [0, 0], piece: 'straight-h', type: 'swap' },
+            { at: [0, 2], piece: 'straight-h', type: 'swap' },
+            { at: [1, 0], piece: 'straight-v', type: 'swap' },
+            { at: [1, 1], piece: 'straight-h', type: 'swap' },
+            { at: [1, 2], piece: 'straight-v', type: 'swap' },
+          ],
+        },
+      },
+      {
+        at: [1, 2],
+        id: 'y2',
+        puzzle: {
+          name: 'Turn',
+          size: 3,
+          // Swap points left and top. 2 swaps: the vertical and the straight
+          // trade places, the two corners trade places.
+          //   row 0:  .  -  .
+          //   row 1:  |  └  .
+          //   row 2:  .  .  ┘
+          points: ['left', 'top'],
+          types: { left: 'swap', top: 'swap' },
+          cells: [
+            { at: [0, 1], piece: 'straight-h', type: 'swap' },
+            { at: [1, 0], piece: 'straight-v', type: 'swap' },
+            { at: [1, 1], piece: 'corner-top-right', type: 'swap' },
+            { at: [2, 2], piece: 'corner-left-top', type: 'swap' },
+          ],
+        },
+      },
+      {
+        at: [0, 0],
+        id: 'spare',
+        puzzle: {
+          name: 'Spare',
+          size: 3,
+          // A meta straight, 2 slides: the top left one slides down, the
+          // bottom right one slides up.
+          //   row 0:  -  .  .
+          //   row 1:  .  -  .
+          //   row 2:  .  .  -
+          points: ['left', 'right'],
+          types: { left: 'meta', right: 'meta' },
+          cells: [
+            { at: [0, 0], piece: 'straight-h' },
+            { at: [1, 1], piece: 'straight-h' },
+            { at: [2, 2], piece: 'straight-h' },
+          ],
+        },
+      },
+    ],
+  };
+
+  const key = {
+    name: 'Key',
+    size: 3,
+    // A meta corner, left + bottom. 2 slides: the corner slides down, the
+    // vertical slides right.
+    //   row 0:  .  ┐  .
+    //   row 1:  -  .  .
+    //   row 2:  |  .  .
+    points: ['left', 'bottom'],
+    types: { left: 'meta', bottom: 'meta' },
+    cells: [
+      { at: [0, 1], piece: 'corner-bottom-left' },
+      { at: [1, 0], piece: 'straight-h' },
+      { at: [2, 0], piece: 'straight-v' },
+    ],
+  };
+
+  level.puzzle = {
+    name: 'Meta World',
+    size: 5,
+    // Points left and right. Route: Exchange (a straight) slides down into
+    // [2,0], Meta Test (a left + bottom corner) down into [2,1], Refit (a top +
+    // right corner) up into [3,1], Courier (a meta straight) dropped into the
+    // gap at [3,2], Workshop (a left + top corner) down into [3,3], the corner
+    // down into [2,3], and Yard (a swap tile, a straight) swaps with the
+    // vertical at [2,4]. Key (K) starts at [3,3], in Workshop's way: lift it
+    // (it belongs in Yard). 5 slides, a lift, a drop and a swap.
+    //
+    //   row 0:  #  #  Y  #  #        X = exchange, A = meta-a, R = refit,
+    //   row 1:  X  A  .  ┌  #        W = workshop, Y = yard, K = key
+    //   row 2:  .  .  #  W  |
+    //   row 3:  .  .  .  K  #
+    //   row 4:  #  R  #  .  #
+    //
+    // Two meta straights are free at the end (Courier from Workshop, the spare
+    // from Yard): either one fills the gap at [3,2], the other can go anywhere.
+    points: ['left', 'right'],
+    blocked: [[0, 0], [0, 1], [0, 3], [0, 4], [1, 4], [2, 2], [3, 4], [4, 0], [4, 2], [4, 4]],
+    cells: [
+      { at: [1, 3], piece: 'corner-right-bottom' },
+      { at: [2, 4], piece: 'straight-v' },
+      { at: [1, 0], id: 'exchange', puzzle: exchange },
+      { at: [0, 2], id: 'yard', puzzle: yard },
+      { at: [3, 3], id: 'key', puzzle: key },
+      { at: [1, 1], id: 'meta-a', puzzle: metaTest },
+      { at: [4, 1], id: 'refit', puzzle: refit },
+      { at: [2, 3], id: 'workshop', puzzle: workshop },
+    ],
+  };
 })(window.Circuit);

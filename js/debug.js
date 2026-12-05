@@ -16,6 +16,11 @@
 //   [row, col, 'down']         - slide the piece at (row, col) one step
 //   [row, col, toRow, toCol]   - swap the piece at (row, col) with the one at (toRow, toCol)
 //   [row, col, 'turn']         - turn the rotation piece or tile at (row, col) clockwise
+//   ['lift', id]               - lift the meta tile `id` into the inventory (skipped
+//                                when it isn't in this puzzle any more)
+//   ['carry', id, row, col]    - fetch the meta tile `id` from wherever it is (the
+//                                inventory or another puzzle), completing it first if
+//                                needed, and put it in (row, col) of this puzzle
 // `top` is the level's top layer. tests/debug.test.js checks that every
 // solution still works: if a level changes, update its solution here.
 window.Circuit = window.Circuit || {};
@@ -122,8 +127,81 @@ window.Circuit = window.Circuit || {};
       h: [[0, 1, 'down'], [0, 0, 'right'], [2, 1, 'left'], [2, 2, 'left']],
       'mini-3': [[0, 0, 'right'], [2, 2, 'left']],
       'layer-3': [[2, 1, 'up'], [1, 2, 'up'], [0, 2, 'left']],
-      // Layer 4: the vertical A slides up, then the swap vertical W swaps the boxed-in corner out.
-      top: [[3, 1, 'up'], [4, 2, 1, 2]],
+      // Blockade, the slide tile on the top, with its nested sliding levels (k1, k2 and a1-a4).
+      a1: [[1, 1, 'left'], [2, 2, 'up'], [1, 2, 'left']],
+      a2: [[0, 0, 'down'], [0, 1, 'left'], [0, 2, 'left']],
+      a3: [[1, 2, 'left'], [1, 1, 'left'], [0, 1, 'down'], [0, 2, 'down']],
+      a4: [[2, 1, 'up'], [1, 1, 'up'], [1, 2, 'left'], [2, 0, 'right']],
+      k1: [[0, 0, 'down'], [0, 1, 'left'], [0, 2, 'left']],
+      k2: [[2, 1, 'up'], [2, 0, 'right'], [1, 1, 'up'], [1, 2, 'left']],
+      blockade: [[1, 0, 'right'], [1, 1, 'down'], [2, 0, 'up'], [3, 0, 'up'], [1, 0, 'right'], [2, 4, 'left'], [1, 4, 'down']],
+      // Two Ways, the second swap tile on the top: solved as a left + right straight.
+      x1: [[1, 1, 2, 2]],
+      x2: [[1, 0, 2, 0], [0, 0, 2, 1], [0, 1, 2, 2]],
+      x3: [[1, 0, 2, 0], [0, 2, 2, 1], [1, 2, 2, 2]],
+      'two-ways': [[1, 2, 2, 1]],
+      // The swap branch (inside the swap tile `swap-3`): every tile is solved by swaps (so-1, s1, s2 as top + right; so-2, s3, s4 as right + bottom; s5 as left + right).
+      s1: [[1, 2, 1, 1], [1, 2, 0, 2]],
+      s2: [[0, 1, 0, 0], [0, 2, 1, 0], [1, 2, 2, 0]],
+      s3: [[1, 1, 1, 0], [2, 2, 2, 1]],
+      s4: [[1, 2, 2, 0], [0, 0, 2, 2], [2, 2, 2, 1]],
+      s5: [[1, 0, 2, 0], [0, 2, 2, 1], [1, 2, 2, 2]],
+      'so-1': [[0, 0, 0, 1], [0, 2, 2, 2]],
+      'so-2': [[0, 2, 1, 2], [0, 0, 2, 1], [0, 1, 2, 2]],
+      'swap-3': [[0, 0, 0, 1], [2, 2, 1, 1], [1, 0, 2, 1]],
+      // Layer 4: Two Ways swaps up into the blocked row, then the swap tower swaps the boxed-in corner out.
+      top: [[3, 1, 2, 1], [4, 2, 1, 2]],
+    },
+    // The meta tile prototype (see js/levels.js): m1 is carried from Donor to
+    // Receiver, m2 makes room in Full House, the overview Courier is carried
+    // out of Workshop up into the top, Exchange trades six meta tiles and
+    // Refit changes Hub inside.
+    'meta-1': {
+      m1: [[1, 0, 'right'], [2, 2, 'left']],
+      a: [[0, 1, 'down']],
+      b: [[2, 0, 'up'], [0, 1, 'down']],
+      c: [[2, 1, 'up'], [0, 2, 'down']],
+      d: [[0, 0, 'down'], [2, 2, 'up']],
+      e: [[0, 0, 'down'], [1, 2, 'left'], [2, 2, 'left']],
+      donor: [['lift', 'm1'], [0, 1, 'down']],
+      receiver: [[0, 1, 'down'], ['carry', 'm1', 2, 1]],
+      'meta-a': [[0, 1, 'down'], [2, 2, 'left']],
+      m2: [[0, 2, 'left'], [2, 0, 'right']],
+      f1: [[0, 0, 'down'], [2, 1, 'up']],
+      'full-house': [['lift', 'm2'], [1, 1, 'left'], [0, 1, 'down'], ['carry', 'm2', 0, 1]],
+      k1: [[0, 1, 'down'], [2, 2, 'up']],
+      k2: [[2, 0, 'up'], [0, 1, 'down'], [2, 2, 'up']],
+      courier: [[0, 0, 'down'], [2, 2, 'up']],
+      workshop: [[2, 0, 'up'], ['lift', 'courier'], [0, 1, 'left'], [0, 2, 'left']],
+      // Exchange: West's corners and East's tiles swap places through the
+      // inventory. Each solution lifts its own tiles (skipped when they are
+      // gone already) and carries the other puzzle's in. (The parking cells
+      // aren't needed here: the C key carries tiles straight in.) w2 is carried in as
+      // a left + bottom corner, its stored solution.
+      e1: [[0, 2, 'left'], [2, 0, 'up']],
+      e2: [[0, 1, 'down'], [2, 0, 'right']],
+      e3: [[0, 0, 'right'], [1, 2, 'left']],
+      w1: [[0, 1, 'down'], [2, 2, 'up']],
+      w2: [[2, 0, 'up'], [1, 2, 'down'], [0, 2, 'down'], [1, 2, 'left']],
+      w3: [[0, 0, 'right']],
+      west: [['lift', 'e1'], ['carry', 'w1', 1, 0], ['lift', 'e2'], ['carry', 'w2', 1, 1], ['lift', 'e3'], ['carry', 'w3', 2, 1]],
+      east: [['lift', 'w1'], ['carry', 'e1', 1, 0], ['lift', 'w2'], ['carry', 'e2', 0, 0], ['lift', 'w3'], ['carry', 'e3', 0, 1]],
+      exchange: [[2, 1, 'left'], [2, 2, 'left'], [1, 2, 'down'], [0, 2, 'down']],
+      // Refit: Hub is a left + bottom corner (h2 solved as a corner), moved to [0,2].
+      r1: [[1, 0, 'right'], [2, 2, 'up']],
+      r2: [[0, 0, 'right'], [2, 1, 'up'], [0, 2, 'down']],
+      h2: [[2, 0, 'right'], [0, 1, 'left'], [0, 2, 'left'], [0, 1, 'down']],
+      hub: [[2, 2, 'left']],
+      refit: [[1, 1, 'up'], ['carry', 'hub', 0, 2], [2, 2, 'up']],
+      // Yard: lift the spare, carry Key into the gap, swap it into place.
+      y1: [[1, 0, 0, 0], [1, 2, 0, 2]],
+      y2: [[1, 0, 0, 1], [1, 1, 2, 2]],
+      spare: [[0, 0, 'down'], [2, 2, 'up']],
+      key: [[0, 1, 'down'], [2, 0, 'right']],
+      yard: [[1, 2, 2, 2], [2, 0, 1, 2], ['lift', 'spare'], ['carry', 'key', 0, 0], [1, 1, 0, 0]],
+      // The top: Key is gone already (in Yard) when Yard is solved first.
+      top: [['lift', 'key'], [1, 1, 'down'], [1, 0, 'down'], [4, 1, 'up'], [2, 3, 'down'], [1, 3, 'down'],
+        ['carry', 'courier', 3, 2], ['carry', 'spare', 3, 0], [0, 2, 2, 4]],
     },
     'rotation-1': {
       r1: [[1, 0, 'turn'], [1, 2, 'turn']],
@@ -139,11 +217,14 @@ window.Circuit = window.Circuit || {};
 
   // Remembers where every piece in the level starts (call once, before any
   // move), so a puzzle can be put back before its solution is played.
+  // starts.homes remembers the puzzle each piece starts in (a meta tile can move to another one).
   C.recordStarts = function (level) {
     const starts = new Map(); // piece -> [row, col]
+    starts.homes = new Map(); // piece -> the puzzle it starts in
     (function walk(puzzle) {
       puzzle.pieces.forEach((p) => {
         starts.set(p, [p.row, p.col]);
+        starts.homes.set(p, puzzle);
         if (p.puzzle) walk(p.puzzle);
       });
     })(level.root);
@@ -152,7 +233,25 @@ window.Circuit = window.Circuit || {};
 
   // Puts every piece of the puzzle back in its starting cell, turned back to
   // its starting orientation (turning a tile back also turns its inside back).
-  function reset(puzzle, starts) {
+  // A meta tile that was carried in from another puzzle goes back home to its
+  // starting cell if that is empty, or else to the inventory (the puzzle's own
+  // solution may carry it back in).
+  function reset(level, puzzle, starts) {
+    const foreign = puzzle.pieces.filter((p) => starts.homes && starts.homes.get(p) !== puzzle);
+    foreign.forEach((p) => {
+      puzzle.cells[p.row][p.col] = null;
+      puzzle.pieces.splice(puzzle.pieces.indexOf(p), 1);
+      const home = starts.homes.get(p);
+      const [row, col] = starts.get(p);
+      if (C.isEmpty(home, row, col)) {
+        [p.row, p.col] = [row, col];
+        home.cells[row][col] = p;
+        home.pieces.push(p);
+        return;
+      }
+      level.inventory[freeSlotOrBorrow(level.inventory)] = p;
+    });
+    if (foreign.length) C.relink(level); // tiles changed puzzle (only in meta levels)
     puzzle.pieces.forEach((p) => {
       while (p.turns !== 0) C.turnPiece(p);
     });
@@ -163,8 +262,80 @@ window.Circuit = window.Circuit || {};
     });
   }
 
+  // Takes the tile with this id out of wherever it is (an inventory slot or
+  // a puzzle on the board) and returns it, or null if it can't be found.
+  function takeTile(level, id) {
+    const slot = level.inventory.findIndex((t) => t && t.tileId === id);
+    if (slot >= 0) {
+      const tile = level.inventory[slot];
+      level.inventory[slot] = null;
+      return tile;
+    }
+    let found = null;
+    (function walk(puzzle) {
+      puzzle.pieces.forEach((p) => {
+        if (found || !p.puzzle) return;
+        if (p.tileId === id) {
+          found = p;
+          puzzle.cells[p.row][p.col] = null;
+          puzzle.pieces.splice(puzzle.pieces.indexOf(p), 1);
+        } else {
+          walk(p.puzzle);
+        }
+      });
+    })(level.root);
+    return found;
+  }
+
+  // When all 3 inventory slots are full, the debug key borrows an extra slot
+  // for a moment (a player would drop something first, or do things in
+  // another order). tidy() gives borrowed slots back as soon as tiles leave:
+  // it moves a tile from an extra slot into a free one of the 3, and drops
+  // empty extra slots.
+  function freeSlotOrBorrow(inventory) {
+    const slot = C.freeSlot(inventory);
+    return slot >= 0 ? slot : inventory.push(null) - 1;
+  }
+  function tidy(inventory) {
+    while (inventory.length > C.INVENTORY_SLOTS) {
+      const last = inventory.pop();
+      if (!last) continue;
+      const slot = C.freeSlot(inventory);
+      if (slot < 0) { inventory.push(last); return; } // all 3 still full: keep the extra slot
+      inventory[slot] = last;
+    }
+  }
+
   // Plays one stored move. Returns false if it isn't allowed.
-  function play(puzzle, move) {
+  function play(level, puzzle, move, starts) {
+    if (move[0] === 'lift') {
+      const tile = puzzle.pieces.find((p) => p.tileId === move[1]);
+      if (!tile) return true; // already gone: nothing to do
+      const ok = C.liftTile(puzzle, tile, level.inventory, freeSlotOrBorrow(level.inventory)) >= 0;
+      C.relink(level);
+      return ok;
+    }
+    if (move[0] === 'carry') {
+      const [, id, row, col] = move;
+      const here = puzzle.pieces.find((p) => p.tileId === id);
+      if (here && here.row === row && here.col === col) return true;
+      if (!C.isEmpty(puzzle, row, col)) return false;
+      const tile = takeTile(level, id);
+      if (!tile) return false;
+      // It goes through the inventory, like in the game (borrowing a slot if
+      // all 3 are full, see freeSlotOrBorrow).
+      const slot = freeSlotOrBorrow(level.inventory);
+      level.inventory[slot] = tile;
+      C.relink(level);
+      // Complete it with its stored solution, so it has the shape this puzzle
+      // needs (a meta tile can be solved into more than one shape).
+      C.debugSolve(level, tile.puzzle, starts);
+      tile.visited = true;
+      const ok = !!C.dropTile(puzzle, level.inventory, slot, row, col);
+      tidy(level.inventory); // give borrowed slots back
+      C.relink(level);
+      return ok;
+    }
     const piece = C.inBounds(puzzle, move[0], move[1]) ? puzzle.cells[move[0]][move[1]] : null;
     if (!piece) return false;
     if (move[2] === 'turn') return C.rotatePiece(puzzle, piece);
@@ -184,7 +355,7 @@ window.Circuit = window.Circuit || {};
     // puzzle faces the way its stored solution expects.
     const tile = level.tileOf.get(puzzle);
     if (tile) while (tile.turns !== 0) C.turnPiece(tile);
-    reset(puzzle, starts);
+    reset(level, puzzle, starts);
     puzzle.pieces.forEach((p) => {
       if (!p.puzzle) return;
       C.debugSolve(level, p.puzzle, starts);
@@ -193,7 +364,7 @@ window.Circuit = window.Circuit || {};
     const moves = solutions[id];
     if (!moves) throw new Error('debug: no stored solution for puzzle "' + id + '"');
     moves.forEach((move, n) => {
-      if (!play(puzzle, move)) throw new Error('debug: move ' + (n + 1) + ' of puzzle "' + id + '" (' + JSON.stringify(move) + ') is not allowed');
+      if (!play(level, puzzle, move, starts)) throw new Error('debug: move ' + (n + 1) + ' of puzzle "' + id + '" (' + JSON.stringify(move) + ') is not allowed');
     });
   };
 
@@ -217,6 +388,7 @@ window.Circuit = window.Circuit || {};
     } catch (err) {
       console.error(err.message);
     }
-    game.afterMove(game.view.update());
+    // A meta tile may have moved between puzzles: game.refresh() redraws the board and the inventory.
+    game.afterMove(game.refresh());
   });
 })(window.Circuit);

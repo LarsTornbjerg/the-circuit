@@ -91,6 +91,7 @@
       seen.add(puzzle);
       showNames(puzzle);
       showBackground(puzzle);
+      showInventory();
       if (game.onShow) game.onShow();
       // Coming back from a sub-puzzle can finish this puzzle too (the tile
       // changed shape), so check for auto-return here as well as after moves.
@@ -120,7 +121,66 @@
     afterMove(connections) {
       checkReturn(connections);
     },
+
+    // ---- Meta tiles (experimental, js/inventory.js) ----
+    // A meta tile can leave its puzzle, so the view is built again after it
+    // moves (a view only knows the pieces it was built with). What lit up or
+    // went dark ripples or drains as after any move.
+    //   hint - { breaks: [{ row, col }] }, as for view.update
+    // Returns the connections. (The C debug key uses it too.)
+    refresh(hint) {
+      const before = game.view.snapshot();
+      svg.innerHTML = '';
+      game.view = C.createView(svg, game.puzzle, { before });
+      C.setCamera(svg, C.boxOf(game.puzzle));
+      showNames(game.puzzle); // layer numbers may have changed
+      showInventory();
+      return game.view.update(hint);
+    },
+
+    // Lifts a meta tile on screen into the inventory slot. Returns true if it did.
+    lift(tile, slot) {
+      const from = { row: tile.row, col: tile.col };
+      if (C.liftTile(game.puzzle, tile, level.inventory, slot) < 0) return false;
+      C.relink(level);
+      game.afterMove(game.refresh({ breaks: [from] }));
+      showInventory(slot); // the slot pops
+      return true;
+    },
+
+    // Drops the tile from an inventory slot into cell (row, col) of the
+    // puzzle on screen. Returns true if it did.
+    drop(slot, row, col) {
+      const tile = C.dropTile(game.puzzle, level.inventory, slot, row, col);
+      if (!tile) return false;
+      C.relink(level);
+      game.afterMove(game.refresh());
+      game.view.settle(tile);
+      return true;
+    },
+
+    // Moves a meta tile straight to another empty cell of the puzzle on
+    // screen (no slot needed). Returns true if it did.
+    moveMeta(tile, row, col) {
+      const from = { row: tile.row, col: tile.col };
+      if (!C.moveMeta(game.puzzle, tile, row, col)) return false;
+      game.afterMove(game.refresh({ breaks: [from] }));
+      game.view.settle(tile);
+      return true;
+    },
   };
+
+  // The inventory below the board: only in levels with meta points. The game
+  // gets the class 'with-inventory' so the board leaves room for it.
+  //   popSlot - optional: a slot a tile has just gone into
+  const inventoryEl = document.getElementById('inventory');
+  function showInventory(popSlot) {
+    const on = !!(level && level.hasMeta);
+    inventoryEl.hidden = !on;
+    gameEl.classList.toggle('with-inventory', on);
+    if (on) C.drawInventory(inventoryEl, level.inventory, popSlot);
+  }
+  game.inventoryEl = inventoryEl; // input reads the slots from here
 
   // The parent puzzle (the layer this one is nested in) as an abstract, soft
   // background behind the board: only blurred, faint shapes of its pieces and

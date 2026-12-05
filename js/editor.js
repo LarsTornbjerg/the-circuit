@@ -17,8 +17,14 @@ window.Circuit = window.Circuit || {};
   const EDGE = { top: [50, 0], right: [100, 50], bottom: [50, 100], left: [0, 50] };
 
   // ---- State ----
-  let levels = C.LEVELS.map(E.clone); // the working copies
-  const saved = new Set((C.CUSTOM_LEVELS || []).map((l) => l.id)); // levels that go into custom-levels.js
+  // The working copies: the built-in levels, with My level (the last saved one) in place of its built-in version.
+  let levels = C.LEVELS.filter((l) => l.set !== 'mine').map(E.clone);
+  let mineId = C.MY_LEVEL ? C.MY_LEVEL.id : null; // the level the game's My level button plays
+  if (C.MY_LEVEL) {
+    const at = levels.findIndex((l) => l.id === mineId);
+    if (at >= 0) levels[at] = E.clone(C.MY_LEVEL);
+    else levels.push(E.clone(C.MY_LEVEL));
+  }
   let levelIndex = Math.max(0, levels.findIndex((l) => l.id === 'mini-basics'));
   let selectedId = 'top'; // the puzzle being edited ('top' or a tile id)
   let tool = { kind: 'piece', shape: 'straight-h', type: 'slide' };
@@ -36,7 +42,6 @@ window.Circuit = window.Circuit || {};
     undoStack.push({ index: levelIndex, json: JSON.stringify(level()), selectedId });
     if (undoStack.length > 60) undoStack.shift();
     fn();
-    saved.add(level().id);
     dirty = true;
     held = null;
     if (!entries().some((e) => e.id === selectedId)) selectedId = 'top';
@@ -76,7 +81,7 @@ window.Circuit = window.Circuit || {};
 
   function renderHeader() {
     const select = $('level-select');
-    select.innerHTML = levels.map((l, i) => `<option value="${i}">${esc(l.id)} (${esc(l.set)})${saved.has(l.id) ? ' *' : ''}</option>`).join('');
+    select.innerHTML = levels.map((l, i) => `<option value="${i}">${esc(l.id)} (${esc(l.set)})${l.id === mineId ? ' (My level)' : ''}</option>`).join('');
     select.value = levelIndex;
     $('level-id').value = level().id;
     $('level-set').value = level().set;
@@ -85,7 +90,6 @@ window.Circuit = window.Circuit || {};
     $('level-first').value = level().firstPuzzle;
     const builtin = C.BUILTIN_LEVELS && C.BUILTIN_LEVELS[level().id];
     $('del-level').textContent = builtin ? 'Revert to built-in' : 'Delete';
-    $('del-level').disabled = !saved.has(level().id); // an untouched built-in level can't be deleted
     $('saved-note').textContent = dirty ? 'Unsaved changes' : '';
   }
 
@@ -240,13 +244,16 @@ window.Circuit = window.Circuit || {};
   }
 
   // ---- Saving ----
+  // Save makes the level open in the editor the game's "My level".
   async function save() {
-    const text = E.customFileText(levels.filter((l) => saved.has(l.id)));
+    const text = E.customFileText(level());
     try {
       const res = await fetch('/save-custom', { method: 'POST', body: text });
       if (!res.ok) throw new Error(await res.text());
       dirty = false;
-      $('saved-note').textContent = 'Saved to js/custom-levels.js. Reload the game to see it.';
+      mineId = level().id;
+      render();
+      $('saved-note').textContent = 'Saved as My level. Reload the game to see it.';
     } catch (err) {
       // Not running the dev server (or opened from disk): offer the file instead.
       const url = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
@@ -283,7 +290,6 @@ window.Circuit = window.Circuit || {};
     let n = 1;
     while (levels.some((l) => l.id === 'my-level-' + n)) n++;
     levels.push(E.newLevel('my-level-' + n));
-    saved.add('my-level-' + n);
     levelIndex = levels.length - 1;
     selectedId = 'top';
     dirty = true;
@@ -297,7 +303,6 @@ window.Circuit = window.Circuit || {};
     copy.set = copy.id;
     delete copy.hidden;
     levels.push(copy);
-    saved.add(copy.id);
     levelIndex = levels.length - 1;
     dirty = true;
     render();
@@ -306,7 +311,6 @@ window.Circuit = window.Circuit || {};
     const l = level();
     const builtin = C.BUILTIN_LEVELS && C.BUILTIN_LEVELS[l.id];
     if (!confirm(builtin ? `Revert "${l.id}" to the built-in version? Your changes to it are lost.` : `Delete the level "${l.id}"?`)) return;
-    saved.delete(l.id);
     if (builtin) levels[levelIndex] = E.clone(builtin);
     else levels.splice(levelIndex, 1);
     if (!levels.length) levels.push(E.newLevel('my-level-1'));
@@ -334,7 +338,7 @@ window.Circuit = window.Circuit || {};
     const id = e.target.value.trim();
     if (!id || levels.some((l, i) => i !== levelIndex && l.id === id)) { alert('That id is empty or already used.'); renderHeader(); return; }
     const old = level().id;
-    change(() => { level().id = id; saved.delete(old); });
+    change(() => { level().id = id; });
   });
   $('level-set').addEventListener('change', (e) => change(() => { level().set = e.target.value.trim() || level().id; }));
   $('level-first').addEventListener('change', (e) => change(() => { level().firstPuzzle = e.target.value; }));

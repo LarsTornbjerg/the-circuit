@@ -4,6 +4,7 @@
 global.window = {};
 require('../js/pieces.js');
 require('../js/puzzle.js');
+require('../js/inventory.js');
 require('../js/loader.js');
 require('../js/debug.js');
 const LEVELS = require('./load-levels');

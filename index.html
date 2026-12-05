@@ -36,6 +36,9 @@
       <!-- The name of the puzzle on screen -->
       <h1 id="title"></h1>
       <svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The Circuit puzzle board"></svg>
+      <!-- Meta tiles (experimental): the inventory, three slots below the board.
+           Drawn by C.drawInventory (js/render.js), only in levels with meta points. -->
+      <div id="inventory" hidden></div>
       <!-- Which layer the player is in: one square per layer seen so far, the
            innermost is layer 1. Drawn by C.drawLayers (js/render.js). -->
       <div id="layers" class="waiting">
@@ -44,12 +47,16 @@
       </div>
     </main>
 
+    <!-- The meta tile the player is dragging: it follows the pointer above everything (js/input.js) -->
+    <svg id="held" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" hidden></svg>
+
     <!-- Darkens the screen edges while the camera zooms (js/main.js sets its opacity) -->
     <div id="vignette" aria-hidden="true"></div>
 
     <!-- Plain scripts (not modules) so the game runs by opening this file directly. -->
     <script src="js/pieces.js"></script>
     <script src="js/puzzle.js"></script>
+    <script src="js/inventory.js"></script>
     <script src="js/levels.js"></script>
     <!-- Levels saved by the level editor (editor.html): they add to or replace the ones above. -->
     <script src="js/custom-levels.js"></script>

@@ -68,29 +68,37 @@ check('a new level has its own menu set', made.set, 'level-1');
   check('resizing drops them', [p.size, p.cells.length, p.blocked.length], [3, 0, 0]);
 }
 
-// --- The saved file ---
+// --- The saved file: one level, My level ---
 {
-  const text = E.customFileText([E.newLevel('level-1')]);
+  const text = E.customFileText(E.newLevel('level-1'));
   check('the file starts with the marker the dev server checks', text.startsWith('// Custom levels'), true);
-  // Run it the way the game does: it adds new levels and replaces ones with the same id.
-  const g = { Circuit: { LEVELS: [{ id: 'old', v: 1 }, { id: 'keep', v: 1 }] } };
+  // Run it the way the game does: the saved level is added as the set 'mine'.
+  const g = { Circuit: { LEVELS: [{ id: 'old', set: '5x5' }, { id: 'keep', set: '3x3' }] } };
   new Function('window', text)(g);
-  check('a new level is added', g.Circuit.LEVELS.map((l) => l.id), ['old', 'keep', 'level-1']);
-  const replace = E.customFileText([{ id: 'old', v: 2 }]);
-  const g2 = { Circuit: { LEVELS: [{ id: 'old', v: 1 }] } };
-  new Function('window', replace)(g2);
-  check('a level with an existing id replaces it', g2.Circuit.LEVELS, [{ id: 'old', v: 2 }]);
-  check('the original is kept for reverting', g2.Circuit.BUILTIN_LEVELS.old, { id: 'old', v: 1 });
+  check('My level is added to the levels as the set mine', g.Circuit.LEVELS.map((l) => [l.id, l.set]), [['old', '5x5'], ['keep', '3x3'], ['level-1', 'mine']]);
+  check('C.MY_LEVEL is the saved level', g.Circuit.MY_LEVEL.id, 'level-1');
+  check('the built-in levels are kept by id for reverting', Object.keys(g.Circuit.BUILTIN_LEVELS), ['old', 'keep']);
+  // Saving a copy of a built-in level does not replace the built-in one.
+  const g2 = { Circuit: { LEVELS: [{ id: 'old', set: '5x5', v: 1 }] } };
+  new Function('window', E.customFileText({ id: 'old', set: '5x5', v: 2 }))(g2);
+  check('a saved copy of a built-in level leaves the built-in one alone', g2.Circuit.LEVELS.map((l) => [l.id, l.set, l.v]), [['old', '5x5', 1], ['old', 'mine', 2]]);
+  const none = { Circuit: { LEVELS: [{ id: 'old', set: '5x5' }] } };
+  new Function('window', E.customFileText(null))(none);
+  check('with nothing saved, no level is added', [none.Circuit.LEVELS.length, none.Circuit.MY_LEVEL], [1, null]);
 }
 
-// --- The menu gets a button for each new level ---
+// --- The menu has one My level button ---
 {
-  const saved = C.LEVELS;
-  C.LEVELS = [{ set: '5x5', puzzle: { name: 'x' } }, { set: 'mine', title: 'Mine', puzzle: { name: 'x' } }, { set: 'old', hidden: true, puzzle: { name: 'x' } }];
+  const saved = C.MY_LEVEL;
+  delete C.MY_LEVEL;
+  const empty = C.menuItems(new Set());
+  check('the last button is My level, grey until something is saved', [empty.pop()].map((b) => [b.set, b.label, b.open]), [['mine', 'My level', false]]);
+  C.MY_LEVEL = { id: 'x', set: 'x' };
   const items = C.menuItems(new Set());
-  check('a level in its own set gets a button, a hidden one does not', items.slice(4).map((b) => [b.set, b.label]), [['mine', 'Mine']]);
+  check('with a saved level there is still exactly one extra button, and it opens', items.filter((b) => b.set === 'mine').map((b) => [b.label, b.open]), [['My level', true]]);
   check('it reads Continue once started', C.menuItems(new Set(['mine'])).pop().label, 'Continue');
-  C.LEVELS = saved;
+  check('there is no Rotation or Play button', items.some((b) => b.set === 'rotation' || b.label === 'Rotation' || b.set === '5x5'), false);
+  if (saved) C.MY_LEVEL = saved; else delete C.MY_LEVEL;
 }
 
 // --- Analysis: the fewest moves ---

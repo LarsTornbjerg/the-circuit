@@ -16,6 +16,8 @@
   --swap-rgb: 255, 176, 58;
   --rotate: #3ee08a; /* green: rotating */
   --rotate-rgb: 62, 224, 138;
+  --meta: #a77bff; /* purple: meta tiles (experimental), carried in the inventory */
+  --meta-rgb: 167, 123, 255;
   --accent: var(--slide); /* menus and the layer indicator */
   /* Defaults, changed by the .net-* and .move-* classes below */
   --net: var(--slide);
@@ -39,6 +41,8 @@
 .move-slide { --move-rgb: var(--slide-rgb); }
 .move-swap { --move-rgb: var(--swap-rgb); }
 .move-rotate { --move-rgb: var(--rotate-rgb); }
+.net-meta { --net: var(--meta); --net-rgb: var(--meta-rgb); }
+.move-meta { --move-rgb: var(--meta-rgb); }
 
 html,
 body {
@@ -1303,3 +1307,72 @@ body[data-look] .tile.lit .tile-pad { fill: var(--wire); } /* an unused connecto
 /* The layer indicator is only the squares (no text) and can be pressed to zoom out */
 body[data-look] #layer-label { display: none; }
 body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }
+
+/* ===========================================================================
+   Meta tiles (experimental): purple, carried in the inventory (js/inventory.js)
+   =========================================================================== */
+body[data-look] {
+  --meta: #8a5cd0; /* as deep as the Flow look's blue, amber and green */
+  --meta-rgb: 138, 92, 208;
+}
+
+/* The inventory: three slots in a row below the board. The board shrinks a
+   little to leave room for it (only in levels with meta points). */
+#game.with-inventory #board {
+  width: min(100%, 640px, calc(100vh - 32px - 2 * (var(--bar) + 12px) - 84px));
+}
+#inventory {
+  display: flex;
+  gap: 12px;
+  height: 72px;
+}
+#inventory[hidden] { display: none; }
+#inventory .slot {
+  width: 72px;
+  height: 72px;
+  overflow: visible;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#inventory .slot-frame {
+  fill: none;
+  stroke: rgba(var(--meta-rgb), 0.25);
+  stroke-width: 3;
+  stroke-dasharray: 10 8;
+  transition: stroke 150ms ease, fill 150ms ease;
+}
+#inventory .slot.full { cursor: grab; }
+#inventory .slot.full .slot-frame { stroke-dasharray: none; stroke: rgba(var(--meta-rgb), 0.35); }
+#inventory .slot.lifted > :not(.slot-frame) { visibility: hidden; } /* its tile is being dragged */
+#inventory .slot.target .slot-frame { fill: rgba(var(--meta-rgb), 0.08); stroke: rgba(var(--meta-rgb), 0.5); }
+#inventory .slot.hot .slot-frame { fill: rgba(var(--meta-rgb), 0.2); stroke: var(--meta); stroke-dasharray: none; }
+#inventory .slot.pop > .piece { transform-box: fill-box; transform-origin: center; animation: slot-pop 260ms ease-out; }
+@keyframes slot-pop {
+  from { transform: scale(1.25); }
+}
+
+/* The tile the player is holding: above everything, a little bigger, with a soft shadow. */
+#held {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  overflow: visible;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.25));
+}
+
+/* The cells a held tile can be dropped into: a faint purple glow, full under the pointer. */
+.drop-target {
+  fill: rgba(var(--meta-rgb), 0.1);
+  stroke: rgba(var(--meta-rgb), 0.35);
+  stroke-width: 3;
+  pointer-events: none;
+}
+.drop-target.hot {
+  fill: rgba(var(--meta-rgb), 0.25);
+  stroke: var(--meta);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #inventory .slot.pop > .piece { animation: none; }
+}

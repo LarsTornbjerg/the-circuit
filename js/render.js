@@ -495,6 +495,41 @@ window.Circuit = window.Circuit || {};
   }
 
   // ---------------------------------------------------------------------------
+  // Meta tiles and the inventory (experimental, see js/inventory.js)
+  // ---------------------------------------------------------------------------
+
+  // Draws a tile on its own, the way a powered tile looks on the board, into
+  // `parent` (an SVG element whose viewBox is one cell: 0 0 CELL CELL). Used for
+  // the tile the player is holding and for the tiles in the inventory slots.
+  C.drawTileIcon = function (tile, parent) {
+    const node = drawTile(tile, parent);
+    const type = C.moveTypeOf(tile);
+    node.outer.classList.add(C.tileState(tile) === 'powered' ? 'lit' : C.tileState(tile));
+    setType(node.outer, 'move', type);
+    if (C.tileState(tile) !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
+    C.wiringOf(tile).forEach((sides) => drawWire(sides, node.wires, []));
+    if (node.ring) node.ring.setAttribute('d', ringPath(radiiFor([]), [], opensFor(tile, node)));
+    return node.outer;
+  };
+
+  // Draws the inventory: one small square per slot, empty or holding a tile.
+  //   container - the #inventory element
+  //   inventory - level.inventory (null = a free slot)
+  //   popSlot   - optional: the slot a tile has just gone into (it pops)
+  C.drawInventory = function (container, inventory, popSlot) {
+    container.innerHTML = '';
+    inventory.forEach((tile, i) => {
+      const slot = document.createElementNS(NS, 'svg');
+      slot.setAttribute('viewBox', `-8 -8 ${CELL + 16} ${CELL + 16}`);
+      slot.setAttribute('class', 'slot' + (tile ? ' full' : '') + (i === popSlot ? ' pop' : ''));
+      slot.dataset.slot = i;
+      el('rect', { class: 'slot-frame', x: -4, y: -4, width: CELL + 8, height: CELL + 8, rx: 18 }, slot);
+      if (tile) C.drawTileIcon(tile, slot);
+      container.appendChild(slot);
+    });
+  };
+
+  // ---------------------------------------------------------------------------
   // Layer indicator (below the board)
   // ---------------------------------------------------------------------------
 
@@ -659,6 +694,8 @@ window.Circuit = window.Circuit || {};
 
     // Rings and flashes (turns, swaps, pads) are drawn above the pieces.
     const ringLayer = el('g', { class: 'ring-layer' }, root);
+    // Meta tiles: the glow on the cells a held tile can be dropped into.
+    const dropLayer = el('g', { class: 'drop-layer' }, root);
 
     // The swap line sits on top of everything, and only shows while dragging.
     const swapLayer = el('g', { class: 'swap-line-layer' }, root);
@@ -1298,6 +1335,39 @@ window.Circuit = window.Circuit || {};
             }
           });
         };
+      },
+
+      // ---- Meta tiles (experimental) ----
+
+      // Hides a piece while the player holds it (its cell looks empty), or
+      // shows it again.
+      hidePiece(piece, hidden) {
+        nodes.get(piece.id).outer.style.visibility = hidden ? 'hidden' : '';
+      },
+
+      // Lights the cells a held meta tile can go to: a faint purple glow on
+      // each, and a full one on `hot` (the cell under the pointer), or none.
+      //   cells - [{ row, col }]; an empty list hides them all
+      showDropTargets(cells, hot) {
+        dropLayer.innerHTML = '';
+        cells.forEach(({ row, col }) => {
+          const isHot = hot && hot.row === row && hot.col === col;
+          el('rect', { class: 'drop-target' + (isHot ? ' hot' : ''), x: col * CELL + 8, y: row * CELL + 8, width: CELL - 16, height: CELL - 16, rx: 14 }, dropLayer);
+        });
+      },
+
+      // Call right after a meta tile has been dropped into its cell and the
+      // view updated: it lands from a little bigger (as it was while held) with
+      // a small overshoot, like a landing slide.
+      settle(piece) {
+        const node = nodes.get(piece.id);
+        if (!node) return;
+        const s = node.fxState;
+        tweenFx(node, LAND_MS, (t) => {
+          const k = 1 + 0.1 * (1 - C.easeOutBack(t, 2.4));
+          s.sx = k;
+          s.sy = k;
+        });
       },
 
       // A tile that isn't powered can't be moved: it gives a quick locked

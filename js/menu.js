@@ -1,6 +1,6 @@
 // The main menu: the game opens here. It shows the title and one button per
 // level set (from C.menuItems in js/flow.js):
-//   - Play: the 5x5 levels.
+//   - (Play, the 5x5 levels, is off the menu for now.)
 //   - Mini: the 3x3 levels (milestone 13).
 //   - Rotation: a small level to try rotation tiles and pieces (milestone 17).
 // Once started, a button reads Continue. The game itself (js/main.js) is only

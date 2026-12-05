@@ -95,18 +95,22 @@ check('pinching together to below 75% zooms out', C.pinchZoom(100, 74), 'out');
 check('spreading apart to above 133% zooms in', C.pinchZoom(100, 134), 'in');
 check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinchZoom(75, 100)], [null, null]);
 
-// Main menu: one button per level set.
+// Main menu: one button per level set, and one My level button.
 {
+  delete C.MY_LEVEL; // nothing saved in the editor yet
   const fresh = C.menuItems(new Set());
-  check('the menu has four level sets (the hidden Flow level has no button)', fresh.map((b) => b.set), ['5x5', '3x3', 'rotation', 'flow-juice']);
-  check('before starting, the buttons read Play, Mini, Rotation and New look', fresh.map((b) => b.label), ['Play', 'Mini', 'Rotation', 'New look']);
-  check('every button can be chosen', fresh.map((b) => b.open), [true, true, true, true]);
-  check('after starting the 5x5 levels, only that button reads Continue',
-    C.menuItems(new Set(['5x5'])).map((b) => b.label), ['Continue', 'Mini', 'Rotation', 'New look']);
+  check('the menu has these level sets (no Play and no Rotation button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'meta', 'mine']);
+  check('before starting, the buttons read Mini, New look, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Meta', 'My level']);
+  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, false]);
+  check('after starting Mini, only that button reads Continue',
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Meta', 'My level']);
   check('after starting the New look level, only that button reads Continue',
-    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Play', 'Mini', 'Rotation', 'Continue']);
+    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Meta', 'My level']);
+  C.MY_LEVEL = { id: 'x', set: 'x' };
+  check('with a saved level, My level can be chosen', C.menuItems(new Set()).pop().open, true);
   check('after starting all four, all read Continue',
-    C.menuItems(new Set(['5x5', '3x3', 'rotation', 'flow-juice'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue']);
+    C.menuItems(new Set(['3x3', 'flow-juice', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue']);
+  delete C.MY_LEVEL;
 }
 
 // What a tap does (C.tapAction).
@@ -133,7 +137,7 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
 {
   require('../js/levels.js');
   const sets = C.LEVELS.map((l) => l.set);
-  C.menuItems(new Set()).forEach((b) => check('the "' + b.set + '" button has a level', sets.includes(b.set), true));
+  C.menuItems(new Set()).filter((b) => b.set !== 'mine').forEach((b) => check('the "' + b.set + '" button has a level', sets.includes(b.set), true));
 }
 check('the menu opens when nothing is moving', C.canOpenMenu(false), true);
 check('the menu does not open during a zoom or an auto-return pause', C.canOpenMenu(true), false);

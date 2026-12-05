@@ -70,33 +70,32 @@ window.Circuit = window.Circuit || {};
   };
 
   // The main menu's buttons, one per level set, top to bottom:
-  //   '5x5'      - the 5x5 levels (level 1)
-  //   '3x3'      - the same kind of level with every grid 3x3 (milestone 13)
-  //   'rotation' - a small level to try rotation tiles and pieces (milestone 17)
+  //   (the 5x5 'Play' button is off the menu for now; level 1 is still in js/levels.js)
+  //   '3x3'        - the same kind of level with every grid 3x3 (milestone 13)
+  //   'flow-juice' - the Flow look prototype (milestone 20)
+  //   'meta'       - the meta tile prototype
+  //   'mine'       - My level: the level last saved in the level editor (js/custom-levels.js)
   // Once the player has started a set, its button reads "Continue": going
   // back to the menu keeps that set's level as it was (until the page is
   // reloaded, since progress isn't saved yet). Each set keeps its own place.
-  //   started - a Set of the level sets the player has opened, e.g. {'5x5'}
+  //   started - a Set of the level sets the player has opened, e.g. {'3x3'}
   // Each button: { set, label, note, open } (open: false = can't be chosen).
   C.menuItems = function (started) {
-    const items = [
-      { set: '5x5', label: started.has('5x5') ? 'Continue' : 'Play', note: '5×5 levels', open: true },
+    return [
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
-      { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Try rotating', open: true },
       // Milestone 20 prototype: the Flow look (with its feel pass) on a copy of the 3x3 level.
-      // The look is only drawn for levels with a `look`, so the three buttons above keep today's art.
-      // (The earlier 'flow-light' level, a copy of the Rotation level, is still in js/levels.js, hidden.)
+      // The look is only drawn for levels with a `look`, so the buttons above keep today's art.
+      // (The Rotation level `rotation-1` and the earlier 'flow-light' level are still in js/levels.js,
+      // without a menu button.)
       { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
+      // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).
+      { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)', open: true },
+      // The one button for levels made in the level editor (editor.html): it plays the level
+      // saved last. Grey until something has been saved (C.MY_LEVEL comes from js/custom-levels.js).
+      C.MY_LEVEL
+        ? { set: 'mine', label: started.has('mine') ? 'Continue' : 'My level', note: 'From the level editor', open: true }
+        : { set: 'mine', label: 'My level', note: 'Save one in the editor', open: false },
     ];
-    // Levels made in the level editor (editor.html) get a button each: any level
-    // whose set is not one of the sets above (a new level's set is its own id).
-    const known = items.map((item) => item.set);
-    (C.LEVELS || []).forEach((level) => {
-      if (level.hidden || known.includes(level.set)) return; // `hidden: true` keeps a level out of the menu
-      known.push(level.set);
-      items.push({ set: level.set, label: started.has(level.set) ? 'Continue' : level.title || level.puzzle.name, note: 'Your level', open: true });
-    });
-    return items;
   };
 
   // The menu icon only works while nothing is moving: not during a zoom, and

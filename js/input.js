@@ -29,7 +29,174 @@ window.Circuit = window.Circuit || {};
     // A new layer is on screen: forget the old gesture.
     game.onShow = () => {
       forgetGesture();
+      if (hold) cancelHold();
     };
+
+    // ---- Meta tiles (experimental): drag and drop ----
+    // A powered meta tile is dragged for real: it lifts off and follows the
+    // pointer (drawn in #held, above everything). Let go over a free inventory
+    // slot to put it there, or over an empty cell of the puzzle on screen to
+    // move it there. A tile in a slot is dragged out the same way, onto an empty
+    // cell. Anywhere else, it flies back. Nothing zooms while a tile is held.
+    const heldEl = document.getElementById('held');
+    const inventoryEl = game.inventoryEl;
+    const HOLD_SCALE = 1.08; // a held tile is a little bigger than its cell
+    const FLY_BACK_MS = 220; // flying back after a miss
+    const SLOT_DRAG_PX = 8; // how far a finger moves on a slot before it is a drag
+    let hold = null; // { tile, fromSlot (null when it came from the board), size, target }
+    let slotPress = null; // a press on a full slot that may turn into a drag
+
+    // Where cell (row, col) of the board is on screen, in px.
+    function screenCell(row, col) {
+      const m = svg.getScreenCTM();
+      return { left: m.e + m.a * col * C.CELL, top: m.f + m.d * row * C.CELL, size: m.a * C.CELL };
+    }
+
+    function placeHeld(x, y) {
+      heldEl.style.left = (x - hold.size / 2) + 'px';
+      heldEl.style.top = (y - hold.size / 2) + 'px';
+    }
+
+    // Starts holding `tile` at the pointer event e. fromSlot: the inventory slot
+    // it came from, or null when it came from the board.
+    function startHold(tile, fromSlot, e) {
+      forgetGesture();
+      const size = screenCell(0, 0).size * HOLD_SCALE;
+      hold = { tile, fromSlot, size, target: null };
+      heldEl.innerHTML = '';
+      heldEl.setAttribute('viewBox', `0 0 ${C.CELL} ${C.CELL}`);
+      heldEl.style.width = size + 'px';
+      heldEl.style.height = size + 'px';
+      heldEl.style.transition = 'none';
+      C.drawTileIcon(tile, heldEl);
+      heldEl.removeAttribute('hidden'); // (an SVG element has no .hidden property)
+      placeHeld(e.clientX, e.clientY);
+      if (fromSlot === null) game.view.hidePiece(tile, true);
+      else slotEl(fromSlot).classList.add('lifted');
+      moveHold(e);
+    }
+
+    function slotEl(i) {
+      return inventoryEl.querySelector('[data-slot="' + i + '"]');
+    }
+
+    // Where the held tile would go if it were let go at pointer event e:
+    // { slot } (a free slot; only for a tile from the board), { row, col } (an
+    // empty cell), or null.
+    function holdTargetAt(e) {
+      if (hold.fromSlot === null) {
+        const free = [...inventoryEl.querySelectorAll('.slot')].find((s) => {
+          const r = s.getBoundingClientRect();
+          return game.level.inventory[+s.dataset.slot] === null &&
+            e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        });
+        if (free) return { slot: +free.dataset.slot };
+      }
+      const { row, col } = cellAt(toBoard(e));
+      const ok = hold.fromSlot === null ? C.canMoveMeta(game.puzzle, hold.tile, row, col)
+        : C.canDrop(game.puzzle, game.level.inventory, hold.fromSlot, row, col);
+      return ok ? { row, col } : null;
+    }
+
+    // The held tile follows the pointer; the legal places glow, the one under it most.
+    function moveHold(e) {
+      placeHeld(e.clientX, e.clientY);
+      hold.target = holdTargetAt(e);
+      const empty = [];
+      for (let row = 0; row < game.puzzle.size; row++) {
+        for (let col = 0; col < game.puzzle.size; col++) {
+          if (C.isEmpty(game.puzzle, row, col)) empty.push({ row, col });
+        }
+      }
+      game.view.showDropTargets(empty, hold.target && hold.target.row !== undefined ? hold.target : null);
+      inventoryEl.querySelectorAll('.slot').forEach((s) => {
+        const i = +s.dataset.slot;
+        const free = hold.fromSlot === null && game.level.inventory[i] === null;
+        s.classList.toggle('target', free);
+        s.classList.toggle('hot', free && !!hold.target && hold.target.slot === i);
+      });
+    }
+
+    // Takes away the held tile's glow and marks (not the tile itself).
+    function clearHoldMarks() {
+      game.view.showDropTargets([]);
+      inventoryEl.querySelectorAll('.slot').forEach((s) => s.classList.remove('target', 'hot'));
+    }
+
+    // Let go: put the tile where it was dropped, or fly it back.
+    function endHold(e) {
+      const h = hold;
+      h.target = holdTargetAt(e);
+      clearHoldMarks();
+      hold = null;
+      const t = h.target;
+      let done = false;
+      if (t && t.slot !== undefined) done = game.lift(h.tile, t.slot);
+      else if (t && h.fromSlot === null) done = game.moveMeta(h.tile, t.row, t.col);
+      else if (t) done = game.drop(h.fromSlot, t.row, t.col);
+      if (done) {
+        heldEl.setAttribute('hidden', '');
+        return;
+      }
+      flyBack(h);
+    }
+
+    // The tile glides back to where it came from (its cell or its slot).
+    function flyBack(h) {
+      let to;
+      if (h.fromSlot === null) {
+        const c = screenCell(h.tile.row, h.tile.col);
+        to = { left: c.left + (c.size - h.size) / 2, top: c.top + (c.size - h.size) / 2 };
+      } else {
+        const r = slotEl(h.fromSlot).getBoundingClientRect();
+        to = { left: r.left + (r.width - h.size) / 2, top: r.top + (r.height - h.size) / 2 };
+      }
+      heldEl.style.transition = `left ${FLY_BACK_MS}ms ease-out, top ${FLY_BACK_MS}ms ease-out`;
+      heldEl.style.left = to.left + 'px';
+      heldEl.style.top = to.top + 'px';
+      setTimeout(() => {
+        heldEl.setAttribute('hidden', '');
+        if (h.fromSlot === null) game.view.hidePiece(h.tile, false);
+        else if (slotEl(h.fromSlot)) slotEl(h.fromSlot).classList.remove('lifted');
+      }, FLY_BACK_MS);
+    }
+
+    // Stops holding without dropping (a pinch, the browser took the pointer).
+    function cancelHold() {
+      const h = hold;
+      clearHoldMarks();
+      hold = null;
+      flyBack(h);
+    }
+
+    // Dragging a tile out of a full inventory slot.
+    inventoryEl.addEventListener('pointerdown', (e) => {
+      const s = e.target.closest('.slot');
+      if (!s || e.button > 0 || game.busy || hold) return;
+      const slot = +s.dataset.slot;
+      if (!game.level.inventory[slot]) return;
+      slotPress = { slot, x: e.clientX, y: e.clientY };
+      try { inventoryEl.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    });
+    inventoryEl.addEventListener('pointermove', (e) => {
+      if (hold) {
+        moveHold(e);
+        return;
+      }
+      if (!slotPress || game.busy) return;
+      if (Math.hypot(e.clientX - slotPress.x, e.clientY - slotPress.y) < SLOT_DRAG_PX) return;
+      const slot = slotPress.slot;
+      slotPress = null;
+      startHold(game.level.inventory[slot], slot, e);
+    });
+    inventoryEl.addEventListener('pointerup', (e) => {
+      slotPress = null; // a tap on a slot does nothing
+      if (hold) endHold(e);
+    });
+    inventoryEl.addEventListener('pointercancel', () => {
+      slotPress = null;
+      if (hold) cancelHold();
+    });
 
     // Drops the current gesture, and its long-press timer if one is running.
     function forgetGesture() {
@@ -74,7 +241,7 @@ window.Circuit = window.Circuit || {};
     }
 
     function goUp() {
-      if (game.busy) return;
+      if (game.busy || hold) return; // no zooming while a meta tile is held
       forgetGesture();
       game.exit();
     }
@@ -93,6 +260,10 @@ window.Circuit = window.Circuit || {};
 
       if (pointers.size === 2) {
         // A second finger: this is a pinch, not a drag or a tap.
+        if (hold) { // a held meta tile flies back, and the pinch does nothing
+          cancelHold();
+          return;
+        }
         cancelSwap();
         forgetGesture();
         // The tile under the point halfway between the two fingers: a pinch
@@ -126,6 +297,11 @@ window.Circuit = window.Circuit || {};
     svg.addEventListener('pointermove', (e) => {
       if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
+      if (hold) { // a held meta tile follows the pointer
+        moveHold(e);
+        return;
+      }
+
       if (pinch && pointers.size === 2) {
         const want = C.pinchZoom(pinch.startDistance, fingerDistance());
         if (want === 'out') {
@@ -156,6 +332,12 @@ window.Circuit = window.Circuit || {};
       gesture.moved = true; // one step per drag (and no tap when the finger lifts)
       clearTimeout(gesture.longPress);
       const piece = gesture.piece;
+
+      if (C.isMetaTile(piece)) {
+        // A powered meta tile lifts off and follows the pointer (see startHold).
+        startHold(piece, null, e);
+        return;
+      }
 
       if (C.moveTypeOf(piece) === 'swap') {
         // A swap piece or (powered) swap tile never slides: dragging draws a
@@ -226,6 +408,10 @@ window.Circuit = window.Circuit || {};
 
     svg.addEventListener('pointerup', (e) => {
       release(e);
+      if (hold) {
+        endHold(e);
+        return;
+      }
       if (gesture && gesture.swapping && !game.busy) finishSwap(e);
       else if (gesture && !gesture.moved && !game.busy) handleTap(gesture.row, gesture.col);
       forgetGesture();
@@ -233,6 +419,7 @@ window.Circuit = window.Circuit || {};
 
     svg.addEventListener('pointercancel', (e) => {
       release(e);
+      if (hold) cancelHold();
       cancelSwap();
       forgetGesture();
     });
@@ -247,7 +434,7 @@ window.Circuit = window.Circuit || {};
       const now = performance.now();
       if (now - lastWheelAt >= WHEEL_PAUSE_MS) wheelZoomed = false; // a pause: a new gesture
       lastWheelAt = now;
-      if (game.busy) return;
+      if (game.busy || hold) return;
       const want = C.wheelZoom(e.deltaY, game.lastZoom, wheelZoomed);
       if (want === 'out') {
         goUp();

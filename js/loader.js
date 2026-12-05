@@ -20,7 +20,7 @@ window.Circuit = window.Circuit || {};
   }
 
   // Builds a level: { id, set, firstPuzzle, puzzle } ->
-  //   { id, set, root, puzzles, tileOf, parentOf, layers, layerOf, first }
+  //   { id, set, root, puzzles, tileOf, parentOf, layers, layerOf, first, inventory, hasMeta }
   //   set      - the level set it belongs to ('5x5' or '3x3', for the menu)
   //   root     - the top layer
   //   puzzles  - every sub-puzzle by id
@@ -30,6 +30,10 @@ window.Circuit = window.Circuit || {};
   //   layerOf  - each puzzle's layer number: 1 = the deepest, `layers` = the top
   //   first    - the sub-puzzle the game opens on. It and every tile above it
   //              (e.g. the first overview) start visited.
+  //   inventory - 3 slots (null = free) for meta tiles (js/inventory.js)
+  //   hasMeta  - true when some puzzle has meta points (the inventory shows)
+  // tileOf, parentOf, layers and layerOf change when a meta tile moves to
+  // another puzzle: C.relink (js/inventory.js) works them out again.
   // Throws an error that names the problem if the level data is wrong.
   C.loadLevel = function (data) {
     if (!data || !data.puzzle) throw new Error('A level needs a "puzzle"');
@@ -50,6 +54,10 @@ window.Circuit = window.Circuit || {};
     for (let p = first; found.tileOf.has(p); p = found.parentOf.get(p)) {
       found.tileOf.get(p).visited = true;
     }
-    return { id: data.id, set: data.set, look: data.look, root, puzzles: found.puzzles, tileOf: found.tileOf, parentOf: found.parentOf, layers, layerOf, first };
+    // Meta tiles (experimental, js/inventory.js): the inventory, 3 free slots,
+    // and whether any puzzle has meta points (only then does it show).
+    const inventory = [null, null, null];
+    const hasMeta = all.some((p) => Object.values(p.pointTypes).includes('meta'));
+    return { id: data.id, set: data.set, look: data.look, root, puzzles: found.puzzles, tileOf: found.tileOf, parentOf: found.parentOf, layers, layerOf, first, inventory, hasMeta };
   };
 })(window.Circuit);
