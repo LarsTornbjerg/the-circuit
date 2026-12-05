@@ -43,6 +43,132 @@ window.Circuit = window.Circuit || {};
     left: [0, MID],
   };
 
+  // The Flow look (milestone 20): set by js/main.js from the level (C.look is
+  // 'flow-light' or null). It keeps today's board, cells, pieces and marks, in a
+  // light palette with rounder shapes (style.css), and draws connection points
+  // as round end nodes.
+  const flow = () => !!C.look;
+  // 'flow-juice' is the Flow look plus the feel pass (springier melt, a pop when pieces
+  // join, a lit line that brightens along the connection, a lift on hover).
+  const juice = () => C.look === 'flow-juice';
+
+  // The body of a piece or tile in the Flow look: a rounded square that fills
+  // its cell. Corners on a side in `melted` are square, so two pieces joined
+  // by a valid connection melt together into one shape.
+  const INSET = 3; // the hover outline is 6 wide and runs along the inside of the edge: its centre is 3 in
+  const CORNER = 16; // the radius of a rounded corner
+  const MELT_MS = 200; // how long corners take to square off or round again
+
+  // The four corner radii [top left, top right, bottom right, bottom left] of a
+  // body whose sides in `melted` are joined to a neighbour: those corners are 0.
+  function radiiFor(melted) {
+    const has = (...s) => (s.some((x) => melted.includes(x)) ? 0 : CORNER);
+    return [has('top', 'left'), has('top', 'right'), has('bottom', 'right'), has('bottom', 'left')];
+  }
+
+  // How far a body stays inside its cell on a side that is not joined (the grid line is 2 wide, so
+  // this is also the gap that shows the grid behind): a body stays this far inside
+  // its cell on a side that is not joined, so it never covers a grid line. A joined side runs
+  // on to the cell's edge (a hair past it), so two joined bodies leave no gap.
+  const GRID_HALF = 5;
+
+  // inset: draw the same shape this much further in (for the hover outline)
+  //   melted: the sides joined to a neighbour or connector
+  //   flush: the joined sides that face the board's outline (a connection point): the body
+  //          stops at the cell's edge there, so it never covers the outline
+  const BOARD_IN = 1; // the board's outline (5 wide, centred 1.5 outside the cells) reaches this far into the edge cells
+  function bodyPath(radii, inset, melted, flush) {
+    const g = inset || 0;
+    const m = melted || [];
+    const f = flush || [];
+    const T = (m.includes('top') ? (f.includes('top') ? BOARD_IN : -1) : GRID_HALF) + g;
+    const B = (m.includes('bottom') ? CELL + (f.includes('bottom') ? -BOARD_IN : 1) : CELL - GRID_HALF) - g;
+    const L = (m.includes('left') ? (f.includes('left') ? BOARD_IN : -1) : GRID_HALF) + g;
+    const R = (m.includes('right') ? CELL + (f.includes('right') ? -BOARD_IN : 1) : CELL - GRID_HALF) - g;
+    const [tl, tr, br, bl] = radii.map((v) => Math.max(0, v - GRID_HALF - g));
+    return `M ${L + tl} ${T} L ${R - tr} ${T} A ${tr} ${tr} 0 0 1 ${R} ${T + tr} L ${R} ${B - br} ` +
+      `A ${br} ${br} 0 0 1 ${R - br} ${B} L ${L + bl} ${B} A ${bl} ${bl} 0 0 1 ${L} ${B - bl} L ${L} ${T + tl} ` +
+      `A ${tl} ${tl} 0 0 1 ${L + tl} ${T} Z`;
+  }
+
+  // The outline of a layer 1 piece (Flow look): the same shape as bodyPath, drawn
+  // as separate edges and corners, without the edges on joined (melted) sides, so
+  // joined pieces share one outline. Its centre line runs RING/2 inside the cell.
+  const RING = 3; // the outline's thickness (same as the board outline)
+  const LINE_GAP = 6; // the gap between the outline and the line in the middle
+  const LINE_W = 18; // the line's thickness (style.css)
+  // opens: the piece's open sides. The outline has a gap around each, where the line leaves.
+  //   elbows: concave corners of a merged shape, e.g. 'bottom-left': where this piece is joined to the
+  //           pieces on its left and below, the outline turns the corner inside this cell
+  function ringPath(radii, melted, opens, flush, elbows) {
+    const f = flush || [];
+    const i = RING / 2 + GRID_HALF; // the outline's centre line is inside the body, which is inside the cell
+    const a = i, b = CELL - i;
+    const [tl, tr, br, bl] = radii.map((v) => Math.max(0, v - i));
+    // an edge runs to the cell's edge where its corner is square (joined pieces meet there)
+    // (never past the cell's edge on a side that faces the board's outline)
+    const loX = (r) => (r > 0 ? a + r : f.includes('left') ? BOARD_IN : -1);
+    const hiX = (r) => (r > 0 ? b - r : CELL + (f.includes('right') ? -BOARD_IN : 1));
+    const loY = (r) => (r > 0 ? a + r : f.includes('top') ? BOARD_IN : -1);
+    const hiY = (r) => (r > 0 ? b - r : CELL + (f.includes('bottom') ? -BOARD_IN : 1));
+    const parts = [];
+    const W = LINE_W / 2 + LINE_GAP; // half the gap in the outline around an opening
+    // one straight edge from p to q (along one axis), with a gap in the middle if it is open
+    const edge = (side, fixed, p, q, horizontal) => {
+      if (melted.includes(side)) return;
+      const pt = (v) => (horizontal ? `${v} ${fixed}` : `${fixed} ${v}`);
+      const dir = q > p ? 1 : -1;
+      if ((opens || []).includes(side)) {
+        parts.push(`M ${pt(p)} L ${pt(MID - dir * W)}`, `M ${pt(MID + dir * W)} L ${pt(q)}`);
+      } else {
+        parts.push(`M ${pt(p)} L ${pt(q)}`);
+      }
+    };
+    (elbows || []).forEach((corner) => {
+      const [v, h] = corner.split('-');
+      const r = 5; // the inside corner is rounded (the stubs of the neighbours' edges limit how big)
+      const x = h === 'left' ? a : b;
+      const y = v === 'top' ? a : b;
+      const sx = h === 'left' ? -1 : CELL + 1; // where it starts, along the joined side
+      const sy = v === 'top' ? -1 : CELL + 1; // where it ends, along the other joined side
+      const dx = h === 'left' ? 1 : -1; // the horizontal part runs this way into the corner
+      const dy = v === 'top' ? -1 : 1; // and the vertical part runs this way out of it
+      // turning right (clockwise on screen) or left decides the arc's sweep flag
+      const sweep = (dx === 1) === (dy === 1) ? 1 : 0;
+      parts.push(`M ${sx} ${y} L ${x - dx * r} ${y} A ${r} ${r} 0 0 ${sweep} ${x} ${y + dy * r} L ${x} ${sy}`);
+    });
+    edge('top', a, loX(tl), hiX(tr), true);
+    edge('right', b, loY(tr), hiY(br), false);
+    edge('bottom', b, hiX(br), loX(bl), true);
+    edge('left', a, hiY(bl), loY(tl), false);
+    if (tr > 0) parts.push(`M ${b - tr} ${a} A ${tr} ${tr} 0 0 1 ${b} ${a + tr}`);
+    if (br > 0) parts.push(`M ${b} ${b - br} A ${br} ${br} 0 0 1 ${b - br} ${b}`);
+    if (bl > 0) parts.push(`M ${a + bl} ${b} A ${bl} ${bl} 0 0 1 ${a} ${b - bl}`);
+    if (tl > 0) parts.push(`M ${a} ${a + tl} A ${tl} ${tl} 0 0 1 ${a + tl} ${a}`);
+    return parts.join(' ');
+  }
+
+  // The open sides of a piece or tile node (where its line leaves)
+  function opensFor(piece, node) {
+    // a tile: every point, open or not (see updateTile), except while unvisited (it must not give them away)
+    if (piece.puzzle) return C.tileState(piece) === 'unvisited' ? [] : piece.puzzle.points;
+    return C.SHAPES[node.shape];
+  }
+
+  // A wire as ONE path (Flow look): a straight line, or one line that bends at
+  // the middle of the cell, with no dot in the middle (style.css rounds the bend).
+  // Any other number of sides: lines from the middle.
+  function flowPath(sides, inset) {
+    // inset: stop this far short of the cell edge (a piece's line stays inside it)
+    // (a function: a different inset for each side)
+    const p = sides.map((side) => {
+      const d = (typeof inset === 'function' ? inset(side) : inset) || 0;
+      return EDGE[side].map((v) => (v === 0 ? d : v === CELL ? CELL - d : v));
+    });
+    if (p.length === 2) return `M ${p[0][0]} ${p[0][1]} L ${MID} ${MID} L ${p[1][0]} ${p[1][1]}`;
+    return p.map(([x, y]) => `M ${MID} ${MID} L ${x} ${y}`).join(' ');
+  }
+
   // Every piece and tile gets the class 'slide' when it slides (blue),
   // 'swap' when it swaps (amber) and 'rotate' when it turns (green), so
   // style.css can colour its mark or outline. A tile's type can change while the player plays, so updateTile
@@ -121,14 +247,18 @@ window.Circuit = window.Circuit || {};
     const pop = el('g', { class: 'piece-pop' }, inner);
     const fx = el('g', { class: 'piece-fx' }, pop);
     const turn = el('g', { class: 'piece-turn' }, fx);
-    el('rect', { class: 'piece-base', x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 10 }, turn);
+    const base = flow() ? el('path', { class: 'piece-base', d: bodyPath(radiiFor([])) }, turn)
+      : el('rect', { class: 'piece-base', x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 10 }, turn);
+    const inset = juice() ? el('path', { class: 'flow-inset', d: bodyPath(radiiFor([]), INSET) }, turn) : null;
+    // Flow look: the outline in the piece's colour (see ringPath)
+    const ring = flow() ? el('path', { class: 'piece-ring', d: ringPath(radiiFor([]), [], C.SHAPES[piece.shape]) }, turn) : null;
     const traces = el('g', { class: 'traces' }, turn);
-    drawTraces(piece.shape, traces);
+    drawTraces(piece.shape, traces, []);
     el('circle', { class: 'node', cx: MID, cy: MID, r: 9 }, turn);
     if (isSlide(piece)) drawSlideMark(turn);
     if (isSwap(piece)) drawSwapMark(turn);
     if (isRotate(piece)) drawRotateMark(turn);
-    return { outer, inner, fx, turn, traces, shape: piece.shape, fxState: newFxState() };
+    return { outer, inner, fx, turn, base, inset, ring, traces, shape: piece.shape, fxState: newFxState() };
   }
 
   // What the effects group of a piece is doing right now (see applyFx).
@@ -165,8 +295,16 @@ window.Circuit = window.Circuit || {};
 
   // A piece's traces, one from the centre to each side it opens to. Redrawn
   // when a rotation piece turns.
-  function drawTraces(shape, parent) {
+  //   melted - Flow look: the sides joined to a neighbour or connector. The line
+  //            runs on to the cell's edge there, and stops a gap short of the outline elsewhere.
+  function drawTraces(shape, parent, melted) {
     parent.innerHTML = '';
+    if (flow()) {
+      const d = flowPath(C.SHAPES[shape], (side) => ((melted || []).includes(side) ? -1.5 : GRID_HALF));
+      el('path', { class: 'trace', d }, parent);
+      el('path', { class: 'shimmer', d }, parent).style.animationDelay = -(Math.random() * 2.6) + 's';
+      return;
+    }
     C.SHAPES[shape].forEach((side) => {
       const [x, y] = EDGE[side];
       el('line', { class: 'trace', x1: MID, y1: MID, x2: x, y2: y }, parent);
@@ -189,8 +327,12 @@ window.Circuit = window.Circuit || {};
     const pop = el('g', { class: 'piece-pop' }, inner);
     const fx = el('g', { class: 'piece-fx' }, pop);
     const turn = el('g', { class: 'piece-turn' }, fx);
-    el('rect', { class: 'tile-base', x: 5, y: 5, width: CELL - 10, height: CELL - 10, rx: 12 }, turn);
+    const base = flow() ? el('path', { class: 'tile-base', d: bodyPath(radiiFor([])) }, turn)
+      : el('rect', { class: 'tile-base', x: 5, y: 5, width: CELL - 10, height: CELL - 10, rx: 12 }, turn);
     el('rect', { class: 'tile-frame', x: TILE_FRAME.x, y: TILE_FRAME.y, width: TILE_FRAME.w, height: TILE_FRAME.h, rx: 6 }, turn);
+    const inset = juice() ? el('path', { class: 'flow-inset', d: bodyPath(radiiFor([]), INSET) }, turn) : null;
+    // Flow look: a lit tile is drawn like a layer 1 piece: an outline in its colour (see ringPath)
+    const ring = flow() ? el('path', { class: 'piece-ring', d: ringPath(radiiFor([]), [], []) }, turn) : null;
     const mini = drawMini(piece.puzzle, turn);
     // Every active point of the sub-puzzle, as a short stub at the tile's edge,
     // outside the miniature: the sides this tile could open to. The openings
@@ -200,7 +342,7 @@ window.Circuit = window.Circuit || {};
     const mark = el('text', { class: 'tile-mark', x: MID, y: MID + 2 }, inner); // the "?" never turns
     mark.textContent = '?';
     const wires = el('g', { class: 'tile-wires' }, turn);
-    return { outer, inner, fx, turn, wires, mini, points, fxState: newFxState() };
+    return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, fxState: newFxState() };
   }
 
   // The miniature: the sub-puzzle's grid shrunk to fit inside the tile frame.
@@ -248,9 +390,15 @@ window.Circuit = window.Circuit || {};
       // continuous line through the whole miniature, like in layer 1.
       C.wiringOf(piece).forEach((sides, group) => {
         const type = live.get(piece.id + ':' + group); // undefined when not lit
+        const cls = type ? 'mini-trace lit net-' + type : 'mini-trace';
+        if (flow()) {
+          // Flow look: one wire group is ONE path (a corner bends instead of two separate lines)
+          el('path', { class: cls, d: flowPath(sides, 0) }, g);
+          return;
+        }
         sides.forEach((side) => {
           const [x, y] = EDGE[side];
-          el('line', { class: type ? 'mini-trace lit net-' + type : 'mini-trace', x1: MID, y1: MID, x2: x, y2: y }, g);
+          el('line', { class: cls, x1: MID, y1: MID, x2: x, y2: y }, g);
         });
       });
     });
@@ -288,12 +436,22 @@ window.Circuit = window.Circuit || {};
   // the cell to each side it opens to, with a dot in the middle. It sits on top
   // of the tile's miniature, and runs on into the next piece or tile, so a
   // lit connection is one continuous glowing wire on every layer.
-  function drawWire(sides, parent) {
+  // Flow look: a line ends at the cell's edge, and a hair past it where it is joined (no seam)
+  function wireInset(melted) {
+    return (side) => ((melted || []).includes(side) ? -1.5 : GRID_HALF);
+  }
+
+  function drawWire(sides, parent, melted) {
     const g = el('g', { class: 'wire' }, parent);
-    sides.forEach((side) => {
-      const [x, y] = EDGE[side];
-      el('line', { class: 'trace', x1: MID, y1: MID, x2: x, y2: y }, g);
-    });
+    g.sides = sides;
+    if (flow()) {
+      el('path', { class: 'trace', d: flowPath(sides, wireInset(melted)) }, g); // like a piece's line: edge to edge
+    } else {
+      sides.forEach((side) => {
+        const [x, y] = EDGE[side];
+        el('line', { class: 'trace', x1: MID, y1: MID, x2: x, y2: y }, g);
+      });
+    }
     el('circle', { class: 'node', cx: MID, cy: MID, r: 9 }, g);
     return g;
   }
@@ -309,9 +467,29 @@ window.Circuit = window.Circuit || {};
       right: { x: far + pad.gap, y: mid - pad.long / 2, w: pad.short, h: pad.long, line: [far + pad.gap, mid, far, mid] },
     };
     const s = shapes[side];
+    // Flow look: the lead stops at the board's outline, it never goes into the board.
+    if (flow()) {
+      const out = side === 'top' || side === 'left' ? -1.5 : far + 1.5; // stops at the outline
+      if (side === 'top' || side === 'bottom') s.line[3] = out; else s.line[2] = out;
+    }
     const g = el('g', { class: 'point net-' + type, 'data-side': side }, layer);
     el('line', { class: 'point-lead', x1: s.line[0], y1: s.line[1], x2: s.line[2], y2: s.line[3] }, g);
-    el('rect', { class: 'point-pad', x: s.x, y: s.y, width: s.w, height: s.h, rx: 4 }, g);
+    if (flow()) {
+      // Flow look: a plain rectangle ON the outline (centred on it), with padding
+      // around it drawn in CSS. Same colour as the line in the middle of the tiles.
+      const THICK = 9, LONG = 24, OUT = 1.5; // LONG: along the outline (a bit wider than the line inside a piece, 18) // OUT: the outline's centre is 1.5 outside the cells
+      const horizontal = side === 'top' || side === 'bottom';
+      const w = horizontal ? LONG : THICK, h = horizontal ? THICK : LONG;
+      const x = side === 'left' ? -OUT - THICK / 2 : side === 'right' ? far + OUT - THICK / 2 : mid - LONG / 2;
+      const y = side === 'top' ? -OUT - THICK / 2 : side === 'bottom' ? far + OUT - THICK / 2 : mid - LONG / 2;
+      // The padding is its own rectangle UNDER the pieces, so it never cuts the pieces' line.
+      const PAD = 8; // the padding around the connector: the board's outline is cut away there
+      el('rect', { x: x - PAD, y: y - PAD, width: w + 2 * PAD, height: h + 2 * PAD, fill: 'black' }, layer.gapMask);
+      el('rect', { class: 'point-pad', x, y, width: w, height: h }, g);
+      s.x = x; s.y = y; s.w = w; s.h = h; // where its ring is drawn
+    } else {
+      el('rect', { class: 'point-pad', x: s.x, y: s.y, width: s.w, height: s.h, rx: 4 }, g);
+    }
     g.center = [s.x + s.w / 2, s.y + s.h / 2]; // where its ring is drawn
     return g;
   }
@@ -415,20 +593,58 @@ window.Circuit = window.Circuit || {};
     const span = puzzle.size * CELL;
     const root = el('g', { class: 'layer' }, svg);
 
-    el('rect', { class: 'board', x: -4, y: -4, width: span + 8, height: span + 8, rx: 10 }, root);
+    // Flow look: the outline (3 wide) sits just outside the cells, its inner edge
+    // exactly on the cells' edge, so pieces fit inside it without overlapping.
+    const bo = flow() ? -1.5 : -4;
+    el('rect', { class: 'board', x: bo, y: bo, width: span - 2 * bo, height: span - 2 * bo, rx: 10 }, root);
 
+    // Flow look: the board's colour is its own rect under the cells; the outline (drawn over the cells) has no fill
+    if (flow()) el('rect', { class: 'board-fill', x: 0, y: 0, width: span, height: span, rx: 16 }, root);
     const cellLayer = el('g', { class: 'cells' }, root);
+    if (flow()) {
+      // Flow look: cells are clipped to the outline's rounded inside, so a blocked cell in a
+      // corner doesn't poke out of the rounded corner.
+      const clipId = 'clip-' + Math.random().toString(36).slice(2);
+      const clip = el('clipPath', { id: clipId }, root);
+      el('rect', { x: 0, y: 0, width: span, height: span, rx: 16 }, clip);
+      cellLayer.setAttribute('clip-path', 'url(#' + clipId + ')');
+    }
+    if (flow()) {
+      // Flow look: free cells are not drawn as squares; thin rounded grid lines
+      // run between them instead (blocked cells are still filled in).
+      for (let i = 1; i < puzzle.size; i++) {
+        el('line', { class: 'flow-grid', x1: i * CELL, y1: 0, x2: i * CELL, y2: span }, cellLayer);
+        el('line', { class: 'flow-grid', x1: 0, y1: i * CELL, x2: span, y2: i * CELL }, cellLayer);
+      }
+    }
     for (let row = 0; row < puzzle.size; row++) {
       for (let col = 0; col < puzzle.size; col++) {
         const blocked = C.isBlocked(puzzle, row, col);
+        if (flow() && !blocked) continue;
         el('rect', {
           class: blocked ? 'cell blocked' : 'cell',
-          x: col * CELL + 2, y: row * CELL + 2, width: CELL - 4, height: CELL - 4, rx: 8,
+          // Flow look: a blocked cell is the whole cell, filled in the outline's colour
+          x: col * CELL + (flow() ? 0 : 2), y: row * CELL + (flow() ? 0 : 2),
+          width: CELL - (flow() ? 0 : 4), height: CELL - (flow() ? 0 : 4), rx: flow() ? 0 : 8,
         }, cellLayer);
       }
     }
 
+    if (flow()) root.appendChild(root.querySelector('.board')); // the outline covers the cells' edge (cells are clipped 1 under it)
+    // Flow look: a mask that is white everywhere except the padding around each connector.
+    // The board's outline (and its draw-on, see sweepOutline) is drawn through it, so the gaps
+    // show whatever is behind the board.
+    let gapMask = null;
+    if (flow()) {
+      const id = 'gaps-' + Math.random().toString(36).slice(2);
+      const mask = el('mask', { id, maskUnits: 'userSpaceOnUse', x: -200, y: -200, width: span + 400, height: span + 400 }, root);
+      el('rect', { x: -200, y: -200, width: span + 400, height: span + 400, fill: 'white' }, mask);
+      gapMask = mask;
+      root.querySelector('.board').setAttribute('mask', 'url(#' + id + ')');
+      root.maskUrl = 'url(#' + id + ')';
+    }
     const pointLayer = el('g', { class: 'points' }, root);
+    pointLayer.gapMask = gapMask;
     const pointNodes = new Map();
     puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, puzzle.pointTypes[side], puzzle.size, pointLayer)));
 
@@ -437,6 +653,9 @@ window.Circuit = window.Circuit || {};
     puzzle.pieces.forEach((piece) => {
       nodes.set(piece.id, piece.puzzle ? drawTile(piece, pieceLayer) : drawPiece(piece, pieceLayer));
     });
+
+    // Flow look: the connectors lie inside the outline, so they go above the pieces.
+    if (flow()) root.appendChild(pointLayer);
 
     // Rings and flashes (turns, swaps, pads) are drawn above the pieces.
     const ringLayer = el('g', { class: 'ring-layer' }, root);
@@ -465,7 +684,23 @@ window.Circuit = window.Circuit || {};
       nodes.get(tile.id).outer.classList.toggle('slide', isSlide(tile));
       const pointStubs = nodes.get(tile.id).points;
       pointStubs.innerHTML = '';
-      drawStubs(tile.puzzle.points, pointStubs, 'tile-points');
+      if (flow()) {
+        // Flow look: each point of the tile that is not open right now is a small
+        // connector on the tile's outline (the outline has a gap there, see ringPath);
+        // the open ones show the line instead.
+        if (C.tileState(tile) !== 'unvisited') {
+          const open = C.openingsOf(tile);
+          tile.puzzle.points.filter((side) => !open.includes(side)).forEach((side) => {
+            const D = 8, W = LINE_W; // depth into the tile and width of the connector (as wide as the tile's line)
+            const x = side === 'left' ? GRID_HALF : side === 'right' ? CELL - GRID_HALF - D : MID - W / 2;
+            const y = side === 'top' ? GRID_HALF : side === 'bottom' ? CELL - GRID_HALF - D : MID - W / 2;
+            const horizontal = side === 'top' || side === 'bottom';
+            el('rect', { class: 'tile-pad net-' + (tile.puzzle.pointTypes[side] || 'slide'), x, y, width: horizontal ? W : D, height: horizontal ? D : W }, pointStubs);
+          });
+        }
+      } else {
+        drawStubs(tile.puzzle.points, pointStubs, 'tile-points');
+      }
       const node = nodes.get(tile.id);
       const state = C.tileState(tile);
       node.outer.classList.toggle('unvisited', state === 'unvisited');
@@ -476,7 +711,7 @@ window.Circuit = window.Circuit || {};
       if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
       node.wires.innerHTML = '';
       C.wiringOf(tile).forEach((sides, group) => {
-        const wire = drawWire(sides, node.wires);
+        const wire = drawWire(sides, node.wires, node.melted);
         const type = live.get(tile.id + ':' + group);
         setType(wire, 'net', type);
         const delay = delays.get('w:' + tile.id + ':' + group);
@@ -510,6 +745,57 @@ window.Circuit = window.Circuit || {};
     // What lit the last time update() ran: "w:pieceId:group" for wire groups and
     // "p:side" for pads. null until the first update, which never ripples (a
     // new view shows what is already lit), unless it was given `before`.
+    // The outline's draw-on animation (Flow look): two paths, one clockwise and one counter-
+    // clockwise, both start at the middle of the side where the first connection point is and
+    // grow until they meet on the far side. Each path is the board's outline, drawn from the
+    // top middle and then rotated (and mirrored for the counter-clockwise one) to start at `side`.
+    let sweepEl = null;
+    let sweepRun = 0;
+    const SWEEP_MS = 650;
+    // Where each side's middle sits along the outline (0-1, clockwise from the top middle).
+    const SIDE_AT = { top: 0, right: 0.25, bottom: 0.5, left: 0.75 };
+    // How far each growing end has to go before they all meet: 1/2 from one start, and half the
+    // longest gap between two starts.
+    function sweepReach(sides) {
+      const starts = [...new Set(sides)].slice(0, 2);
+      if (starts.length < 2) return 0.5;
+      const gap = Math.abs(SIDE_AT[starts[0]] - SIDE_AT[starts[1]]);
+      return Math.max(gap, 1 - gap) / 2;
+    }
+    const sweepMsFor = (sides) => SWEEP_MS * (sweepReach(sides) / 0.5);
+    function sweepOutline(sides) {
+      if (sweepEl) sweepEl.remove();
+      const x0 = -1.5, y0 = -1.5, x1 = span + 1.5, y1 = span + 1.5, r = 17.5, cx = span / 2;
+      const d = `M ${cx} ${y0} L ${x1 - r} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} L ${x1} ${y1 - r} ` +
+        `A ${r} ${r} 0 0 1 ${x1 - r} ${y1} L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} ` +
+        `L ${x0} ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
+      const starts = [...new Set(sides)].slice(0, 2); // the first two connected points
+      const wrap = el('g', { mask: root.maskUrl }, root); // cut by the same gaps as the board's outline
+      const g = el('g', { class: 'board-draw' }, wrap);
+      const paths = [];
+      starts.forEach((side) => {
+        const turn = { top: 0, right: 90, bottom: 180, left: 270 }[side];
+        const h = el('g', { transform: `rotate(${turn} ${cx} ${cx})` }, g);
+        paths.push(el('path', { d, pathLength: 1, 'stroke-dasharray': '0 1' }, h));
+        paths.push(el('path', { d, pathLength: 1, 'stroke-dasharray': '0 1', transform: `translate(${2 * cx} 0) scale(-1 1)` }, h));
+      });
+      const reach = sweepReach(sides);
+      root.insertBefore(wrap, root.querySelector('.board').nextSibling); // just above the board, below everything else
+      sweepEl = wrap;
+      const run = ++sweepRun;
+      C.animate(sweepMsFor(sides), (t) => {
+        if (run !== sweepRun) return;
+        const len = reach * C.ease(t) + 0.002; // they meet (a hair more, so no gap is left)
+        paths.forEach((p) => p.setAttribute('stroke-dasharray', len + ' 1'));
+        if (t >= 1) {
+          if (root.classList.contains('solved')) root.classList.add('outlined');
+          wrap.remove();
+          if (sweepEl === wrap) sweepEl = null;
+        }
+      });
+    }
+
+    let boardShown = false; // has update() drawn the board's outline colour yet?
     let lastLive = options && options.before ? options.before.live : null;
     let cueTile = options && options.cueTile ? options.cueTile : null; // see tileCue
     const beforeSigns = options && options.before ? options.before.signs : null;
@@ -535,7 +821,7 @@ window.Circuit = window.Circuit || {};
       const type = C.moveTypeOf(tile) || 'slide';
       C.openingsOf(tile).forEach((side, i) => {
         const [x, y] = EDGE[side];
-        later(120 + i * 90, () => view.ring(tile.col * CELL + x, tile.row * CELL + y, type, { from: 3, to: 20, ms: 380 }));
+        if (!flow()) later(120 + i * 90, () => view.ring(tile.col * CELL + x, tile.row * CELL + y, type, { from: 3, to: 20, ms: 380 }));
       });
     }
 
@@ -544,6 +830,7 @@ window.Circuit = window.Circuit || {};
       // How long the power-up ripple of the last update() takes (0 when
       // nothing lit up): the game waits that long before an auto-return.
       rippleMs: 0,
+      sweepMs: 0, // Flow look: ms from the last update until the outline's lines meet (0 = no draw-on)
 
       // A record of what is lit now, so a view built later for this puzzle can
       // tell what changed while the player was away (see createView's options).
@@ -653,11 +940,107 @@ window.Circuit = window.Circuit || {};
             // A rotation piece that turned: redraw its traces.
             const node = nodes.get(piece.id);
             if (node.shape !== piece.shape) {
-              drawTraces(piece.shape, node.traces);
+              drawTraces(piece.shape, node.traces, node.melted);
               node.shape = piece.shape;
+              // the gaps in the outline follow the new openings
+              if (node.ring) node.ring.setAttribute('d', ringPath(node.radiiNow || radiiFor([]), node.melted || [], C.SHAPES[piece.shape], node.flush, node.elbows));
             }
           }
         });
+
+        // Flow look: a piece melts into a neighbour whose opening meets its own, and
+        // into a connection point it is lined up with: its corners on that side go
+        // square. Redone on every update, so after every move and turn, and the
+        // corners ease between round and square (MELT_MS).
+        if (flow()) {
+          const OPP = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+          const DIR = { top: 'up', bottom: 'down', left: 'left', right: 'right' };
+          const mid = (puzzle.size - 1) / 2; // the row or column a connection point sits in front of
+          puzzle.pieces.forEach((piece) => {
+            const toEdge = []; // the joined sides that face a connection point on the board's outline
+            const allPiece = []; // every joined side that has a piece beside it
+            const melted = C.openingsOf(piece).filter((side) => {
+              const d = C.DIRS[DIR[side]];
+              const row = piece.row + d.dr;
+              const col = piece.col + d.dc;
+              if (!C.inBounds(puzzle, row, col)) {
+                // off the board: only a connection point can be there
+                const centred = side === 'left' || side === 'right' ? piece.row === mid : piece.col === mid;
+                const toPoint = centred && puzzle.points.includes(side);
+                if (toPoint) toEdge.push(side);
+                return toPoint;
+              }
+              const other = puzzle.cells[row][col];
+              const joined = other && C.openingsOf(other).includes(OPP[side]);
+              if (joined) allPiece.push(side);
+              return joined;
+            });
+            const node = nodes.get(piece.id);
+            // Concave corners: joined to a piece on a horizontal side (h) and on a vertical side (v)
+            // while the piece diagonally between them is NOT joined to either (otherwise the
+            // outlines of the two neighbours would not meet without help).
+            const elbows = [];
+            ['top', 'bottom'].forEach((v) => ['left', 'right'].forEach((h) => {
+              if (!allPiece.includes(v) || !allPiece.includes(h)) return;
+              const dv = C.DIRS[DIR[v]], dh = C.DIRS[DIR[h]];
+              const at = (r, c) => (C.inBounds(puzzle, r, c) ? puzzle.cells[r][c] : null);
+              const nh = at(piece.row + dh.dr, piece.col + dh.dc);
+              const nv = at(piece.row + dv.dr, piece.col + dv.dc);
+              const d = at(piece.row + dv.dr + dh.dr, piece.col + dv.dc + dh.dc);
+              const has = (p, side) => !!p && C.openingsOf(p).includes(side);
+              const nhJoined = has(nh, v) && has(d, OPP[v]);
+              const nvJoined = has(nv, h) && has(d, OPP[h]);
+              if (!nhJoined && !nvJoined) elbows.push(v + '-' + h);
+            }));
+            const key = melted.join() + '|' + elbows.join();
+            if (piece.puzzle && node.ring) {
+              // a tile's openings are live: the gaps in its outline follow them
+              const opens = opensFor(piece, node);
+              if (node.opensKey !== opens.join()) {
+                node.opensKey = opens.join();
+                node.ring.setAttribute('d', ringPath(node.radiiNow || radiiFor(node.melted || []), node.melted || [], opens, node.flush, node.elbows));
+              }
+            }
+            if (node.melt === key) return;
+            const target = radiiFor(melted);
+            const first = !node.radii; // the first time, no animation
+            const from = node.radii || target;
+            node.melt = key;
+            node.melted = melted;
+            // sides on the board's border too: an outline edge must never run into the board's outline
+            node.flush = ['top', 'bottom', 'left', 'right'].filter((side) => {
+              const d = C.DIRS[DIR[side]];
+              return toEdge.includes(side) || !C.inBounds(puzzle, piece.row + d.dr, piece.col + d.dc);
+            });
+            node.elbows = elbows;
+            if (node.ring && !piece.puzzle) drawTraces(piece.shape, node.traces, melted); // the line reaches the edge where joined
+            if (piece.puzzle) {
+              node.wires.querySelectorAll('.wire').forEach((w) => {
+                w.querySelector('.trace').setAttribute('d', flowPath(w.sides, wireInset(melted)));
+              });
+            }
+            node.radii = target; // where it is heading (node.radiiNow is where it is)
+            if (first) {
+              node.radiiNow = target;
+              node.base.setAttribute('d', bodyPath(target, 0, melted, toEdge));
+              if (node.ring) node.ring.setAttribute('d', ringPath(target, melted, opensFor(piece, node), toEdge, elbows));
+              if (node.inset) node.inset.setAttribute('d', bodyPath(target, INSET));
+              return;
+            }
+            const id = (node.meltId = (node.meltId || 0) + 1);
+            if (juice() && melted.length) flash(node.outer, 'melt-pop', 340); // a small pop as it joins
+            const start = node.radiiNow || from; // a change in the middle of another starts where that one is
+            C.animate(MELT_MS, (t) => {
+              if (node.meltId !== id) return; // a newer change took over
+              // the juice pass springs a little past the end (corners never go below square)
+              const e = juice() ? C.easeOutBack(t, 1.7) : C.ease(t);
+              node.radiiNow = start.map((v, i) => Math.max(0, v + (target[i] - v) * e));
+              node.base.setAttribute('d', bodyPath(node.radiiNow, 0, melted, toEdge));
+              if (node.ring) node.ring.setAttribute('d', ringPath(node.radiiNow, melted, opensFor(piece, node), toEdge, elbows));
+              if (node.inset) node.inset.setAttribute('d', bodyPath(node.radiiNow, INSET));
+            });
+          });
+        }
 
         // The pads pop and send a ring when the ripple reaches them, and
         // flicker out like the wires when their connection breaks.
@@ -669,7 +1052,7 @@ window.Circuit = window.Circuit || {};
               later(delays.get(key), () => {
                 g.classList.add('powered');
                 flash(g, 'pop', 320);
-                view.ring(g.center[0], g.center[1], puzzle.pointTypes[side], { from: 6, to: 30, ms: 380 });
+                if (!flow()) view.ring(g.center[0], g.center[1], puzzle.pointTypes[side], { from: 6, to: 30, ms: 380 });
               });
             } else {
               g.classList.add('powered');
@@ -681,7 +1064,35 @@ window.Circuit = window.Circuit || {};
           }
         });
 
+        // Flow look: the board's outline draws itself in the connection's colour, growing both
+        // ways round the board from the first connected point (see sweepOutline). A view that is
+        // just being drawn shows the outline at once (entering a solved puzzle must not redraw it).
+        const wasSolved = root.classList.contains('solved');
+        if (!boardShown) root.classList.add('instant');
         root.classList.toggle('solved', connections.solved);
+        api.sweepMs = 0;
+        if (flow()) {
+          if (!connections.solved) {
+            root.classList.remove('outlined');
+            sweepRun++; // a sweep that is still running stops
+            if (sweepEl) { sweepEl.remove(); sweepEl = null; }
+          } else if (!boardShown) {
+            root.classList.add('outlined');
+          } else if (!wasSolved) {
+            const wait = Math.max(0, ...delays.values()); // after the connection has rippled through
+            const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
+            api.sweepMs = wait + sweepMsFor(sides); // when the lines meet (the game zooms out then)
+            later(wait, () => sweepOutline(sides));
+          } else if (!sweepEl) {
+            root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
+          }
+        }
+        if (connections.solved && connections.valid[0]) setType(root, 'net', connections.valid[0].type); // the board outline takes its colour (Flow look)
+        if (!boardShown) {
+          root.getBoundingClientRect(); // makes the browser apply the colour before the fade is switched back on
+          root.classList.remove('instant');
+          boardShown = true;
+        }
         lastLive = nowLive;
         if (cue) tileCue(cueTile, drains.size > 0);
         cueTile = null; // only the first update after the zoom

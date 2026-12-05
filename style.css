@@ -451,6 +451,7 @@ body {
   pointer-events: none;
   filter: blur(12px);
   opacity: 0;
+  z-index: -1; /* behind the board, title and indicator (a fixed element would paint over them) */
 }
 
 #parent-bg .board,
@@ -494,6 +495,10 @@ body {
 
 /* The empty screen around the board zooms out (when there is a layer to zoom
    out to): the cursor says so. The board and the icon keep their own. */
+#game {
+  isolation: isolate; /* the background (z-index -1) stays inside the game, above the page colour */
+}
+
 #game.bg-on {
   cursor: zoom-out;
 }
@@ -913,3 +918,388 @@ body {
 #parent-bg *::before {
   animation: none !important;
 }
+
+/* ===========================================================================
+   The Flow look (milestone 20 prototype): today's design in a light palette
+   with rounder shapes and round connection points. Switched on by js/main.js
+   (body[data-look] is 'flow-light'); everything is scoped to it, so the other
+   levels are untouched.
+   =========================================================================== */
+body[data-look] {
+  --fg: #2b2f36;
+  --fg-rgb: 43, 47, 54;
+  --bg: #f4efe6;
+  --board: #efe9de;
+  --cell: #e6dfd2;
+  --cell-line: #d9d1c2;
+  --blocked: #cdc4b3;
+  --piece: #faf7f1;
+  --piece-edge: #d6cdbc;
+  --trace: #b9b09f;
+  --slide: #3f7fd0;
+  --slide-rgb: 63, 127, 208;
+  --swap: #e08e22;
+  --swap-rgb: 224, 142, 34;
+  --rotate: #25a06a;
+  --rotate-rgb: 37, 160, 106;
+  background: var(--bg);
+}
+
+/* Rounder shapes */
+body[data-look] .board { rx: 30px; ry: 30px; stroke-width: 3; }
+body[data-look] .cell { rx: 20px; ry: 20px; }
+body[data-look] .piece-base { rx: 22px; ry: 22px; filter: drop-shadow(0 2px 3px rgba(var(--fg-rgb), 0.15)); }
+body[data-look] .tile-base { rx: 24px; ry: 24px; filter: drop-shadow(0 2px 3px rgba(var(--fg-rgb), 0.15)); }
+body[data-look] .tile-frame { rx: 16px; ry: 16px; }
+body[data-look] .mini-blocked, body[data-look] .mini-cell, body[data-look] .mini-tile { rx: 18px; ry: 18px; }
+body[data-look] .trace, body[data-look] .point-lead { stroke-linecap: round; }
+body[data-look] .slide-mark circle { r: 5px; }
+
+/* Round connection points: a ring, filled when lit */
+body[data-look] .point-pad { fill: var(--piece); stroke: rgba(var(--net-rgb), 0.85); stroke-width: 5; }
+body[data-look] .point.powered .point-pad { fill: var(--net); stroke: var(--net); }
+body[data-look] .point-lead { stroke-width: 12; }
+
+/* Text, indicator and menu icon take the dark-on-light tones */
+body[data-look] #title { color: rgba(var(--fg-rgb), 0.75); }
+body[data-look] #layers { color: rgba(var(--fg-rgb), 0.5); }
+body[data-look] .layer-ring { stroke: rgba(var(--fg-rgb), 0.3); }
+body[data-look] .layer-ring.current { stroke: var(--slide); filter: none; }
+body[data-look] #to-menu path { stroke: rgba(var(--fg-rgb), 0.35); }
+body[data-look] #to-menu circle { fill: rgba(var(--fg-rgb), 0.35); }
+body[data-look] .tile-mark { fill: rgba(var(--fg-rgb), 0.35); }
+body[data-look] .tile.unvisited .tile-base { fill: #ece6da; stroke: var(--cell-line); }
+body[data-look] .tile.unpowered .tile-base { fill: #e4ddd0; }
+body[data-look] .mini-trace { stroke: #c7bfae; }
+body[data-look] .mini-tile { fill: #f1ece1; stroke: #d6cdbc; }
+body[data-look] .shimmer { stroke: #ffffff; }
+body[data-look] #vignette { background: radial-gradient(ellipse at center, transparent 42%, rgba(244, 239, 230, 0.7) 100%); }
+body[data-look] #parent-bg .cell { fill: #e2dacb; }
+body[data-look] #parent-bg .cell.blocked { fill: #d2c9b7; }
+body[data-look] #parent-bg .piece-base, body[data-look] #parent-bg .tile-base { fill: #d9d0bf; filter: none; }
+
+/* The Flow look's grid: thin rounded lines between the cells. */
+body[data-look] .flow-grid { stroke: var(--cell-line); stroke-width: 2; stroke-linecap: round; opacity: 0.6; }
+body[data-look] #parent-bg .flow-grid { display: none; }
+
+body[data-look] .point-lead { stroke-linecap: butt; }
+
+/* The connection points' leads match the board's outline. When the puzzle is
+   connected, the outline turns into the connection's colour, like the leads. */
+body[data-look] .point-lead { stroke: var(--cell-line); }
+body[data-look] .point.powered .point-lead { stroke: var(--net); }
+body[data-look] .board { transition: stroke 300ms ease; }
+body[data-look] .layer.outlined .board { stroke: var(--net); }
+
+/* Pieces and tiles: one single line, no dot in the middle. */
+body[data-look] .piece .node,
+body[data-look] .tile .wire .node { display: none; }
+body[data-look] .trace { fill: none; stroke-linejoin: round; }
+
+/* The whole body of a piece is tinted in its type's colour (blue slide, amber
+   swap, green rotate); a tile takes its colour once it is powered. */
+body[data-look] .piece:not(.tile) .piece-base,
+body[data-look] .tile.lit .tile-base {
+  fill: rgba(var(--move-rgb), 0.3);
+  stroke: rgba(var(--move-rgb), 0.45);
+}
+
+/* No outline around pieces and tiles, and no type marks inside them: the
+   tint of the body says the type. */
+body[data-look] .piece .piece-base,
+body[data-look] .piece.powered .piece-base,
+body[data-look] .tile .tile-base,
+body[data-look] .tile.lit .tile-base,
+body[data-look] .tile.swap .tile-base,
+body[data-look] .tile.slide .tile-base,
+body[data-look] .tile.rotate .tile-base,
+body[data-look] .tile.unvisited .tile-base {
+  stroke: none;
+}
+
+body[data-look] .slide-mark,
+body[data-look] .swap-mark,
+body[data-look] .rotate-mark {
+  display: none;
+}
+
+body[data-look] .piece-base,
+body[data-look] .tile-base { stroke: none !important; }
+
+/* A powered tile shows just its wire: no inner frame or miniature. */
+body[data-look] .tile-frame,
+body[data-look] .tile.lit .tile-mini { display: none; }
+
+/* The body is the same solid colour as the connection points of its type. The
+   wire on it is cream, so it shows up on any of the three colours. */
+body[data-look] .piece:not(.tile) .piece-base,
+body[data-look] .piece.powered:not(.tile) .piece-base,
+body[data-look] .tile.lit .tile-base {
+  fill: rgb(var(--move-rgb));
+}
+
+body[data-look] .piece:not(.tile) .trace,
+body[data-look] .piece.powered:not(.tile) .trace {
+  stroke: #faf7f1;
+}
+
+/* A powered tile shows the miniature of its puzzle again, in cream on the
+   tile's colour. */
+body[data-look] .tile.lit .tile-mini { display: inline; opacity: 1; }
+body[data-look] .tile.lit .mini-trace { stroke: rgba(250, 247, 241, 0.45); }
+body[data-look] .tile.lit .mini-trace.lit { stroke: #faf7f1; }
+body[data-look] .tile.lit .mini-blocked { fill: rgba(250, 247, 241, 0.3); }
+
+/* Until a tile is part of a connection on its own layer, its wire is the lit
+   line in its miniature (an extra wire in the same colour would hide it). */
+body[data-look] .tile.lit .wire:not(.powered) .trace { stroke: transparent; }
+
+body[data-look] .tile-point-stubs { display: none; }
+
+/* Pieces fill their whole grid cell, and the line inside stays within the
+   piece, in the same colour as the board's outline. */
+body[data-look] .piece-base,
+body[data-look] .tile-base {
+  x: 3px;
+  y: 3px;
+  width: 94px;
+  height: 94px;
+  rx: 26px;
+  ry: 26px;
+}
+
+body[data-look] .piece:not(.tile) .trace,
+body[data-look] .piece.powered:not(.tile) .trace {
+  stroke: var(--cell-line);
+}
+
+/* The line runs from edge to edge of its piece (flat ends, so it stops exactly
+   at the edge), and the pieces fill their whole cell: connected pieces touch
+   and their lines meet with no gap. */
+body[data-look] .piece-base,
+body[data-look] .tile-base {
+  x: 0px;
+  y: 0px;
+  width: 100px;
+  height: 100px;
+}
+
+body[data-look] .piece:not(.tile) .trace {
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
+/* Less rounded: the tiles' corners, and the outline around them, which is
+   exactly one outline-width bigger so the two curves run parallel. */
+body[data-look] .piece-base,
+body[data-look] .tile-base { rx: 16px; ry: 16px; }
+body[data-look] .board { rx: 17.5px; ry: 17.5px; stroke-width: 5; }
+
+/* The line inside a piece is exactly as thick as the lead of a connection
+   point, so a line running out of the board looks like one line. */
+body[data-look] .trace,
+body[data-look] .point-lead { stroke-width: 18; }
+
+/* No shadow, and bodies overlap their neighbours by a hair, so two pieces of
+   the same colour next to each other look like one shape (no seam). */
+body[data-look] .piece-base,
+body[data-look] .tile-base {
+  filter: none;
+  x: -0.4px;
+  y: -0.4px;
+  width: 100.8px;
+  height: 100.8px;
+}
+
+/* ---- Layer 2 tiles look like layer 1 pieces ---------------------------------
+   A powered tile is a solid body in its type colour with one cream line from edge
+   to edge, like a piece. Its miniature stays as a faint preview. */
+body[data-look] .tile.lit .wire .trace,
+body[data-look] .tile.lit .wire.powered .trace {
+  stroke: var(--cell-line);
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  stroke-dasharray: none;
+}
+
+body[data-look] .tile.lit .wire:not(.powered) .trace { stroke: var(--cell-line); }
+
+body[data-look] .tile .wire.powered { filter: none; }
+
+body[data-look] .tile.lit .tile-mini { opacity: 0.35; }
+
+/* ---- Flow + juice: the feel pass (only the 'flow-juice' level) --------------- */
+
+/* A small pop as pieces melt together */
+body[data-look='flow-juice'] .piece.melt-pop .piece-pop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: melt-pop 340ms ease-out;
+}
+
+@keyframes melt-pop {
+  35% { transform: scale(1.05); }
+}
+
+/* A piece you can act on shows an outline along the inside of its edge under the
+   pointer (mouse only), flush with the edge, no gap. The size and the shadow stay the same. */
+body[data-look='flow-juice'] .flow-inset {
+  fill: none;
+  /* a slightly darker shade of the tile's own colour */
+  stroke: color-mix(in srgb, rgb(var(--move-rgb)) 78%, black);
+  stroke-width: 6;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease-out;
+}
+
+@media (hover: hover) {
+  body[data-look='flow-juice'] .piece.active:hover .flow-inset {
+    opacity: 1;
+  }
+}
+
+/* No power on / power off effects in this version: no glow, shimmer, pop,
+   flicker or breathing on lit pieces. Only the melt and the hover outline stay. */
+body[data-look] .piece.powered .piece-body,
+body[data-look] .tile .wire.powered,
+body[data-look] .point.powered {
+  filter: none;
+}
+
+body[data-look] .shimmer { display: none; }
+
+body[data-look] .piece.pop .piece-pop,
+body[data-look] .point.pop .point-pad,
+body[data-look] .piece.seat .piece-pop,
+body[data-look] .piece.draining .piece-fx,
+body[data-look] .point.draining .point-pad,
+body[data-look] .point.draining .point-lead,
+body[data-look] .layer.bloom .piece.powered .piece-body,
+body[data-look] .layer.bloom .point.powered,
+body[data-look] .tile.cue .piece-body,
+body[data-look] .tile.snap .tile-mini,
+body[data-look] .piece.powered .trace,
+body[data-look] .tile.lit .wire.powered .trace {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-look='flow-juice'] .piece.melt-pop .piece-pop { animation: none; }
+}
+
+
+/* Flow look: a connector is a plain rectangle on the outline, in the tiles' line colour,
+   with padding (a stroke in the background colour) around it. */
+body[data-look] .point-lead { display: none; }
+body[data-look] .point-pad, body[data-look] .point.powered .point-pad { fill: var(--cell-line); stroke: none; }
+body[data-look] .point-gap { fill: var(--bg); stroke: var(--bg); stroke-width: 16; pointer-events: none; }
+body[data-look] .points { pointer-events: none; }
+
+/* Flow look, layer 1 pieces: like the board itself. A hollow body with an outline in
+   the piece's colour, and a line in the same colour in the middle that stops a small
+   gap short of the outline (it runs on to the edge where the piece is joined). */
+body[data-look] .piece:not(.tile) .piece-base,
+body[data-look] .piece.powered:not(.tile) .piece-base { fill: var(--board); }
+body[data-look] .piece-ring {
+  fill: none; stroke: rgb(var(--move-rgb)); stroke-width: 3; stroke-linecap: butt; pointer-events: none;
+}
+body[data-look] .piece:not(.tile) .trace,
+body[data-look] .piece.powered:not(.tile) .trace { stroke: rgb(var(--move-rgb)); }
+body[data-look] .piece:not(.tile) .flow-inset { display: none; }
+body[data-look='flow-juice'] .piece.active:hover .piece-ring {
+  stroke: color-mix(in srgb, rgb(var(--move-rgb)) 78%, black);
+}
+
+/* The line inside a layer 1 piece is the connectors' colour. */
+body[data-look] .piece:not(.tile) .trace,
+body[data-look] .piece.powered:not(.tile) .trace { stroke: var(--cell-line); }
+
+/* A darker beige for the connectors and the lines inside pieces, so they stand out. */
+body[data-look] { --wire: #b5a78d; }
+body[data-look] .piece:not(.tile) .trace,
+body[data-look] .piece.powered:not(.tile) .trace { stroke: var(--wire); }
+body[data-look] .point-pad, body[data-look] .point.powered .point-pad { fill: var(--wire); }
+
+/* No glow, shadow or moving lines when a level is solved (both Flow versions). */
+body[data-look] .layer .piece-body, body[data-look] .layer .point, body[data-look] .layer .board,
+body[data-look] .layer .wire, body[data-look] .layer .tile-mini { filter: none !important; }
+body[data-look] .layer .board, body[data-look] .layer .tile-mini { animation: none !important; }
+
+/* Layer 2 tiles look like layer 1 pieces: a hollow body, an outline in the tile's colour
+   with a gap where the line leaves, and the beige line from edge to edge. Their miniature
+   stays as a faint preview in the tile's colour. */
+body[data-look] .tile.lit .tile-base { fill: var(--board); }
+body[data-look] .tile:not(.lit) .piece-ring { display: none; }
+body[data-look] .tile.lit .wire .trace,
+body[data-look] .tile.lit .wire.powered .trace,
+body[data-look] .tile.lit .wire:not(.powered) .trace { stroke: var(--wire); }
+body[data-look] .tile.lit .tile-mini { opacity: 1; }
+body[data-look] .tile.lit .mini-trace { stroke: rgba(var(--move-rgb), 0.3); }
+body[data-look] .tile.lit .mini-trace.lit { stroke: rgba(var(--move-rgb), 0.55); }
+body[data-look] .tile.lit .mini-blocked { fill: rgba(var(--move-rgb), 0.18); }
+body[data-look] .tile.lit .mini-cell { stroke: rgba(var(--move-rgb), 0.2); }
+body[data-look='flow-juice'] .tile.active:hover .piece-ring { stroke: color-mix(in srgb, rgb(var(--move-rgb)) 78%, black); }
+
+/* Tiles use the same hover as layer 1 pieces: their outline turns darker (no extra inner outline). */
+body[data-look] .tile .flow-inset { display: none; }
+
+/* The miniature inside a tile is drawn in the beige of the lines, not the tile's colour;
+   a lit connection is a little stronger. Each wire group is one path with a rounded bend. */
+body[data-look] .tile.lit .mini-trace, body[data-look] .tile .mini-trace {
+  stroke: var(--wire); stroke-opacity: 0.4; fill: none; stroke-linecap: butt; stroke-linejoin: round;
+}
+body[data-look] .tile.lit .mini-trace.lit, body[data-look] .tile .mini-trace.lit { stroke: var(--wire); stroke-opacity: 0.85; }
+body[data-look] .tile.lit .mini-blocked { fill: var(--wire); fill-opacity: 0.25; }
+body[data-look] .tile.lit .mini-cell { stroke: var(--wire); stroke-opacity: 0.3; }
+
+/* Tiles that are not lit (unvisited "?" or unpowered) are hollow with a grey outline, like the others. */
+body[data-look] .tile:not(.lit) .piece-ring { display: inline; stroke: var(--trace); }
+body[data-look] .tile:not(.lit) .tile-base { fill: var(--board); }
+
+/* Flow look: a blocked cell is filled with the same colour as the board's outline. */
+body[data-look] .cell.blocked { fill: var(--cell-line); stroke: none; filter: none; rx: 0; ry: 0; }
+
+/* Flow look: the points a tile is not using are small connectors on its outline, like the board's. */
+body[data-look] .tile-point-stubs { display: inline; }
+body[data-look] .tile-pad { fill: var(--wire); stroke: none; pointer-events: none; }
+body[data-look] .tile:not(.lit) .tile-pad { fill: var(--trace); }
+
+/* Flow look: in a miniature, the small squares for nested tiles and cells have no outline. */
+body[data-look] .mini-tile, body[data-look] .mini-tile.unvisited, body[data-look] .mini-tile.powered,
+body[data-look] .mini-tile.swap, body[data-look] .mini-tile.slide, body[data-look] .mini-tile.rotate,
+body[data-look] .mini-cell, body[data-look] .tile.lit .mini-cell { stroke: none; stroke-dasharray: none; }
+
+
+
+/* Blocked cells in a miniature are as faint as the wires, whether or not the tile is lit. */
+body[data-look] .tile .mini-blocked, body[data-look] .tile:not(.lit) .mini-blocked {
+  fill: var(--wire); fill-opacity: 0.25; stroke: none;
+}
+
+/* The grid behind is drawn all the way: pieces have no fill, so the grid lines show through where
+   pieces are merged. (That makes the faint divider between merged pieces unnecessary.) */
+body[data-look] .piece:not(.tile) .piece-base,
+body[data-look] .piece.powered:not(.tile) .piece-base,
+body[data-look] .tile.lit .tile-base,
+body[data-look] .tile:not(.lit) .tile-base,
+body[data-look] .tile-base { fill: none; }
+
+/* A board that has just been drawn takes its outline colour at once, with no fade. */
+body[data-look] .layer.instant .board { transition: none; }
+
+/* The outline's draw-on animation: two coloured strokes growing along the board's outline. */
+body[data-look] .board-draw path {
+  fill: none; stroke: var(--net); stroke-width: 5; stroke-linecap: butt; pointer-events: none;
+}
+
+/* The board's colour sits in its own rect under the cells; the outline rect above them has no fill. */
+body[data-look] .board-fill { fill: var(--board); stroke: none; pointer-events: none; }
+body[data-look] .layer .board { fill: none; }
+
+/* Flow look: the board's connectors take the colour of their type (blue slide, amber swap, green rotate) */
+body[data-look] .point-pad, body[data-look] .point.powered .point-pad { fill: rgb(var(--net-rgb)); }
+body[data-look] .tile.lit .tile-pad { fill: var(--wire); } /* an unused connector of a tile is inactive */
+/* The layer indicator is only the squares (no text) and can be pressed to zoom out */
+body[data-look] #layer-label { display: none; }
+body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }

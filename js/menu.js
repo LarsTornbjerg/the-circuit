@@ -43,6 +43,7 @@ window.Circuit = window.Circuit || {};
   function showMenu() {
     if (!C.canOpenMenu(game.busy)) return;
     game.inMenu = true;
+    document.body.removeAttribute('data-look'); // the menu always keeps today's look
     drawButtons();
     gameScreen.hidden = true;
     menu.hidden = false;

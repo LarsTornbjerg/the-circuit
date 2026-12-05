@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>The Circuit - Level editor</title>
+    <style>
+      :root {
+        --bg: #0d1117; --panel: #151b23; --line: #26303c; --text: #d5dde6; --dim: #8693a1;
+        --slide: #4d8dff; --swap: #ffb03a; --rotate: #3ee08a; --bad: #ff6b6b;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, sans-serif; }
+      header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+      header h1 { font-size: 15px; margin: 0 12px 0 0; letter-spacing: .08em; text-transform: uppercase; color: var(--slide); }
+      button, select, input { font: inherit; color: var(--text); background: #1d2631; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
+      button { cursor: pointer; }
+      button:hover { border-color: var(--slide); }
+      button.on { border-color: var(--slide); background: #1d3358; }
+      button.primary { background: #1d3358; border-color: var(--slide); }
+      button:disabled { opacity: .4; cursor: default; }
+      main { display: grid; grid-template-columns: 250px 1fr 340px; gap: 12px; padding: 12px; align-items: start; }
+      @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+      section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+      h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); margin: 0 0 8px; }
+      label { display: block; font-size: 12px; color: var(--dim); margin: 8px 0 2px; }
+      input[type=text], select { width: 100%; }
+      #tree .node { padding: 4px 6px; border-radius: 5px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      #tree .node:hover { background: #1d2631; }
+      #tree .node.sel { background: #1d3358; }
+      #tree .node small { color: var(--dim); }
+      #stage { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+      #tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+      #tools .sep { width: 1px; height: 28px; background: var(--line); margin: 0 4px; }
+      #tools button { padding: 3px 6px; min-width: 38px; height: 38px; }
+      #tools svg { width: 28px; height: 28px; display: block; }
+      #board { position: relative; margin: 34px; }
+      #grid { display: grid; gap: 2px; background: var(--line); border: 2px solid var(--line); border-radius: 6px; }
+      .cell { background: #10161d; position: relative; cursor: pointer; }
+      .cell:hover { background: #17202a; }
+      .cell.blocked { background: #2a3340; background-image: repeating-linear-gradient(45deg, #2f3947 0 6px, #2a3340 6px 12px); }
+      .cell.held { outline: 3px solid var(--swap); outline-offset: -3px; }
+      .cell svg { width: 100%; height: 100%; display: block; pointer-events: none; }
+      .pad { position: absolute; width: 38px; height: 22px; border-radius: 6px; border: 2px dashed var(--line); background: transparent; padding: 0; }
+      .pad.top { left: 50%; top: -30px; transform: translateX(-50%); }
+      .pad.bottom { left: 50%; bottom: -30px; transform: translateX(-50%); }
+      .pad.left { top: 50%; left: -34px; transform: translateY(-50%) rotate(90deg); }
+      .pad.right { top: 50%; right: -34px; transform: translateY(-50%) rotate(90deg); }
+      .pad.slide { border: 2px solid var(--slide); background: #1d3358; }
+      .pad.swap { border: 2px solid var(--swap); background: #4a3513; }
+      .pad.rotate { border: 2px solid var(--rotate); background: #163c2a; }
+      #status { font-size: 13px; padding: 6px 10px; border-radius: 6px; background: #12281c; color: #7fe3a8; }
+      #status.bad { background: #331a1a; color: var(--bad); }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; }
+      td, th { text-align: left; padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+      td.path { color: var(--dim); font-size: 12px; }
+      .row { display: flex; gap: 6px; align-items: center; }
+      .row > * { flex: 1; }
+      .hint { color: var(--dim); font-size: 12px; margin: 6px 0 0; }
+      a { color: var(--slide); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Level editor</h1>
+      <select id="level-select" title="Level"></select>
+      <button id="new-level">New level</button>
+      <button id="dup-level">Duplicate</button>
+      <button id="del-level">Delete</button>
+      <button id="undo" title="Ctrl+Z">Undo</button>
+      <span style="flex:1"></span>
+      <span id="saved-note" class="hint"></span>
+      <button id="save" class="primary">Save</button>
+      <a href="index.html" target="_blank">Open the game</a>
+    </header>
+    <main>
+      <section>
+        <h2>Level</h2>
+        <label for="level-id">Level id</label>
+        <input type="text" id="level-id" />
+        <label for="level-set">Menu set (levels with the same set share one button; a new level has its own)</label>
+        <input type="text" id="level-set" />
+        <label for="level-first">Puzzle the game opens on</label>
+        <select id="level-first"></select>
+        <h2 style="margin-top:14px">Puzzles</h2>
+        <div id="tree"></div>
+        <p class="hint">Click a puzzle to edit it. Layer 1 is the deepest.</p>
+      </section>
+
+      <section id="stage">
+        <div id="tools"></div>
+        <div id="board"><div id="grid"></div></div>
+        <div id="status"></div>
+        <p class="hint" style="text-align:center;max-width:520px">
+          Pick a tool, then click cells. <b>Move</b>: click a piece, then click where it goes (it swaps with what is
+          there); double-click a tile to open it. Click the dashed pads around the grid to turn a connection point on:
+          blue = slide, amber = swap, green = rotate.
+        </p>
+      </section>
+
+      <section>
+        <h2>Puzzle</h2>
+        <div id="props"></div>
+        <h2 style="margin-top:14px">Fewest moves</h2>
+        <div class="row">
+          <select id="depth" title="How many moves deep to search">
+            <option value="4">search 4 moves</option><option value="5">5 moves</option><option value="6" selected>6 moves</option><option value="7">7 moves</option><option value="8">8 moves</option>
+          </select>
+          <button id="analyse">Analyse</button>
+        </div>
+        <div id="analysis"></div>
+      </section>
+    </main>
+
+    <!-- Plain scripts, like the game. search.js is the level-design search from the tests. -->
+    <script src="js/pieces.js"></script>
+    <script src="js/puzzle.js"></script>
+    <script src="js/levels.js"></script>
+    <script src="js/custom-levels.js"></script>
+    <script src="js/loader.js"></script>
+    <script src="tests/search.js"></script>
+    <script src="js/editor-logic.js"></script>
+    <script src="js/editor.js"></script>
+  </body>
+</html>

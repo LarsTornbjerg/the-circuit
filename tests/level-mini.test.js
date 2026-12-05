@@ -22,7 +22,7 @@ const DATA = LEVELS.find((l) => l.id === 'mini-1');
 const fresh = () => C.loadLevel(DATA);
 
 // --- It is the 3x3 set, and every grid in it is 3x3 ---
-check('mini-1 is in the 3x3 level set', DATA.set, '3x3');
+check('mini-1 is archived out of the menu (set mini-old)', DATA.set, 'mini-old');
 {
   const level = fresh();
   const all = [level.root, ...Object.values(level.puzzles)];

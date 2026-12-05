@@ -1,5 +1,5 @@
 // Shared search for level design (used by tests/solve-level.js and the tests).
-// Not part of the game: it only runs in Node.
+// Not part of the game: used by the tests and the level editor (editor.html).
 //
 // search(puzzle, options) tries every possible move (slides, swaps and turns), then
 // every move after that, and so on (a "breadth-first search"), so the first
@@ -188,4 +188,7 @@ function couldEverConnect(puzzle, pieces, cells) {
   return puzzle.points.some((from) => walk(pointCell[from][0], pointCell[from][1], from, [], new Set(), from));
 }
 
-module.exports = { search, couldEverConnect };
+// In Node (the tests) it is exported; in the browser (the level editor) it hangs off the namespace.
+C.search = search;
+C.couldEverConnect = couldEverConnect;
+if (typeof module !== 'undefined') module.exports = { search, couldEverConnect };

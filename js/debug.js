@@ -105,6 +105,26 @@ window.Circuit = window.Circuit || {};
       // Layer 5: points of different types; the path turns up to the top point (see js/levels.js).
       top: [[2, 1, 'left'], [2, 0, 'up'], [2, 2, 1, 1], [0, 1, 'turn']],
     },
+    // The redesigned Mini level (2026-12-04): sliding only up to layer 3.
+    'mini-basics': {
+      a: [[0, 1, 'right'], [0, 2, 'down']],
+      // Mini-1 needs `b` as left + right, not its easier vertical.
+      b: [[2, 0, 'up'], [2, 1, 'left'], [1, 1, 'down'], [0, 1, 'down']],
+      c: [[1, 1, 'left'], [2, 1, 'up'], [2, 2, 'up']],
+      'mini-1': [[0, 1, 'down'], [2, 2, 'up']],
+      d: [[1, 1, 'right'], [2, 1, 'up']],
+      // Layer 3 needs mini-2 as a left + top corner, so `e` is solved as one.
+      e: [[0, 1, 'down'], [0, 0, 'right'], [1, 1, 'right'], [2, 1, 'up']],
+      f: [[0, 2, 'down'], [1, 1, 'left'], [0, 1, 'down']],
+      'mini-2': [[2, 1, 'up']],
+      g: [[0, 1, 'down'], [2, 0, 'right'], [0, 0, 'right']],
+      // Mini-3 needs `h` as top + bottom, not its easier horizontal.
+      h: [[0, 1, 'down'], [0, 0, 'right'], [2, 1, 'left'], [2, 2, 'left']],
+      'mini-3': [[0, 0, 'right'], [2, 2, 'left']],
+      'layer-3': [[2, 1, 'up'], [1, 2, 'up'], [0, 2, 'left']],
+      // Layer 4: the vertical A slides up, then the swap vertical W swaps the boxed-in corner out.
+      top: [[3, 1, 'up'], [4, 2, 1, 2]],
+    },
     'rotation-1': {
       r1: [[1, 0, 'turn'], [1, 2, 'turn']],
       r2: [[1, 0, 'right']],
@@ -113,6 +133,9 @@ window.Circuit = window.Circuit || {};
       top: [[1, 1, 'turn'], [1, 2, 'turn']],
     },
   };
+  // The Flow look levels (milestone 20): copies of the Rotation level and of the 3x3 level.
+  C.DEBUG_SOLUTIONS['flow-light'] = C.DEBUG_SOLUTIONS['rotation-1'];
+  C.DEBUG_SOLUTIONS['flow-juice'] = C.DEBUG_SOLUTIONS['mini-basics']; // a copy of the 3x3 level
 
   // Remembers where every piece in the level starts (call once, before any
   // move), so a puzzle can be put back before its solution is played.

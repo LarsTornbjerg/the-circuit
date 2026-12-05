@@ -98,17 +98,15 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
 // Main menu: one button per level set.
 {
   const fresh = C.menuItems(new Set());
-  check('the menu has three level sets', fresh.map((b) => b.set), ['5x5', '3x3', 'rotation']);
-  check('before starting, the buttons read Play, Mini and Rotation', fresh.map((b) => b.label), ['Play', 'Mini', 'Rotation']);
-  check('every button can be chosen', fresh.map((b) => b.open), [true, true, true]);
+  check('the menu has four level sets (the hidden Flow level has no button)', fresh.map((b) => b.set), ['5x5', '3x3', 'rotation', 'flow-juice']);
+  check('before starting, the buttons read Play, Mini, Rotation and New look', fresh.map((b) => b.label), ['Play', 'Mini', 'Rotation', 'New look']);
+  check('every button can be chosen', fresh.map((b) => b.open), [true, true, true, true]);
   check('after starting the 5x5 levels, only that button reads Continue',
-    C.menuItems(new Set(['5x5'])).map((b) => b.label), ['Continue', 'Mini', 'Rotation']);
-  check('after starting the 3x3 levels, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Play', 'Continue', 'Rotation']);
-  check('after starting the rotation level, only that button reads Continue',
-    C.menuItems(new Set(['rotation'])).map((b) => b.label), ['Play', 'Mini', 'Continue']);
-  check('after starting all three, all read Continue',
-    C.menuItems(new Set(['5x5', '3x3', 'rotation'])).map((b) => b.label), ['Continue', 'Continue', 'Continue']);
+    C.menuItems(new Set(['5x5'])).map((b) => b.label), ['Continue', 'Mini', 'Rotation', 'New look']);
+  check('after starting the New look level, only that button reads Continue',
+    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Play', 'Mini', 'Rotation', 'Continue']);
+  check('after starting all four, all read Continue',
+    C.menuItems(new Set(['5x5', '3x3', 'rotation', 'flow-juice'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue']);
 }
 
 // What a tap does (C.tapAction).

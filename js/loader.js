@@ -50,6 +50,6 @@ window.Circuit = window.Circuit || {};
     for (let p = first; found.tileOf.has(p); p = found.parentOf.get(p)) {
       found.tileOf.get(p).visited = true;
     }
-    return { id: data.id, set: data.set, root, puzzles: found.puzzles, tileOf: found.tileOf, parentOf: found.parentOf, layers, layerOf, first };
+    return { id: data.id, set: data.set, look: data.look, root, puzzles: found.puzzles, tileOf: found.tileOf, parentOf: found.parentOf, layers, layerOf, first };
   };
 })(window.Circuit);

@@ -79,11 +79,24 @@ window.Circuit = window.Circuit || {};
   //   started - a Set of the level sets the player has opened, e.g. {'5x5'}
   // Each button: { set, label, note, open } (open: false = can't be chosen).
   C.menuItems = function (started) {
-    return [
+    const items = [
       { set: '5x5', label: started.has('5x5') ? 'Continue' : 'Play', note: '5×5 levels', open: true },
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
       { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Try rotating', open: true },
+      // Milestone 20 prototype: the Flow look (with its feel pass) on a copy of the 3x3 level.
+      // The look is only drawn for levels with a `look`, so the three buttons above keep today's art.
+      // (The earlier 'flow-light' level, a copy of the Rotation level, is still in js/levels.js, hidden.)
+      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
     ];
+    // Levels made in the level editor (editor.html) get a button each: any level
+    // whose set is not one of the sets above (a new level's set is its own id).
+    const known = items.map((item) => item.set);
+    (C.LEVELS || []).forEach((level) => {
+      if (level.hidden || known.includes(level.set)) return; // `hidden: true` keeps a level out of the menu
+      known.push(level.set);
+      items.push({ set: level.set, label: started.has(level.set) ? 'Continue' : level.title || level.puzzle.name, note: 'Your level', open: true });
+    });
+    return items;
   };
 
   // The menu icon only works while nothing is moving: not during a zoom, and

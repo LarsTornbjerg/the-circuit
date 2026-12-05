@@ -656,6 +656,303 @@ window.Circuit.LEVELS = [
     },
   },
   // ---------------------------------------------------------------------------
+  // The Mini level, redesigned (2026-12-04): easier, and sliding only until
+  // layer 4. Three 3x3 layers teach the core mechanic, going back and forth
+  // between layers to make different shapes; layer 4 is a 5x5 grid and
+  // introduces the swap piece (amber).
+  //
+  //   layer 4  Mini World    5x5  slide tile `layer-3` + one swap piece
+  //   layer 3  Mini Level 1  3x3  the overviews `mini-1`, `mini-2`, `mini-3`
+  //   layer 2  overviews     3x3  `mini-1` (a-c), `mini-2` (d-f), `mini-3` (g, h)
+  //   layer 1  sub-puzzles   3x3  a to h, straights and corners only
+  //
+  // The back-and-forth idea, in three steps:
+  //   - `b` (in mini-1): a tile only slides while it is powered, so you solve
+  //     it to move it; its easy shape (vertical) is the wrong one for where
+  //     it ends up, so you step back in and re-solve it (horizontal).
+  //   - `e` (in mini-2): the overview itself comes in two shapes, a straight
+  //     (easy) and a corner (what layer 3 needs). Changing it means going down
+  //     and re-solving `e`.
+  //   - `h` (in mini-3): like `b`, but one layer up from a puzzle that is
+  //     already part of a bigger shape.
+  // Each puzzle's fewest moves are in tests/level-basics.test.js.
+  // ---------------------------------------------------------------------------
+  {
+    id: 'mini-basics',
+    set: '3x3',
+    firstPuzzle: 'a',
+    puzzle: {
+      name: 'Mini World',
+      size: 5,
+      // Layer 4, the top: the first 5x5 grid and the first swap piece.
+      // Points left and top. The tile `layer-3` is a left + top corner once
+      // solved. The path: row 2 left to the tile, then up the column:
+      //
+      //        0  1  2  3  4
+      //   0    .  #  V  #  .        V = a vertical (slides)
+      //   1    .  #  D  #  .        D = a decoy corner, boxed in by walls
+      //   2    S  .  T  .  .        S, A = horizontals, T = layer-3
+      //   3    .  A  .  c  .        W = the swap vertical (amber), c = a spare corner
+      //   4    .  .  W  .  .
+      //
+      // The column above the tile is a corridor: D sits in it and the tile
+      // below keeps it shut, so D can't just slide out of the way. W never
+      // slides, but a swap reaches anywhere: swap W with D. The solution
+      // (2 moves after layer 3 is solved): A up, then W swaps with D.
+      // Layer 4 only joins two slide points, so connecting it does nothing yet.
+      points: ['left', 'top'],
+      blocked: [[0, 1], [0, 3], [1, 1], [1, 3]],
+      cells: [
+        { at: [2, 0], piece: 'straight-h' },
+        { at: [3, 1], piece: 'straight-h' },
+        { at: [0, 2], piece: 'straight-v' },
+        { at: [1, 2], piece: 'corner-right-bottom' },
+        { at: [4, 2], piece: 'straight-v', type: 'swap' },
+        { at: [3, 3], piece: 'corner-top-right' },
+        {
+          at: [2, 2],
+          id: 'layer-3',
+          puzzle: {
+            name: 'Mini Level 1',
+            size: 3,
+            // Layer 3: three overviews that must line up into a left + top
+            // corner: mini-1 straight along row 1, mini-2 turning up in the
+            // middle, mini-3 standing in the top cell.
+            //
+            //   row 0:  .  3  .        1 = mini-1 (left + right)
+            //   row 1:  1  .  3'       2 = mini-2 (left + top, needs its corner)
+            //   row 2:  ┌  2  #        3 = mini-3 (top + bottom), starts at 3'
+            //                          ┌ = a spare corner
+            //
+            // Solution (3 slides): mini-2 up into [1, 1], mini-3 up and left.
+            // Only mini-2 as a corner works: with it straight, nothing opens
+            // up to the top point. mini-2 is easiest as a straight, so the
+            // player re-solves it (the same trick as `b`, one layer up).
+            points: ['left', 'top'],
+            blocked: [[2, 2]],
+            cells: [
+              {
+                at: [1, 0],
+                id: 'mini-1',
+                puzzle: {
+                  name: 'First Link',
+                  size: 3,
+                  // The first overview: a row of three straights.
+                  //
+                  //   row 0:  .  b  .        a = left + right
+                  //   row 1:  a  .  .        b = left + right (easy: vertical)
+                  //   row 2:  .  .  c        c = left + right
+                  //
+                  // Solution (2 slides): b down into [1, 1], c up into [1, 2].
+                  points: ['left', 'right'],
+                  blocked: [],
+                  cells: [
+                    {
+                      at: [1, 0],
+                      id: 'a',
+                      // The first puzzle the player sees. Left + right in 2
+                      // moves; left + bottom takes 3 (a thing to find out).
+                      puzzle: {
+                        name: 'First Light',
+                        size: 3,
+                        points: ['left', 'right', 'bottom'],
+                        blocked: [[0, 0]],
+                        cells: [
+                          { at: [0, 1], piece: 'straight-h' },
+                          { at: [1, 0], piece: 'straight-h' },
+                          { at: [2, 0], piece: 'corner-right-bottom' },
+                          { at: [2, 2], piece: 'straight-v' },
+                          { at: [2, 1], piece: 'corner-bottom-left' },
+                          { at: [1, 1], piece: 'straight-h' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [0, 1],
+                      id: 'b',
+                      // The first twist. Easiest: top + bottom (2 moves), which
+                      // is the wrong way round for the overview. Left + right
+                      // takes 4 moves.
+                      puzzle: {
+                        name: 'Wrong Way Round',
+                        size: 3,
+                        points: ['top', 'right', 'bottom', 'left'],
+                        blocked: [[2, 2]],
+                        cells: [
+                          { at: [0, 2], piece: 'straight-v' },
+                          { at: [2, 0], piece: 'straight-h' },
+                          { at: [1, 2], piece: 'straight-h' },
+                          { at: [0, 1], piece: 'straight-h' },
+                          { at: [2, 1], piece: 'straight-v' },
+                          { at: [1, 1], piece: 'straight-v' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [2, 2],
+                      id: 'c',
+                      // The straights sit one row too low. Left + right in 3
+                      // moves: the middle one left, then the two in row 2 up.
+                      puzzle: {
+                        name: 'Step Up',
+                        size: 3,
+                        points: ['top', 'left', 'right'],
+                        blocked: [],
+                        cells: [
+                          { at: [1, 1], piece: 'straight-h' },
+                          { at: [2, 1], piece: 'straight-h' },
+                          { at: [2, 2], piece: 'straight-h' },
+                          { at: [0, 1], piece: 'straight-v' },
+                          { at: [0, 2], piece: 'straight-v' },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                at: [2, 1],
+                id: 'mini-2',
+                puzzle: {
+                  name: 'Two Ways',
+                  size: 3,
+                  // The second overview comes in two shapes:
+                  //
+                  //   row 0:  .  |  .        | = a plain vertical
+                  //   row 1:  d  .  f        d, f = left + right
+                  //   row 2:  .  e  .        e = left + right (easy) or left + top
+                  //
+                  // Straight: e up, all of row 1 lit (left + right, 1 slide).
+                  // Corner: e up as a left + top corner and the path turns up
+                  // through the vertical to the top point (1 slide).
+                  points: ['left', 'right', 'top'],
+                  blocked: [],
+                  cells: [
+                    { at: [0, 1], piece: 'straight-v' },
+                    {
+                      at: [1, 0],
+                      id: 'd',
+                      // Warm-up: left + right in 2 moves.
+                      puzzle: {
+                        name: 'Open Row',
+                        size: 3,
+                        points: ['left', 'right'],
+                        blocked: [],
+                        cells: [
+                          { at: [1, 1], piece: 'straight-h' },
+                          { at: [1, 0], piece: 'straight-h' },
+                          { at: [2, 1], piece: 'straight-h' },
+                          { at: [0, 2], piece: 'straight-v' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [2, 1],
+                      id: 'e',
+                      // The shape changer. Easiest: left + right (2 moves).
+                      // Harder: left + top (4 moves), which layer 3 needs.
+                      puzzle: {
+                        name: 'Fork in the Road',
+                        size: 3,
+                        points: ['left', 'right', 'top'],
+                        blocked: [],
+                        cells: [
+                          { at: [2, 1], piece: 'straight-h' },
+                          { at: [0, 0], piece: 'corner-top-right' },
+                          { at: [0, 1], piece: 'corner-left-top' },
+                          { at: [0, 2], piece: 'corner-bottom-left' },
+                          { at: [1, 0], piece: 'straight-h' },
+                          { at: [2, 2], piece: 'straight-h' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [1, 2],
+                      id: 'f',
+                      // Left + right in 3 moves. It matters for the straight
+                      // shape only; the corner doesn't use it.
+                      puzzle: {
+                        name: 'Last Link',
+                        size: 3,
+                        points: ['left', 'right', 'top'],
+                        blocked: [],
+                        cells: [
+                          { at: [0, 2], piece: 'straight-h' },
+                          { at: [1, 1], piece: 'straight-h' },
+                          { at: [0, 1], piece: 'straight-h' },
+                          { at: [2, 0], piece: 'straight-v' },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+              {
+                at: [1, 2],
+                id: 'mini-3',
+                puzzle: {
+                  name: 'Upright',
+                  size: 3,
+                  // The third overview is a vertical: down the middle column.
+                  //
+                  //   row 0:  g  .  .        g = top + bottom
+                  //   row 1:  .  |  .        | = a plain vertical
+                  //   row 2:  .  .  h        h = top + bottom (easy: horizontal)
+                  //
+                  // Solution (2 slides): g right into [0, 1], h left into [2, 1].
+                  points: ['top', 'bottom'],
+                  blocked: [],
+                  cells: [
+                    { at: [1, 1], piece: 'straight-v' },
+                    {
+                      at: [0, 0],
+                      id: 'g',
+                      // Top + bottom in 3 moves.
+                      puzzle: {
+                        name: 'Straight Up',
+                        size: 3,
+                        points: ['top', 'bottom'],
+                        blocked: [[1, 0]],
+                        cells: [
+                          { at: [0, 1], piece: 'straight-v' },
+                          { at: [2, 0], piece: 'straight-v' },
+                          { at: [0, 0], piece: 'straight-v' },
+                          { at: [2, 2], piece: 'straight-h' },
+                          { at: [0, 2], piece: 'straight-h' },
+                        ],
+                      },
+                    },
+                    {
+                      at: [2, 2],
+                      id: 'h',
+                      // The twist again. Easiest: left + right (2 moves). The
+                      // overview needs top + bottom (4 moves).
+                      puzzle: {
+                        name: 'Stand Up',
+                        size: 3,
+                        points: ['top', 'right', 'bottom', 'left'],
+                        blocked: [],
+                        cells: [
+                          { at: [0, 0], piece: 'straight-v' },
+                          { at: [0, 1], piece: 'straight-v' },
+                          { at: [2, 2], piece: 'straight-v' },
+                          { at: [0, 2], piece: 'straight-h' },
+                          { at: [2, 1], piece: 'straight-h' },
+                          { at: [1, 0], piece: 'straight-h' },
+                        ],
+                      },
+                    },
+                  ],
+                },
+              },
+              { at: [2, 0], piece: 'corner-top-right' },
+            ],
+          },
+        },
+      ],
+    },
+  },
+  // ---------------------------------------------------------------------------
   // The 3x3 levels (milestone 13): the same rules and the same kind of level
   // as level 1, but every grid is 3x3 (`size: 3`): the sub-puzzles, the
   // overviews and layer 3. In a 3x3 grid the points sit in the middle cell of
@@ -673,7 +970,11 @@ window.Circuit.LEVELS = [
   // ---------------------------------------------------------------------------
   {
     id: 'mini-1',
-    set: '3x3',
+    // Archived 2026-12-04: the first Mini level (5 layers, all three types)
+    // moved out of the menu when `mini-basics` (above) replaced it. Its tests
+    // still run; delete it and tests/level-mini.test.js together if not needed.
+    set: 'mini-old',
+    hidden: true,
     firstPuzzle: 'a',
     puzzle: {
       name: 'Mini World',
@@ -1492,3 +1793,29 @@ window.Circuit.LEVELS = [
     },
   },
 ];
+
+// The Flow look prototype (milestone 20). Menu button: 'New look' (flow-juice):
+//   'flow-light' - the look, on a copy of the Rotation level (hidden, no menu button)
+//   'flow-juice' - the look plus a feel pass, on a copy of the 3x3 level (`mini-basics`)
+// A `look` makes the game draw in the new style (js/render.js, style.css); levels
+// without one keep today's art. In flow-light, layer 1 shows all three types:
+// slide pieces (most of them), rotation pieces, and one amber swap piece added to
+// `r2` (a decoy: nothing needs it).
+(function (C) {
+  function copyOf(baseId, tone) {
+    const copy = JSON.parse(JSON.stringify(C.LEVELS.find((l) => l.id === baseId)));
+    copy.id = 'flow-' + tone;
+    copy.set = 'flow-' + tone;
+    copy.look = 'flow-' + tone;
+    return copy;
+  }
+
+  const light = copyOf('rotation-1', 'light');
+  light.puzzle.name = 'Flow';
+  const r2 = light.puzzle.cells.find((cell) => cell.id === 'r2');
+  r2.puzzle.cells.push({ at: [2, 2], piece: 'corner-left-top', type: 'swap' });
+  light.hidden = true; // not in the menu any more (the 'New look' button is flow-juice); kept so it can come back
+  C.LEVELS.push(light);
+
+  C.LEVELS.push(copyOf('mini-basics', 'juice'));
+})(window.Circuit);

@@ -68,6 +68,11 @@
       seen = record.seen;
       joinedOf = record.joinedOf;
       game.lastZoom = null;
+      // The look of this level: 'flow-light' or 'flow-juice' (milestone 20), or
+      // none for today's art. render.js reads C.look, style.css reads data-look.
+      C.look = level.look || null;
+      if (C.look) document.body.dataset.look = C.look;
+      else document.body.removeAttribute('data-look');
       game.show(record.puzzle);
     },
 
@@ -187,7 +192,7 @@
   // Tapping or clicking the empty screen around the board zooms out, like
   // Esc (game.exit ignores it while zooming or when that layer isn't seen).
   gameEl.addEventListener('click', (e) => {
-    if (e.target === gameEl && bgTile && !game.inMenu) game.exit();
+    if ((e.target === gameEl || layerBar.contains(e.target)) && bgTile && !game.inMenu) game.exit(); // the empty screen or the layer indicator
   });
 
   // Puts the puzzle's name above the board and lights its layer in the
@@ -237,7 +242,9 @@
     const view = game.view;
     const ripple = view.rippleMs;
     setTimeout(() => { if (game.view === view) view.solveMoment(isReveal); }, Math.max(0, ripple - 120));
-    setTimeout(() => zoomOut(isReveal ? REVEAL_MS : ZOOM_MS, isReveal), ripple + (isReveal ? REVEAL_PAUSE_MS : RETURN_PAUSE_MS));
+    // Flow look: zoom out the moment the outline's two lines meet; otherwise pause after the ripple.
+    const leave = view.sweepMs || ripple + (isReveal ? REVEAL_PAUSE_MS : RETURN_PAUSE_MS);
+    setTimeout(() => zoomOut(isReveal ? REVEAL_MS : ZOOM_MS, isReveal), leave);
   }
 
   // Zooms from the puzzle on screen out to its parent (no checks).
@@ -278,7 +285,7 @@
     const withBackground = seen.has(parent);
     background.style.transition = 'none';
     if (withBackground) buildBackground(parent, tile); else clearBackground();
-    if (reveal) {
+    if (reveal && !C.look) { // (not in the Flow look: no circles)
       // A ring grows out from the tile that was just solved, across the new board.
       outer.ring(close.x + close.w / 2, close.y + close.h / 2, C.moveTypeOf(tile) || 'slide',
         { from: 30, to: 900, ms: ms * 0.9, width: 1.4 });
