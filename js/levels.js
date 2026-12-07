@@ -3156,3 +3156,244 @@ window.Circuit.LEVELS.push({
         turn(1, 1, 'tr')]),
   });
 })(window.Circuit);
+
+// The Colours level (menu button 'Colours', Flow look): tiles that change type.
+// A puzzle with two slide points and two swap (or rotate) points can be solved
+// either way, and its tile one layer up takes that colour and moves like it.
+// Every move can be undone, so going back in to change a tile never gets stuck.
+// All grids are 3x3, three layers. In the pictures: - | └ ┌ ┐ ┘ are pieces,
+// an "a" after one means amber (swaps), a "g" green (turns), otherwise it slides.
+//
+//   top     Spectrum          hue-2 jumps round as amber, is re-solved blue, hue-3 turns
+//   hue-1   Three Colours     each tile needs one particular colour (a amber, b green, c blue)
+//   hue-2   Change of Heart   solved amber first; solving it blue needs d to change colour
+//   hue-3   Turn, Then Go     solved green: g is turned while green, then re-solved blue
+window.Circuit.LEVELS.push({
+  id: 'colour-1',
+  set: 'colour',
+  look: 'flow-juice',
+  firstPuzzle: 'a',
+  puzzle: {
+    name: 'Spectrum',
+    size: 3,
+    // Slide points right and bottom. hue-2 (amber) swaps with hue-1, hue-1
+    // slides right, hue-2 swaps with hue-3, then with hue-1 again. Now it is at
+    // the bottom point: re-solve it blue (a right + bottom corner), and turn
+    // hue-3 once. 5 moves and 1 change of colour.
+    // There is a second way, also with 1 change: keep hue-2 blue, turn hue-3
+    // while green, then re-solve it blue.
+    //
+    //   row 0:  .  3  .        1 = hue-1, 2 = hue-2, 3 = hue-3
+    //   row 1:  .  .  1
+    //   row 2:  2  .  ┘
+    points: ['right', 'bottom'],
+    cells: [
+      { at: [2, 2], piece: 'corner-left-top' },
+      {
+        at: [1, 2],
+        id: 'hue-1',
+        puzzle: {
+          name: 'Three Colours',
+          size: 3,
+          // Slide points left and top. 4 moves: a (amber) swaps with c, then
+          // with b; b (green) turns; c (blue) slides left. A left + top corner.
+          //   row 0:  c  .  a
+          //   row 1:  b  #  .
+          //   row 2:  .  .  .
+          points: ['left', 'top'],
+          blocked: [[1, 1]],
+          cells: [
+            {
+              at: [0, 2],
+              id: 'a',
+              puzzle: {
+                name: 'Either Way',
+                size: 3,
+                // Amber points left and top (2 moves), blue points right and bottom (3).
+                //   row 0:  .  |a .
+                //   row 1:  .  -  .
+                //   row 2:  ┘a ┌  .
+                points: ['left', 'top', 'right', 'bottom'],
+                types: { left: 'swap', top: 'swap' },
+                cells: [
+                  { at: [2, 0], piece: 'corner-left-top', type: 'swap' },
+                  { at: [0, 1], piece: 'straight-v', type: 'swap' },
+                  { at: [2, 1], piece: 'corner-right-bottom' },
+                  { at: [1, 1], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [1, 0],
+              id: 'b',
+              puzzle: {
+                name: 'Turn or Slide',
+                size: 3,
+                // Green points top and right (2 moves), blue points bottom and left (3).
+                //   row 0:  .  .  |
+                //   row 1:  .  └g |g
+                //   row 2:  -  |  .
+                points: ['top', 'right', 'bottom', 'left'],
+                types: { top: 'rotate', right: 'rotate' },
+                cells: [
+                  { at: [0, 2], piece: 'straight-v' },
+                  { at: [2, 1], piece: 'straight-v' },
+                  { at: [2, 0], piece: 'straight-h' },
+                  { at: [1, 1], piece: 'corner-top-right', type: 'rotate' },
+                  { at: [1, 2], piece: 'straight-v', type: 'rotate' },
+                ],
+              },
+            },
+            {
+              at: [0, 0],
+              id: 'c',
+              puzzle: {
+                name: 'Two Roads',
+                size: 3,
+                // Blue points left and top (3 moves), amber points right and bottom (2).
+                //   row 0:  .  ┘a .
+                //   row 1:  .  |  -
+                //   row 2:  ┌a .  .
+                points: ['left', 'top', 'right', 'bottom'],
+                types: { right: 'swap', bottom: 'swap' },
+                cells: [
+                  { at: [1, 2], piece: 'straight-h' },
+                  { at: [1, 1], piece: 'straight-v' },
+                  { at: [2, 0], piece: 'corner-right-bottom', type: 'swap' },
+                  { at: [0, 1], piece: 'corner-left-top', type: 'swap' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        at: [2, 0],
+        id: 'hue-2',
+        puzzle: {
+          name: 'Change of Heart',
+          size: 3,
+          // Amber points left and top, blue points right and bottom.
+          // Amber, 3 moves: d (blue) slides left, e (amber) swaps with it, d
+          // slides left again.
+          // Blue, 3 moves and 1 change: d slides down, the amber straight swaps
+          // with it, d slides down into the middle, then d is re-solved amber (a
+          // right + bottom corner).
+          //   row 0:  .  |a .
+          //   row 1:  .  d  e
+          //   row 2:  .  .  .
+          points: ['left', 'top', 'right', 'bottom'],
+          types: { left: 'swap', top: 'swap' },
+          cells: [
+            { at: [0, 1], piece: 'straight-v', type: 'swap' },
+            {
+              at: [1, 1],
+              id: 'd',
+              puzzle: {
+                name: 'Fork',
+                size: 3,
+                // Blue points left and top (3 moves), amber points right and bottom (4).
+                //   row 0:  .  -a .
+                //   row 1:  |a .  ┌
+                //   row 2:  .  .  ┘
+                points: ['left', 'top', 'right', 'bottom'],
+                types: { right: 'swap', bottom: 'swap' },
+                cells: [
+                  { at: [1, 2], piece: 'corner-right-bottom' },
+                  { at: [1, 0], piece: 'straight-v', type: 'swap' },
+                  { at: [0, 1], piece: 'straight-h', type: 'swap' },
+                  { at: [2, 2], piece: 'corner-left-top' },
+                ],
+              },
+            },
+            {
+              at: [1, 2],
+              id: 'e',
+              puzzle: {
+                name: 'Crossing',
+                size: 3,
+                // Amber points left and right (4 moves), blue points top and bottom (3).
+                //   row 0:  -  .  |
+                //   row 1:  |  .  .
+                //   row 2:  -a -  |a
+                points: ['left', 'top', 'right', 'bottom'],
+                types: { left: 'swap', right: 'swap' },
+                cells: [
+                  { at: [2, 0], piece: 'straight-h', type: 'swap' },
+                  { at: [2, 1], piece: 'straight-h' },
+                  { at: [0, 0], piece: 'straight-h' },
+                  { at: [2, 2], piece: 'straight-v', type: 'swap' },
+                  { at: [1, 0], piece: 'straight-v' },
+                  { at: [0, 2], piece: 'straight-v' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        at: [0, 1],
+        id: 'hue-3',
+        puzzle: {
+          name: 'Turn, Then Go',
+          size: 3,
+          // Green points top and right, blue points bottom and left.
+          // Green, 3 moves and 1 change: f (blue) slides right, g (green) turns
+          // once, g is re-solved blue (it stays turned: now a top + right
+          // corner) and slides up. Blue, 5 slides with f and g both blue.
+          //   row 0:  f  .  ┐
+          //   row 1:  .  .  .
+          //   row 2:  .  ┐  g
+          points: ['top', 'right', 'bottom', 'left'],
+          types: { top: 'rotate', right: 'rotate' },
+          cells: [
+            { at: [2, 1], piece: 'corner-bottom-left' },
+            { at: [0, 2], piece: 'corner-bottom-left' },
+            {
+              at: [0, 0],
+              id: 'f',
+              puzzle: {
+                name: 'Spin Choice',
+                size: 3,
+                // Blue points top and right (2 moves), green points bottom and left (3).
+                //   row 0:  .  -g -
+                //   row 1:  -g └g .
+                //   row 2:  .  -g .
+                points: ['top', 'right', 'bottom', 'left'],
+                types: { bottom: 'rotate', left: 'rotate' },
+                cells: [
+                  { at: [1, 0], piece: 'straight-h', type: 'rotate' },
+                  { at: [0, 2], piece: 'straight-h' },
+                  { at: [2, 1], piece: 'straight-h', type: 'rotate' },
+                  { at: [1, 1], piece: 'corner-top-right', type: 'rotate' },
+                  { at: [0, 1], piece: 'straight-h', type: 'rotate' },
+                ],
+              },
+            },
+            {
+              at: [2, 2],
+              id: 'g',
+              puzzle: {
+                name: 'Back Again',
+                size: 3,
+                // Green points right and bottom (4 moves), blue points left and top (3).
+                //   row 0:  .  ┌  ┘
+                //   row 1:  ┐g .  .
+                //   row 2:  .  -  |
+                points: ['left', 'top', 'right', 'bottom'],
+                types: { right: 'rotate', bottom: 'rotate' },
+                cells: [
+                  { at: [1, 0], piece: 'corner-bottom-left', type: 'rotate' },
+                  { at: [2, 2], piece: 'straight-v' },
+                  { at: [2, 1], piece: 'straight-h' },
+                  { at: [0, 2], piece: 'corner-left-top' },
+                  { at: [0, 1], piece: 'corner-right-bottom' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+});

@@ -21,6 +21,11 @@
 //   ['carry', id, row, col]    - fetch the meta tile `id` from wherever it is (the
 //                                inventory or another puzzle), completing it first if
 //                                needed, and put it in (row, col) of this puzzle
+//   ['resolve', id, colour]    - go back into the tile `id` and solve it again so it
+//                                takes another colour: plays its second stored
+//                                solution, `id@colour` (from the start position)
+// A puzzle that can be solved in two colours has two solutions: `id` (played first)
+// and `id@colour`. Pressing C again while it is solved plays the other one.
 // `top` is the level's top layer. tests/debug.test.js checks that every
 // solution still works: if a level changes, update its solution here.
 window.Circuit = window.Circuit || {};
@@ -203,6 +208,30 @@ window.Circuit = window.Circuit || {};
       top: [['lift', 'key'], [1, 1, 'down'], [1, 0, 'down'], [4, 1, 'up'], [2, 3, 'down'], [1, 3, 'down'],
         ['carry', 'courier', 3, 2], ['carry', 'spare', 3, 0], [0, 2, 2, 4]],
     },
+    // The Colours level: tiles that change type. `id` is solved first (the colour the layer
+    // above starts with), `id@colour` is the other colour.
+    'colour-1': {
+      a: [[2, 0, 1, 1], [2, 0, 'up']],
+      'a@slide': [[0, 1, 2, 1], [1, 1, 'right'], [0, 1, 'down']],
+      b: [[0, 2, 'left'], [1, 2, 'turn']],
+      'b@slide': [[2, 0, 'up'], [1, 1, 'turn'], [1, 1, 'turn']],
+      c: [[2, 0, 1, 2], [2, 0, 'up'], [0, 1, 1, 1]],
+      'c@swap': [[2, 0, 1, 1], [2, 0, 'right']],
+      'hue-1': [[0, 2, 0, 0], [0, 0, 1, 0], [0, 0, 'turn'], [0, 2, 'left']],
+      d: [[1, 0, 0, 1], [2, 2, 'left'], [2, 1, 'up']],
+      'd@swap': [[0, 1, 1, 2], [0, 1, 'down'], [2, 2, 'left'], [1, 0, 2, 1]],
+      e: [[2, 0, 1, 0], [2, 1, 'up'], [2, 2, 0, 0], [2, 2, 'up']],
+      'e@slide': [[2, 2, 2, 1], [1, 0, 'right'], [0, 2, 'left']],
+      'hue-2': [[1, 1, 'left'], [1, 2, 1, 0], [1, 2, 'left']],
+      'hue-2@slide': [[1, 1, 'down'], [0, 1, 2, 1], [0, 1, 'down'], ['resolve', 'd', 'swap']],
+      f: [[0, 2, 'down'], [0, 1, 'turn']],
+      'f@rotate': [[2, 1, 'turn'], [1, 1, 'turn'], [1, 1, 'turn']],
+      g: [[2, 1, 'up'], [2, 2, 'left'], [1, 1, 'right'], [0, 1, 'down']],
+      'g@slide': [[1, 0, 'turn'], [0, 1, 'left'], [0, 2, 'left']],
+      'hue-3': [[0, 0, 'right'], [2, 2, 'turn'], ['resolve', 'g', 'slide'], [2, 2, 'up']],
+      'hue-3@slide': [['resolve', 'g', 'slide'], [0, 0, 'down'], [1, 0, 'down'], [0, 2, 'down'], [1, 2, 'left'], [1, 1, 'left']],
+      top: [[2, 0, 1, 2], [2, 0, 'right'], [1, 2, 0, 1], [0, 1, 2, 1], ['resolve', 'hue-2', 'slide'], [1, 2, 'turn']],
+    },
     // The 3-layer Rotation level. (Pieces only turn; one 'turn' is a quarter.)
     'rotation-2': {
       a1: [[1, 0, 'turn'], [1, 2, 'turn']],
@@ -324,6 +353,15 @@ window.Circuit = window.Circuit || {};
 
   // Plays one stored move. Returns false if it isn't allowed.
   function play(level, puzzle, move, starts) {
+    if (move[0] === 'resolve') {
+      const tile = puzzle.pieces.find((p) => p.tileId === move[1]);
+      if (!tile) return false;
+      // A turned tile stays turned: solve its puzzle facing the stored way, then turn it back.
+      const turns = tile.turns;
+      C.debugSolve(level, tile.puzzle, starts, move[2]);
+      while (tile.turns !== turns) C.turnPiece(tile);
+      return true;
+    }
     if (move[0] === 'lift') {
       const tile = puzzle.pieces.find((p) => p.tileId === move[1]);
       if (!tile) return true; // already gone: nothing to do
@@ -364,7 +402,8 @@ window.Circuit = window.Circuit || {};
   // Throws an error naming the puzzle if a stored solution doesn't work.
   //   level  - from C.loadLevel
   //   starts - from C.recordStarts
-  C.debugSolve = function (level, puzzle, starts) {
+  //   colour - optional: play the second solution `id@colour` instead
+  C.debugSolve = function (level, puzzle, starts, colour) {
     const solutions = C.DEBUG_SOLUTIONS[level.id] || {};
     const id = puzzle === level.root ? 'top' : level.tileOf.get(puzzle).tileId;
     // If this puzzle's tile has been turned, turn it back first, so the
@@ -377,7 +416,7 @@ window.Circuit = window.Circuit || {};
       C.debugSolve(level, p.puzzle, starts);
       p.visited = true;
     });
-    const moves = solutions[id];
+    const moves = solutions[colour ? id + '@' + colour : id];
     if (!moves) throw new Error('debug: no stored solution for puzzle "' + id + '"');
     moves.forEach((move, n) => {
       if (!play(level, puzzle, move, starts)) throw new Error('debug: move ' + (n + 1) + ' of puzzle "' + id + '" (' + JSON.stringify(move) + ') is not allowed');
@@ -396,11 +435,21 @@ window.Circuit = window.Circuit || {};
     original(set);
     if (!startsOf.has(game.level)) startsOf.set(game.level, C.recordStarts(game.level));
   };
+  // The colour of the second solution, if the puzzle is solved right now but not
+  // in that colour: pressing C then re-solves it, as a player would.
+  function otherColour(level, puzzle) {
+    const id = puzzle === level.root ? 'top' : level.tileOf.get(puzzle).tileId;
+    const second = Object.keys(C.DEBUG_SOLUTIONS[level.id] || {}).find((k) => k.startsWith(id + '@'));
+    if (!second) return undefined;
+    const colour = second.split('@')[1];
+    const now = C.getConnections(puzzle).valid;
+    return now.length && !now.some((n) => n.type === colour) ? colour : undefined;
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'c' && e.key !== 'C') return;
     if (game.busy || game.inMenu || e.ctrlKey || e.metaKey || e.altKey) return;
     try {
-      C.debugSolve(game.level, game.puzzle, startsOf.get(game.level));
+      C.debugSolve(game.level, game.puzzle, startsOf.get(game.level), otherColour(game.level, game.puzzle));
     } catch (err) {
       console.error(err.message);
     }

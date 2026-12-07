@@ -113,6 +113,8 @@ window.Circuit = window.Circuit || {};
       { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
       // The Rotation level, drawn in the new look.
       { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look', open: true },
+      // Tiles that change type: connect one colour or the other inside a tile (level colour-1).
+      { set: 'colour', label: started.has('colour') ? 'Continue' : 'Colours', note: 'Tiles change type', open: true },
       // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).
       { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)', open: true },
       // The one button for levels made in the level editor (editor.html): it plays the level

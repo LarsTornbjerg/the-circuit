@@ -45,6 +45,7 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `tests/level-rotation-3.test.js` - the Rotation level `rotation-2` (menu button Rotation): three layers of rotation-only 3x3 puzzles; tries every way to turn each puzzle, checks shapes and fewest turns and that the two twist tiles are needed (`node tests/level-rotation-3.test.js`); run after changing `js/levels.js`, `js/debug.js` or `js/puzzle.js`
 - `tests/level-flow.test.js` - the Flow look levels: `flow-light` and `flow-juice` load with their `look`, pressing C solves both, `flow-juice` has the same puzzles as `mini-basics`, and level 1 has no look (`node tests/level-flow.test.js`); run after changing `js/levels.js`, `js/loader.js` or `js/debug.js`
 - `tests/level-rotation.test.js` - the old test level `rotation-1` (no menu button): every grid 3x3, fewest moves and turns per puzzle, and that the overview needs its tiles turned (`node tests/level-rotation.test.js`); run after changing `js/levels.js` or `js/puzzle.js`
+- `tests/level-colours.test.js` - the Colours level `colour-1` (menu button Colours), built on tiles changing type: fewest moves for both colours of each puzzle, and (with its own search that can re-solve tiles) that the overviews and the top need a certain colour or a change of colour (`node tests/level-colours.test.js`); run after changing `js/levels.js`, `js/debug.js` or `js/puzzle.js`
 - `tests/check.js` - the shared `check()` / `finish()` helper every test file uses
 - `tests/level.test.js` - level 1's design: fewest moves per puzzle, the twist tiles (`h`, `m`, `q`) and that layer 3 needs a swap with `overview-1` (`node tests/level.test.js`, about 50 s); run after changing `js/levels.js` or `js/puzzle.js`
 - `tests/search.js` - shared search used by the helper and `level.test.js`: `search()` finds the fewest slides and swaps to each shape; `couldEverConnect()` checks whether some pieces could ever connect a puzzle, ignoring how they move
@@ -142,6 +143,12 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Fixed: entering a turned tile no longer auto-returns at once (`C.forgetTurned`, `game.turned`).
   - The Rotation menu button opens `rotation-2` (end of `js/levels.js`), in the `flow-juice` look: three layers, all 3x3, only rotation pieces and green points. Overviews `spin` (`a1`-`a3`), `detours` (`b1`-`b3`), `switchback` (`c1`-`c3`); twist tiles `b3` and `c1`; the game opens on `a1`. `rotation-1` is now set `rotation-old`, hidden.
   - Known: the design counts treat a drag as one move per piece, while `tests/search.js` and the debug solutions still count clockwise quarter turns. Rotation puzzles are mostly route tracing; names are placeholders.
+
+- Colours level (approved 2026-12-07, not a numbered milestone). The menu button **Colours** opens `colour-1` (set `'colour'`, `flow-juice` look): all 3x3, three layers, built on tiles taking the colour of whatever is connected inside them.
+  - Layer 1 puzzles `a`-`g` each have four points in two colours, so they can be solved either way. Overviews: `hue-1` (choose each tile's colour once), `hue-2` (amber first; blue needs `d` re-solved), `hue-3` (turn `g` while green, then re-solve it blue). The top needs one change of colour and has two solutions. Layouts are in the comments in `js/levels.js`.
+  - Two colours of one tile must never connect at once (it would just slide): corner pairs need puzzles of 5 pieces or fewer (tested).
+  - Debug: a puzzle's second solution is `id@colour`, `['resolve', id, colour]` re-solves a tile inside a stored solution, and pressing C again on a solved two-colour puzzle solves it the other way.
+  - Known and accepted: from outside, a tile's unused connectors don't show their colour; joined shapes with mixed colours look busy; placeholder names.
 
 ## Working with the owner
 
