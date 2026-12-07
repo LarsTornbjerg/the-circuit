@@ -139,11 +139,16 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 
 ## Working with the owner
 
+**Whenever the owner explains a feature or change** (every time, big or small), first summarize how you understand it and ask about anything where you would be making an assumption. Wait for the answers before building. If nothing is assumed, say so.
+
 Every milestone or feature follows these steps:
 
-1. **Plan:** before building, list every step planned for the milestone.
-2. **Same session, same preview:** build in the current session (don't start new sessions) and use the existing preview at http://localhost:5173. Start `node dev-server.js` only if nothing is running on that port, and never on a different port.
-3. **Test:** run all tests in `tests/` and add tests for new logic.
-4. **Summary:** after implementing, give a short summary of what was done, and clearly highlight anything not described in the Game Design Document or that needs more detail.
-5. **Review:** always ask the owner to review the game in the browser and whether anything needs adjusting. Make the adjustments before calling the milestone done.
-6. **Records:** once the owner is happy, tick the milestone in the Milestone Plan, update its progress bar and notes, and update the Progress section here.
+1. **Understand:** summarize the feature and ask your questions (see above).
+2. **Plan:** before building, list every step planned for the milestone.
+3. **Branch:** create a git branch for the milestone or feature from an up-to-date `main` (for example `milestone-21-finale`) and commit to it. `main` is what is live on GitHub Pages, so it only holds approved work. Tiny fixes (a typo, one colour) may go straight to `main`.
+4. **Same session, same preview:** build in the current session (don't start new sessions) and use the existing preview at http://localhost:5173. Start `node dev-server.js` only if nothing is running on that port, and never on a different port.
+5. **Test:** run all tests in `tests/` and add tests for new logic.
+6. **Summary:** after implementing, give a short summary of what was done, and clearly highlight anything not described in the Game Design Document or that needs more detail.
+7. **Review:** always ask the owner to review the game in the browser and whether anything needs adjusting. Make the adjustments before calling the milestone done.
+8. **Records:** once the owner is happy, tick the milestone in the Milestone Plan, update its Progress line and notes, and update the Progress section here.
+9. **Merge:** merge the branch into `main`. Ask before pushing, since a push puts it live.
