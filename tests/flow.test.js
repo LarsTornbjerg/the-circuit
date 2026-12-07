@@ -99,39 +99,54 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
 {
   delete C.MY_LEVEL; // nothing saved in the editor yet
   const fresh = C.menuItems(new Set());
-  check('the menu has these level sets (no Play and no Rotation button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'meta', 'mine']);
-  check('before starting, the buttons read Mini, New look, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Meta', 'My level']);
-  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, false]);
+  check('the menu has these level sets (no Play button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'rotation', 'meta', 'mine']);
+  check('before starting, the buttons read Mini, New look, Rotation, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Rotation', 'Meta', 'My level']);
+  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, true, false]);
   check('after starting Mini, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Meta', 'My level']);
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Rotation', 'Meta', 'My level']);
   check('after starting the New look level, only that button reads Continue',
-    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Meta', 'My level']);
+    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Rotation', 'Meta', 'My level']);
   C.MY_LEVEL = { id: 'x', set: 'x' };
   check('with a saved level, My level can be chosen', C.menuItems(new Set()).pop().open, true);
-  check('after starting all four, all read Continue',
-    C.menuItems(new Set(['3x3', 'flow-juice', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue']);
+  check('after starting all five, all read Continue',
+    C.menuItems(new Set(['3x3', 'flow-juice', 'rotation', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue', 'Continue']);
   delete C.MY_LEVEL;
 }
 
-// What a tap does (C.tapAction).
+// What a tap does (C.tapAction): rotation happens by dragging, never by tapping.
 {
   const ROW = [0, 1, 2, 3, 4].map((col) => ({ at: [2, col], piece: 'straight-h' }));
-  const tile = (types) => ({ at: [0, 0], id: 't', puzzle: { points: ['left', 'right'], types, cells: ROW } });
   const o = C.createPuzzle({ points: ['left', 'right'], cells: [
-    { ...tile({ left: 'rotate', right: 'rotate' }), at: [0, 0], id: 'rot' },
-    { ...tile({}), at: [0, 1], id: 'slide' },
+    { at: [0, 0], id: 'rot', puzzle: { points: ['left', 'right'], types: { left: 'rotate', right: 'rotate' }, cells: ROW } },
     { at: [4, 0], piece: 'straight-h', type: 'rotate' },
-    { at: [4, 1], piece: 'straight-h' },
   ] });
-  const [rot, slide] = [o.cells[0][0], o.cells[0][1]];
-  check('tapping an unvisited rotation tile enters it (it has no type yet)', C.tapAction(o, rot), 'enter');
+  const rot = o.cells[0][0];
+  check('tapping an unvisited tile enters it', C.tapAction(rot), 'enter');
   rot.visited = true;
-  slide.visited = true;
-  check('tapping a powered rotation tile turns it', C.tapAction(o, rot), 'rotate');
-  check('tapping a sliding tile enters it', C.tapAction(o, slide), 'enter');
-  check('tapping a rotation piece turns it', C.tapAction(o, o.cells[4][0]), 'rotate');
-  check('tapping any other piece does nothing', C.tapAction(o, o.cells[4][1]), null);
-  check('tapping an empty cell does nothing', C.tapAction(o, null), null);
+  check('tapping a powered rotation tile enters it too', C.tapAction(rot), 'enter');
+  check('tapping a rotation piece does nothing', C.tapAction(o.cells[4][0]), null);
+  check('tapping an empty cell does nothing', C.tapAction(null), null);
+}
+// The rotation dial.
+check('a small move clockwise', C.angleStep(10, 30), 20);
+check('a small move anticlockwise', C.angleStep(30, 10), -20);
+check('passing 180 degrees goes the short way', C.angleStep(170, -170), 20);
+check('passing -180 degrees goes the short way', C.angleStep(-170, 170), -20);
+check('less than half a quarter snaps back', C.snapAngle(40), { turns: 0, offset: 40 });
+check('more than half a quarter turns once', C.snapAngle(50), { turns: 1, offset: -40 });
+check('half way round turns twice', C.snapAngle(185), { turns: 2, offset: 5 });
+check('a quarter anticlockwise is three turns clockwise', C.snapAngle(-95), { turns: 3, offset: -5 });
+check('a full circle is no turn', C.snapAngle(362), { turns: 0, offset: 2 });
+// Turning a tile: the points remembered for the puzzles inside it are forgotten.
+{
+  const o = C.createPuzzle({ points: ['left'], cells: [
+    { at: [0, 0], id: 'a', puzzle: { points: ['left'], cells: [{ at: [0, 0], id: 'b', puzzle: { points: ['left'], cells: [] } }] } },
+  ] });
+  const a = o.cells[0][0].puzzle;
+  const b = a.cells[0][0].puzzle;
+  const joinedOf = new Map([[o, ['left']], [a, ['left']], [b, ['left']]]);
+  C.forgetTurned(joinedOf, a);
+  check('the turned puzzle and those inside it are forgotten, not the one around it', [joinedOf.has(o), joinedOf.has(a), joinedOf.has(b)], [true, false, false]);
 }
 // Every menu button has a level in js/levels.js.
 {

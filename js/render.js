@@ -12,7 +12,7 @@ window.Circuit = window.Circuit || {};
   const MID = CELL / 2;
   // Timings of the feel effects, in milliseconds (milestone 19). Tweak these.
   const SWAP_MS = 300; // how long a swap takes
-  const TURN_MS = 250; // how long a quarter turn takes
+  const SNAP_MS = 220; // settling into a quarter turn after a turning drag
   const RETRACT_MS = 220; // the swap line running back after a miss
   const NUDGE_MS = 280; // a blocked piece pushing against the wall
   const NUDGE_PX = 9; // how far it pushes
@@ -704,6 +704,13 @@ window.Circuit = window.Circuit || {};
     swapLayer.style.display = 'none';
     let swapTarget = null; // the piece or tile lit up as the target right now
 
+    // The turn line: from the middle of a piece being turned to the pointer.
+    const turnLayer = el('g', { class: 'turn-line-layer' }, root);
+    const turnLine = el('line', { class: 'turn-line' }, turnLayer);
+    turnLayer.style.display = 'none';
+    let turnLineRun = 0; // a new line stops the one that is retracting
+    let turning = null; // the piece or tile in the player's hand right now
+
     function place(piece) {
       nodes.get(piece.id).outer.style.transform = `translate(${piece.col * CELL}px, ${piece.row * CELL}px)`;
     }
@@ -997,6 +1004,7 @@ window.Circuit = window.Circuit || {};
             const toEdge = []; // the joined sides that face a connection point on the board's outline
             const allPiece = []; // every joined side that has a piece beside it
             const melted = C.openingsOf(piece).filter((side) => {
+              if (piece === turning) return false; // in the player's hand: it stands on its own
               const d = C.DIRS[DIR[side]];
               const row = piece.row + d.dr;
               const col = piece.col + d.dc;
@@ -1008,7 +1016,7 @@ window.Circuit = window.Circuit || {};
                 return toPoint;
               }
               const other = puzzle.cells[row][col];
-              const joined = other && C.openingsOf(other).includes(OPP[side]);
+              const joined = other && other !== turning && C.openingsOf(other).includes(OPP[side]);
               if (joined) allPiece.push(side);
               return joined;
             });
@@ -1248,24 +1256,66 @@ window.Circuit = window.Circuit || {};
         };
       },
 
-      // Call right after turning a piece or tile and calling update(): the
-      // piece is already drawn turned, so it starts a quarter turn back
-      // (anticlockwise) and spins clockwise into place, a little past 90
-      // degrees before it settles, with a green ring from the middle of the
-      // cell. A turning tile also brightens its miniature, since its whole
-      // inside turned too. It spins around the exact centre of its cell.
-      turnAnimation(piece) {
+      // The player starts turning a piece or tile: in the Flow look it comes
+      // loose from the neighbours it had melted into.
+      turnStart(piece) {
+        turning = piece;
+        if (flow()) api.update();
+      },
+
+      // The player has let go (or the drag was cancelled): the line runs back to
+      // the middle of the cell. Call update() afterwards, so the piece melts
+      // into its neighbours again.
+      turnEnd() {
+        turning = null;
+        const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((k) => +turnLine.getAttribute(k));
+        const run = ++turnLineRun;
+        C.animate(RETRACT_MS, (t) => {
+          if (run !== turnLineRun) return;
+          const e = C.ease(t);
+          turnLine.setAttribute('x2', x2 + (x1 - x2) * e);
+          turnLine.setAttribute('y2', y2 + (y1 - y2) * e);
+          turnLayer.style.opacity = 1 - e;
+          if (t === 1) turnLayer.style.display = 'none';
+        });
+      },
+
+      // While the player turns a piece or tile: draws it `angle` degrees from
+      // how it sits now, spun around the exact centre of its cell, with a line
+      // to the pointer at (x, y). It is lifted above its neighbours, since its
+      // corners reach over them.
+      turnDrag(piece, angle, x, y) {
+        turnLineRun++;
+        turnLayer.style.display = '';
+        turnLayer.style.opacity = '';
+        turnLine.setAttribute('x1', piece.col * CELL + MID);
+        turnLine.setAttribute('y1', piece.row * CELL + MID);
+        turnLine.setAttribute('x2', x);
+        turnLine.setAttribute('y2', y);
         const node = nodes.get(piece.id);
-        const cx = piece.col * CELL + MID;
-        const cy = piece.row * CELL + MID;
-        view.ring(cx, cy, 'rotate', { from: 14, to: 52, ms: 380 });
-        if (piece.puzzle) {
-          node.outer.classList.add('flash');
-          setTimeout(() => node.outer.classList.remove('flash'), TURN_MS + 150);
+        node.turnId = (node.turnId || 0) + 1; // stops a snap that is still running
+        if (pieceLayer.lastChild !== node.outer) pieceLayer.appendChild(node.outer);
+        node.turn.setAttribute('transform', 'rotate(' + angle + ' ' + MID + ' ' + MID + ')');
+      },
+
+      // The player let go: the piece swings from `offset` degrees into its
+      // resting place, a little past it before it settles. Call it after the
+      // model has turned and update() has drawn the new orientation.
+      //   turned - it really turned: a green ring from the middle of the cell,
+      //            and a turned tile brightens its miniature (its whole inside
+      //            turned too)
+      snapTurn(piece, offset, turned) {
+        const node = nodes.get(piece.id);
+        const id = (node.turnId = (node.turnId || 0) + 1);
+        if (turned) {
+          view.ring(piece.col * CELL + MID, piece.row * CELL + MID, 'rotate', { from: 14, to: 52, ms: 380 });
+          if (piece.puzzle) flash(node.outer, 'flash', SNAP_MS + 150);
         }
-        C.animate(TURN_MS, (t) => {
-          const angle = -90 * (1 - C.easeOutBack(t, 1.2));
-          node.turn.setAttribute('transform', t < 1 ? 'rotate(' + angle + ' ' + MID + ' ' + MID + ')' : '');
+        const draw = (angle) => node.turn.setAttribute('transform', angle ? 'rotate(' + angle + ' ' + MID + ' ' + MID + ')' : '');
+        draw(offset); // straight away, so the new drawing never shows at the old angle
+        C.animate(SNAP_MS, (t) => {
+          if (node.turnId !== id) return;
+          draw(t < 1 ? offset * (1 - C.easeOutBack(t, 1.2)) : 0);
         });
       },
 

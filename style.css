@@ -295,12 +295,6 @@ body {
   cursor: grab;
 }
 
-/* Rotation pieces and tiles turn when clicked and never move, so they get a
-   pointer, not a grab hand. */
-.piece.active.rotate {
-  cursor: pointer;
-}
-
 @media (hover: hover) {
   .piece.active:not(.tile):hover .piece-base {
     stroke: rgba(var(--move-rgb), 0.6);
@@ -823,6 +817,20 @@ body {
 
 .swap-line-layer.on-target .swap-end {
   opacity: 1;
+}
+
+/* The line from a piece being turned to the pointer: like the swap line, in
+   the rotation colour and with no dot at the end. */
+.turn-line-layer {
+  pointer-events: none;
+}
+
+.turn-line {
+  stroke: var(--rotate);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 8 8;
+  opacity: 0.8;
 }
 
 /* The piece or tile the line starts from, and the legal target under the pointer */

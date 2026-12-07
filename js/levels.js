@@ -2149,12 +2149,15 @@ window.Circuit.LEVELS = [
     },
   },
   {
-    // A small level to try rotation (the menu's Rotation button, milestone 17).
+    // A small level to try rotation (milestone 17). No menu button any more:
+    // the Rotation button opens `rotation-2` at the end of this file.
     // Two layers, every grid 3x3. Every sub-puzzle has rotate (green) points,
-    // so every tile here is a rotation tile once solved: tap it to turn it,
-    // scroll up over it or long-press it to go inside.
+    // so every tile here is a rotation tile once solved: drag it to turn it,
+    // tap it to go inside.
     id: 'rotation-1',
-    set: 'rotation',
+    set: 'rotation-old',
+    hidden: true,
+    look: 'flow-juice', // drawn like the New look level
     firstPuzzle: 'r1',
     puzzle: {
       name: 'Rotation',
@@ -3069,4 +3072,87 @@ window.Circuit.LEVELS.push({
       { at: [2, 3], id: 'workshop', puzzle: workshop },
     ],
   };
+})(window.Circuit);
+
+// The Rotation level (menu button 'Rotation'): three layers, every grid 3x3,
+// in the Flow look. Only rotation: every piece turns, every point is green, so
+// every solved tile is a rotation tile. Nothing slides or swaps.
+//
+//   layer 3  top          Rotation    needs all three overviews, each turned
+//   layer 2  spin         Spin        turning only: a1, a2, a3
+//   layer 2  detours      Detours     decoys, and b3 must be re-solved as a corner
+//   layer 2  switchback   Switchback  long routes, and c1 must be re-solved as a straight
+//
+// Shapes in the code below: h, v = straights; tr, rb, bl, lt = corners, named
+// by the two sides they open to (top, right, bottom, left).
+(function (C) {
+  const SHAPE = { h: 'straight-h', v: 'straight-v', tr: 'corner-top-right', rb: 'corner-right-bottom', bl: 'corner-bottom-left', lt: 'corner-left-top' };
+  const turn = (row, col, shape) => ({ at: [row, col], piece: SHAPE[shape], type: 'rotate' }); // a rotation piece
+  const tile = (row, col, id, puzzle) => ({ at: [row, col], id, puzzle });
+  // A 3x3 puzzle with green points.
+  const puzzle = (name, points, cells, blocked) => ({
+    name,
+    size: 3,
+    points,
+    types: Object.fromEntries(points.map((side) => [side, 'rotate'])),
+    blocked: blocked || [],
+    cells,
+  });
+
+  // ---- Spin: turning only ----
+  // a1: a straight. Turn the two ends of the middle row (2 turns).
+  const a1 = puzzle('First Turn', ['left', 'right'], [turn(1, 0, 'v'), turn(1, 1, 'h'), turn(1, 2, 'v')]);
+  // a2: a left + top corner (2 turns).
+  const a2 = puzzle('Round the Bend', ['left', 'top'], [turn(1, 0, 'v'), turn(1, 1, 'rb'), turn(0, 1, 'v')]);
+  // a3: a vertical, the long way round the blocked middle (3 turns).
+  const a3 = puzzle('The Long Way', ['top', 'bottom'],
+    [turn(0, 1, 'tr'), turn(0, 0, 'rb'), turn(1, 0, 'h'), turn(2, 0, 'lt'), turn(2, 1, 'bl')], [[1, 1]]);
+  // A right + bottom corner: all three tiles have to be turned.
+  const spin = puzzle('Spin', ['right', 'bottom'], [tile(2, 1, 'a1', a1), tile(1, 1, 'a2', a2), tile(1, 2, 'a3', a3)]);
+
+  // ---- Detours: decoys and the first re-solve ----
+  // b1: a straight, but the route bends over the top (4 turns). Two decoys.
+  const b1 = puzzle('Over the Top', ['left', 'right'],
+    [turn(1, 0, 'rb'), turn(0, 0, 'rb'), turn(0, 1, 'tr'), turn(1, 1, 'lt'), turn(1, 2, 'v'), turn(2, 0, 'bl'), turn(0, 2, 'v')]);
+  // b2: a left + bottom corner round the right side (4 turns). Two decoys.
+  const b2 = puzzle('Wrong Turns', ['left', 'bottom'],
+    [turn(1, 0, 'v'), turn(1, 1, 'h'), turn(1, 2, 'tr'), turn(2, 2, 'rb'), turn(2, 1, 'lt'), turn(0, 1, 'rb'), turn(2, 0, 'tr')]);
+  // b3 (twist): a vertical is 1 turn away (round the left), but Detours needs
+  // the top + right corner (3 turns).
+  const b3 = puzzle('Two Ways', ['top', 'right', 'bottom'],
+    [turn(0, 1, 'lt'), turn(0, 0, 'rb'), turn(1, 0, 'h'), turn(2, 0, 'tr'), turn(2, 1, 'bl'), turn(0, 2, 'tr'), turn(1, 2, 'bl')], [[1, 1]]);
+  // A vertical, winding: b1, a corner, b2, a corner, b3. Two decoys.
+  const detours = puzzle('Detours', ['top', 'bottom'],
+    [tile(0, 1, 'b1', b1), turn(1, 1, 'rb'), tile(1, 0, 'b2', b2), turn(2, 0, 'bl'), tile(2, 1, 'b3', b3), turn(0, 0, 'tr'), turn(2, 2, 'h')]);
+
+  // ---- Switchback: long routes and the second re-solve ----
+  // c1 (twist): a top + left corner is 1 turn away, but Switchback needs the
+  // vertical, the long way round the right side (5 turns).
+  const c1 = puzzle('Bend or Bar', ['top', 'bottom', 'left'],
+    [turn(0, 1, 'lt'), turn(0, 0, 'rb'), turn(1, 0, 'tr'), turn(0, 2, 'tr'), turn(1, 2, 'h'), turn(2, 2, 'rb'), turn(2, 1, 'bl')], [[1, 1]]);
+  // c2: a straight that zigzags through every row (5 turns). Two decoys.
+  const c2 = puzzle('Zigzag', ['left', 'right'],
+    [turn(1, 2, 'bl'), turn(2, 2, 'lt'), turn(2, 1, 'rb'), turn(1, 1, 'h'), turn(0, 1, 'tr'), turn(0, 0, 'rb'), turn(1, 0, 'tr'),
+      turn(0, 2, 'rb'), turn(2, 0, 'h')]);
+  // c3: a top + right corner all the way round the edge (6 turns). One decoy.
+  const c3 = puzzle('Horseshoe', ['top', 'right'],
+    [turn(0, 1, 'tr'), turn(0, 0, 'rb'), turn(1, 0, 'h'), turn(2, 0, 'bl'), turn(2, 1, 'v'), turn(2, 2, 'tr'), turn(1, 2, 'lt'),
+      turn(1, 1, 'bl')]);
+  // A left + bottom corner: all the way round the board. One decoy in the middle.
+  const switchback = puzzle('Switchback', ['left', 'bottom'],
+    [tile(1, 0, 'c3', c3), turn(0, 0, 'lt'), tile(0, 1, 'c1', c1), turn(0, 2, 'tr'), tile(1, 2, 'c2', c2), turn(2, 2, 'rb'), turn(2, 1, 'tr'),
+      turn(1, 1, 'bl')]);
+
+  // ---- The top ----
+  // A row can't be used (the middle only holds a decoy): the route goes over
+  // the top. Spin and Switchback turn half round, Detours a quarter.
+  C.LEVELS.push({
+    id: 'rotation-2',
+    set: 'rotation',
+    look: 'flow-juice',
+    firstPuzzle: 'a1',
+    puzzle: puzzle('Rotation', ['left', 'right'],
+      [tile(1, 0, 'spin', spin), turn(0, 0, 'tr'), tile(0, 1, 'detours', detours), turn(0, 2, 'lt'), tile(1, 2, 'switchback', switchback),
+        turn(1, 1, 'tr')]),
+  });
 })(window.Circuit);
