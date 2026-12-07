@@ -18,6 +18,16 @@ window.Circuit = window.Circuit || {};
     return hasParent && after.solved && !sameSides(before, after.joinedPoints);
   };
 
+  // Turning a tile turns every puzzle inside it, so the joined points the game
+  // remembers for them are on the wrong sides. Forget them: such a puzzle then
+  // counts as unchanged the next time it is entered (no move was made in it).
+  //   joinedOf - Map(puzzle -> joined points when last checked)
+  //   puzzle   - the turned tile's puzzle
+  C.forgetTurned = function (joinedOf, puzzle) {
+    joinedOf.delete(puzzle);
+    puzzle.pieces.forEach((p) => { if (p.puzzle) C.forgetTurned(joinedOf, p.puzzle); });
+  };
+
   // Each layer is hidden until its reveal: the player can only zoom out to a
   // puzzle they have already seen. Before the first solve, Esc, the scroll
   // wheel and pinch can't leave the first puzzle; before the first overview is
@@ -59,20 +69,34 @@ window.Circuit = window.Circuit || {};
   };
 
   // What a tap (or click) on a cell does:
-  //   'rotate' - a rotation piece, or a powered rotation tile: it turns
-  //   'enter'  - any other tile: zoom into it (a rotation tile is entered
-  //              by scrolling up over it or a long press instead)
-  //   null     - an empty cell or any other piece: nothing
-  C.tapAction = function (puzzle, piece) {
-    if (!piece) return null;
-    if (C.canRotate(puzzle, piece)) return 'rotate';
-    return piece.puzzle ? 'enter' : null;
+  //   'enter' - a tile: zoom into it
+  //   null    - an empty cell or a piece: nothing (rotation is done by dragging)
+  C.tapAction = function (piece) {
+    return piece && piece.puzzle ? 'enter' : null;
+  };
+
+  // ---- The rotation dial (drag to turn) ----
+  // Angles are in degrees and grow clockwise on screen.
+
+  // The shortest way round from angle `from` to angle `to`: -180 to 180. Adding
+  // these up as the pointer circles gives how far it has turned, past 180 too.
+  C.angleStep = function (from, to) {
+    return ((((to - from) % 360) + 540) % 360) - 180;
+  };
+
+  // Where a drag of `angle` degrees ends up when it is let go:
+  //   turns  - clockwise quarter turns to make (0 to 3)
+  //   offset - how far the drawing still is from that quarter turn
+  C.snapAngle = function (angle) {
+    const quarters = Math.round(angle / 90);
+    return { turns: ((quarters % 4) + 4) % 4, offset: angle - quarters * 90 };
   };
 
   // The main menu's buttons, one per level set, top to bottom:
   //   (the 5x5 'Play' button is off the menu for now; level 1 is still in js/levels.js)
   //   '3x3'        - the same kind of level with every grid 3x3 (milestone 13)
   //   'flow-juice' - the Flow look prototype (milestone 20)
+  //   'rotation'   - the Rotation level, in the Flow look
   //   'meta'       - the meta tile prototype
   //   'mine'       - My level: the level last saved in the level editor (js/custom-levels.js)
   // Once the player has started a set, its button reads "Continue": going
@@ -85,9 +109,10 @@ window.Circuit = window.Circuit || {};
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
       // Milestone 20 prototype: the Flow look (with its feel pass) on a copy of the 3x3 level.
       // The look is only drawn for levels with a `look`, so the buttons above keep today's art.
-      // (The Rotation level `rotation-1` and the earlier 'flow-light' level are still in js/levels.js,
-      // without a menu button.)
+      // (The earlier 'flow-light' level is still in js/levels.js, without a menu button.)
       { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
+      // The Rotation level, drawn in the new look.
+      { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look', open: true },
       // Tiles that change type: connect one colour or the other inside a tile (level colour-1).
       { set: 'colour', label: started.has('colour') ? 'Continue' : 'Colours', note: 'Tiles change type', open: true },
       // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).

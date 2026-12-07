@@ -22,9 +22,9 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `js/levels.js` - level data (`C.LEVELS`, an array of levels in the design doc's nested format; each level names its menu `set`, `'5x5'` or `'3x3'`)
 - `js/loader.js` - level loader: `C.loadLevel(level)` returns `{ id, root, puzzles, tileOf, parentOf, layers, layerOf, first }` and throws a clear error on bad data
 - `js/camera.js` - zoom camera math (no drawing): `C.cameraAt`, `C.ease`, `C.fitInto`, and the feel easings `C.easeOutBack` and `C.zoomK` (pull-back, overshoot and the reveal's slow-motion dip)
-- `js/flow.js` - game flow rules (no drawing): `C.shouldAutoReturn`, `C.canExit`, `C.shownLayers`, `C.showIndicator`, `C.wheelZoom`, and the menu's `C.menuItems`, `C.canOpenMenu`
+- `js/flow.js` - game flow rules (no drawing): `C.shouldAutoReturn`, `C.canExit`, `C.shownLayers`, `C.showIndicator`, `C.wheelZoom`, the menu's `C.menuItems`, `C.canOpenMenu`, what a tap does (`C.tapAction`), the rotation dial (`C.angleStep`, `C.snapAngle`) and `C.forgetTurned`
 - `js/render.js` - SVG drawing; each puzzle draws into its own layer group, and the camera is the viewBox. Also the layer indicator (`C.drawLayers`) and the feel effects (milestone 19): per-piece effects (`tweenFx`), `view.ring`, the power-up ripple, drain flicker and pad pops inside `view.update(hint)`, `view.solveMoment`, the tile cue, `view.snapshot()`. Timings are constants at the top of the file
-- `js/input.js` - mouse and touch input (drag to move; tap or wheel up to enter a tile; Esc, wheel down or pinch to zoom out)
+- `js/input.js` - mouse and touch input (drag to move or to turn; tap or wheel up to enter a tile; Esc, wheel down or pinch to zoom out)
 - `js/main.js` - level sets (`game.play(set)`, each set resumes where it was left), layer switching (`game.enter` / `game.exit`, the `zoom()` animation, auto-return), the puzzle name (`#title`) and the layer indicator (`#layers`)
 - `js/menu.js` - the main menu (`#menu`) and the top-left menu icon (`#to-menu`) that goes back to it; shows or hides `#game`
 - `js/debug.js` - DEBUG ONLY: press C to complete the puzzle on screen (and every tile inside it) from stored solutions in `C.DEBUG_SOLUTIONS`. Update a puzzle's solution there whenever its level data changes. `DEBUG_KEYS` is only true on localhost or `file://`, so the key is off by itself on the online version (GitHub Pages)
@@ -42,8 +42,10 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `tests/swap.test.js` - swap rules and the swap overview placeholders (`node tests/swap.test.js`); run after changing `js/puzzle.js` or `js/levels.js`
 - `tests/types.test.js` - typed connectors: point and piece types in the level data, same-type connections, a tile's live type (`node tests/types.test.js`); run after changing `js/puzzle.js`
 - `tests/rotate.test.js` - rotation rules: turned shapes, rotation pieces and tiles, turning a whole puzzle (nested ones too, 3x3 too), and turns in the search (`node tests/rotate.test.js`); run after changing `js/puzzle.js` or `tests/search.js`
-- `tests/level-flow.test.js` - the Flow look levels: `flow-light` and `flow-juice` load with their `look`, pressing C solves both, `flow-juice` has the same puzzles as `mini-basics`, and the other levels have no look (`node tests/level-flow.test.js`); run after changing `js/levels.js`, `js/loader.js` or `js/debug.js`
-- `tests/level-rotation.test.js` - the Rotation level `rotation-1` (menu button Rotation): every grid 3x3, fewest moves and turns per puzzle, and that the overview needs its tiles turned (`node tests/level-rotation.test.js`); run after changing `js/levels.js` or `js/puzzle.js`
+- `tests/level-rotation-3.test.js` - the Rotation level `rotation-2` (menu button Rotation): three layers of rotation-only 3x3 puzzles; tries every way to turn each puzzle, checks shapes and fewest turns and that the two twist tiles are needed (`node tests/level-rotation-3.test.js`); run after changing `js/levels.js`, `js/debug.js` or `js/puzzle.js`
+- `tests/level-flow.test.js` - the Flow look levels: `flow-light` and `flow-juice` load with their `look`, pressing C solves both, `flow-juice` has the same puzzles as `mini-basics`, and level 1 has no look (`node tests/level-flow.test.js`); run after changing `js/levels.js`, `js/loader.js` or `js/debug.js`
+- `tests/level-rotation.test.js` - the old test level `rotation-1` (no menu button): every grid 3x3, fewest moves and turns per puzzle, and that the overview needs its tiles turned (`node tests/level-rotation.test.js`); run after changing `js/levels.js` or `js/puzzle.js`
+- `tests/level-colours.test.js` - the Colours level `colour-1` (menu button Colours), built on tiles changing type: fewest moves for both colours of each puzzle, and (with its own search that can re-solve tiles) that the overviews and the top need a certain colour or a change of colour (`node tests/level-colours.test.js`); run after changing `js/levels.js`, `js/debug.js` or `js/puzzle.js`
 - `tests/check.js` - the shared `check()` / `finish()` helper every test file uses
 - `tests/level.test.js` - level 1's design: fewest moves per puzzle, the twist tiles (`h`, `m`, `q`) and that layer 3 needs a swap with `overview-1` (`node tests/level.test.js`, about 50 s); run after changing `js/levels.js` or `js/puzzle.js`
 - `tests/search.js` - shared search used by the helper and `level.test.js`: `search()` finds the fewest slides and swaps to each shape; `couldEverConnect()` checks whether some pieces could ever connect a puzzle, ignoring how they move
@@ -136,6 +138,17 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Fixed on the way for every level: the blurred `#parent-bg` painted over the board on a second visit; it now has `z-index: -1` inside `#game` (`isolation: isolate`).
   - Level editor, `tests/level-basics.test.js` and the redesigned Mini level `mini-basics` were committed in the same commit.
   - Next is milestone 21: level complete and finale.
+- Rotation revisit (approved 2026-12-07, not a numbered milestone).
+  - Controls: rotation pieces and powered rotation tiles turn only by dragging. The piece follows the pointer around its cell's centre like a dial (`startDial`, `moveDial`, `finishDial` in `js/input.js`; starts after `TURN_THRESHOLD`, ignores `DIAL_DEAD` near the middle), a dashed green line with no end dot runs to the pointer (`view.turnStart` / `turnDrag` / `turnEnd` / `snapTurn` in `js/render.js`), and it snaps to the nearest quarter turn, either way round. Connections change on release. A tap enters a rotation tile. Nothing zooms while a piece is held. In the Flow look a held piece comes loose from its neighbours. This replaces milestone 17's tap-to-turn.
+  - Fixed: entering a turned tile no longer auto-returns at once (`C.forgetTurned`, `game.turned`).
+  - The Rotation menu button opens `rotation-2` (end of `js/levels.js`), in the `flow-juice` look: three layers, all 3x3, only rotation pieces and green points. Overviews `spin` (`a1`-`a3`), `detours` (`b1`-`b3`), `switchback` (`c1`-`c3`); twist tiles `b3` and `c1`; the game opens on `a1`. `rotation-1` is now set `rotation-old`, hidden.
+  - Known: the design counts treat a drag as one move per piece, while `tests/search.js` and the debug solutions still count clockwise quarter turns. Rotation puzzles are mostly route tracing; names are placeholders.
+
+- Colours level (approved 2026-12-07, not a numbered milestone). The menu button **Colours** opens `colour-1` (set `'colour'`, `flow-juice` look): all 3x3, three layers, built on tiles taking the colour of whatever is connected inside them.
+  - Layer 1 puzzles `a`-`g` each have four points in two colours, so they can be solved either way. Overviews: `hue-1` (choose each tile's colour once), `hue-2` (amber first; blue needs `d` re-solved), `hue-3` (turn `g` while green, then re-solve it blue). The top needs one change of colour and has two solutions. Layouts are in the comments in `js/levels.js`.
+  - Two colours of one tile must never connect at once (it would just slide): corner pairs need puzzles of 5 pieces or fewer (tested).
+  - Debug: a puzzle's second solution is `id@colour`, `['resolve', id, colour]` re-solves a tile inside a stored solution, and pressing C again on a solved two-colour puzzle solves it the other way.
+  - Known and accepted: from outside, a tile's unused connectors don't show their colour; joined shapes with mixed colours look busy; placeholder names.
 
 ## Working with the owner
 

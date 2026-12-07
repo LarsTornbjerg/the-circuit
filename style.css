@@ -96,6 +96,14 @@ body {
 /* ---- Main menu ---- */
 #menu {
   gap: 20px;
+  /* A short screen can scroll to every button ("safe" keeps the top reachable). */
+  max-height: 100%;
+  overflow-y: auto;
+  justify-content: safe center;
+}
+
+#menu > * {
+  flex-shrink: 0; /* scroll rather than squash */
 }
 
 .menu-mark {
@@ -168,6 +176,14 @@ body {
   font-size: 13px;
   color: #6f8494;
   letter-spacing: 0.06em;
+}
+
+/* Six buttons: tighten the menu unless the screen is tall. */
+@media (max-height: 900px) {
+  #menu { gap: 10px; }
+  .menu-title { margin-bottom: 4px; }
+  #menu-buttons { gap: 8px; }
+  .menu-button { gap: 2px; padding: 8px 16px; }
 }
 
 /* The placeholder level set looks like an unvisited tile: grey and dashed */
@@ -293,12 +309,6 @@ body {
    unpowered tiles only get the pointer from .tile below. */
 .piece.active {
   cursor: grab;
-}
-
-/* Rotation pieces and tiles turn when clicked and never move, so they get a
-   pointer, not a grab hand. */
-.piece.active.rotate {
-  cursor: pointer;
 }
 
 @media (hover: hover) {
@@ -823,6 +833,20 @@ body {
 
 .swap-line-layer.on-target .swap-end {
   opacity: 1;
+}
+
+/* The line from a piece being turned to the pointer: like the swap line, in
+   the rotation colour and with no dot at the end. */
+.turn-line-layer {
+  pointer-events: none;
+}
+
+.turn-line {
+  stroke: var(--rotate);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 8 8;
+  opacity: 0.8;
 }
 
 /* The piece or tile the line starts from, and the legal target under the pointer */

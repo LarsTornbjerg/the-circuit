@@ -97,7 +97,7 @@ check('a new level has its own menu set', made.set, 'level-1');
   const items = C.menuItems(new Set());
   check('with a saved level there is still exactly one extra button, and it opens', items.filter((b) => b.set === 'mine').map((b) => [b.label, b.open]), [['My level', true]]);
   check('it reads Continue once started', C.menuItems(new Set(['mine'])).pop().label, 'Continue');
-  check('there is no Rotation or Play button', items.some((b) => b.set === 'rotation' || b.label === 'Rotation' || b.set === '5x5'), false);
+  check('there is no Play button', items.some((b) => b.set === '5x5'), false);
   if (saved) C.MY_LEVEL = saved; else delete C.MY_LEVEL;
 }
 

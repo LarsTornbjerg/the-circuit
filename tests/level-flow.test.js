@@ -43,6 +43,6 @@ const { check, finish } = require('./check');
 
 // The other levels have no look, so they keep today's art.
 check('level 1 has no look', LEVELS[0].look, undefined);
-check('the Rotation level has no look', LEVELS.find((l) => l.id === 'rotation-1').look, undefined);
+check('the Rotation level is drawn in the new look', LEVELS.find((l) => l.id === 'rotation-1').look, 'flow-juice');
 
 finish();

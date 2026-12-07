@@ -1,4 +1,4 @@
-// Checks the Rotation level (the menu's Rotation button, milestone 17):
+// Checks the Rotation level rotation-1 (milestone 17, no menu button any more):
 // every grid 3x3, the fewest moves in the comments in js/levels.js, and that
 // the overview needs its tiles turned.
 // Run from the project folder: node tests/level-rotation.test.js
@@ -16,7 +16,7 @@ const { check, finish } = require('./check');
 const DATA = LEVELS.find((l) => l.id === 'rotation-1');
 const fresh = () => C.loadLevel(DATA);
 
-check('the rotation level is in the rotation set', DATA.set, 'rotation');
+check('the rotation level is in the rotation set', DATA.set, 'rotation-old');
 {
   const level = fresh();
   const all = [level.root, ...Object.values(level.puzzles)];

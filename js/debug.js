@@ -232,6 +232,22 @@ window.Circuit = window.Circuit || {};
       'hue-3@slide': [['resolve', 'g', 'slide'], [0, 0, 'down'], [1, 0, 'down'], [0, 2, 'down'], [1, 2, 'left'], [1, 1, 'left']],
       top: [[2, 0, 1, 2], [2, 0, 'right'], [1, 2, 0, 1], [0, 1, 2, 1], ['resolve', 'hue-2', 'slide'], [1, 2, 'turn']],
     },
+    // The 3-layer Rotation level. (Pieces only turn; one 'turn' is a quarter.)
+    'rotation-2': {
+      a1: [[1, 0, 'turn'], [1, 2, 'turn']],
+      a2: [[1, 0, 'turn'], [1, 1, 'turn'], [1, 1, 'turn']],
+      a3: [[0, 1, 'turn'], [0, 1, 'turn'], [0, 1, 'turn'], [1, 0, 'turn'], [2, 0, 'turn']],
+      spin: [[2, 1, 'turn'], [1, 1, 'turn'], [1, 1, 'turn'], [1, 2, 'turn']],
+      b1: [[1, 0, 'turn'], [1, 0, 'turn'], [0, 1, 'turn'], [0, 1, 'turn'], [1, 1, 'turn'], [1, 2, 'turn']],
+      b2: [[1, 0, 'turn'], [1, 2, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+      b3: [[0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn']],
+      detours: [[0, 1, 'turn'], [1, 1, 'turn'], [1, 1, 'turn'], [1, 0, 'turn'], [1, 0, 'turn'], [1, 0, 'turn'], [2, 0, 'turn'], [2, 0, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+      c3: [[0, 1, 'turn'], [0, 1, 'turn'], [0, 1, 'turn'], [1, 0, 'turn'], [2, 0, 'turn'], [2, 0, 'turn'], [2, 1, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn']],
+      c1: [[0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+      c2: [[1, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn'], [2, 1, 'turn'], [2, 1, 'turn'], [2, 1, 'turn'], [1, 1, 'turn'], [0, 1, 'turn'], [0, 1, 'turn'], [1, 0, 'turn'], [1, 0, 'turn'], [1, 0, 'turn']],
+      switchback: [[1, 0, 'turn'], [1, 0, 'turn'], [1, 0, 'turn'], [0, 0, 'turn'], [0, 0, 'turn'], [0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn']],
+      top: [[1, 0, 'turn'], [1, 0, 'turn'], [0, 0, 'turn'], [0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn']],
+    },
     'rotation-1': {
       r1: [[1, 0, 'turn'], [1, 2, 'turn']],
       r2: [[1, 0, 'right']],

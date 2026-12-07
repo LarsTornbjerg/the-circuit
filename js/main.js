@@ -117,6 +117,11 @@
       zoomOut(ZOOM_MS, false);
     },
 
+    // Input calls this when the player has turned a tile (before afterMove).
+    turned(tile) {
+      C.forgetTurned(joinedOf, tile.puzzle);
+    },
+
     // Input calls this after every move that happened, with the new connections.
     afterMove(connections) {
       checkReturn(connections);
