@@ -704,6 +704,13 @@ window.Circuit = window.Circuit || {};
     swapLayer.style.display = 'none';
     let swapTarget = null; // the piece or tile lit up as the target right now
 
+    // The turn line: from the middle of a piece being turned to the pointer.
+    const turnLayer = el('g', { class: 'turn-line-layer' }, root);
+    const turnLine = el('line', { class: 'turn-line' }, turnLayer);
+    turnLayer.style.display = 'none';
+    let turnLineRun = 0; // a new line stops the one that is retracting
+    let turning = null; // the piece or tile in the player's hand right now
+
     function place(piece) {
       nodes.get(piece.id).outer.style.transform = `translate(${piece.col * CELL}px, ${piece.row * CELL}px)`;
     }
@@ -997,6 +1004,7 @@ window.Circuit = window.Circuit || {};
             const toEdge = []; // the joined sides that face a connection point on the board's outline
             const allPiece = []; // every joined side that has a piece beside it
             const melted = C.openingsOf(piece).filter((side) => {
+              if (piece === turning) return false; // in the player's hand: it stands on its own
               const d = C.DIRS[DIR[side]];
               const row = piece.row + d.dr;
               const col = piece.col + d.dc;
@@ -1008,7 +1016,7 @@ window.Circuit = window.Circuit || {};
                 return toPoint;
               }
               const other = puzzle.cells[row][col];
-              const joined = other && C.openingsOf(other).includes(OPP[side]);
+              const joined = other && other !== turning && C.openingsOf(other).includes(OPP[side]);
               if (joined) allPiece.push(side);
               return joined;
             });
@@ -1248,10 +1256,42 @@ window.Circuit = window.Circuit || {};
         };
       },
 
+      // The player starts turning a piece or tile: in the Flow look it comes
+      // loose from the neighbours it had melted into.
+      turnStart(piece) {
+        turning = piece;
+        if (flow()) api.update();
+      },
+
+      // The player has let go (or the drag was cancelled): the line runs back to
+      // the middle of the cell. Call update() afterwards, so the piece melts
+      // into its neighbours again.
+      turnEnd() {
+        turning = null;
+        const [x1, y1, x2, y2] = ['x1', 'y1', 'x2', 'y2'].map((k) => +turnLine.getAttribute(k));
+        const run = ++turnLineRun;
+        C.animate(RETRACT_MS, (t) => {
+          if (run !== turnLineRun) return;
+          const e = C.ease(t);
+          turnLine.setAttribute('x2', x2 + (x1 - x2) * e);
+          turnLine.setAttribute('y2', y2 + (y1 - y2) * e);
+          turnLayer.style.opacity = 1 - e;
+          if (t === 1) turnLayer.style.display = 'none';
+        });
+      },
+
       // While the player turns a piece or tile: draws it `angle` degrees from
-      // how it sits now, spun around the exact centre of its cell. It is lifted
-      // above its neighbours, since its corners reach over them.
-      turnDrag(piece, angle) {
+      // how it sits now, spun around the exact centre of its cell, with a line
+      // to the pointer at (x, y). It is lifted above its neighbours, since its
+      // corners reach over them.
+      turnDrag(piece, angle, x, y) {
+        turnLineRun++;
+        turnLayer.style.display = '';
+        turnLayer.style.opacity = '';
+        turnLine.setAttribute('x1', piece.col * CELL + MID);
+        turnLine.setAttribute('y1', piece.row * CELL + MID);
+        turnLine.setAttribute('x2', x);
+        turnLine.setAttribute('y2', y);
         const node = nodes.get(piece.id);
         node.turnId = (node.turnId || 0) + 1; // stops a snap that is still running
         if (pieceLayer.lastChild !== node.outer) pieceLayer.appendChild(node.outer);

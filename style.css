@@ -819,6 +819,20 @@ body {
   opacity: 1;
 }
 
+/* The line from a piece being turned to the pointer: like the swap line, in
+   the rotation colour and with no dot at the end. */
+.turn-line-layer {
+  pointer-events: none;
+}
+
+.turn-line {
+  stroke: var(--rotate);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 8 8;
+  opacity: 0.8;
+}
+
 /* The piece or tile the line starts from, and the legal target under the pointer */
 .piece.swap-source .piece-base,
 .piece.swap-source .tile-base,

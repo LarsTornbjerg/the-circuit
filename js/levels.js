@@ -2151,10 +2151,11 @@ window.Circuit.LEVELS = [
   {
     // A small level to try rotation (the menu's Rotation button, milestone 17).
     // Two layers, every grid 3x3. Every sub-puzzle has rotate (green) points,
-    // so every tile here is a rotation tile once solved: tap it to turn it,
-    // scroll up over it or long-press it to go inside.
+    // so every tile here is a rotation tile once solved: drag it to turn it,
+    // tap it to go inside.
     id: 'rotation-1',
     set: 'rotation',
+    look: 'flow-juice', // drawn like the New look level
     firstPuzzle: 'r1',
     puzzle: {
       name: 'Rotation',

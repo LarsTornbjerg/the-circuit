@@ -18,6 +18,16 @@ window.Circuit = window.Circuit || {};
     return hasParent && after.solved && !sameSides(before, after.joinedPoints);
   };
 
+  // Turning a tile turns every puzzle inside it, so the joined points the game
+  // remembers for them are on the wrong sides. Forget them: such a puzzle then
+  // counts as unchanged the next time it is entered (no move was made in it).
+  //   joinedOf - Map(puzzle -> joined points when last checked)
+  //   puzzle   - the turned tile's puzzle
+  C.forgetTurned = function (joinedOf, puzzle) {
+    joinedOf.delete(puzzle);
+    puzzle.pieces.forEach((p) => { if (p.puzzle) C.forgetTurned(joinedOf, p.puzzle); });
+  };
+
   // Each layer is hidden until its reveal: the player can only zoom out to a
   // puzzle they have already seen. Before the first solve, Esc, the scroll
   // wheel and pinch can't leave the first puzzle; before the first overview is
@@ -86,6 +96,7 @@ window.Circuit = window.Circuit || {};
   //   (the 5x5 'Play' button is off the menu for now; level 1 is still in js/levels.js)
   //   '3x3'        - the same kind of level with every grid 3x3 (milestone 13)
   //   'flow-juice' - the Flow look prototype (milestone 20)
+  //   'rotation'   - the Rotation level, in the Flow look
   //   'meta'       - the meta tile prototype
   //   'mine'       - My level: the level last saved in the level editor (js/custom-levels.js)
   // Once the player has started a set, its button reads "Continue": going
@@ -98,9 +109,10 @@ window.Circuit = window.Circuit || {};
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
       // Milestone 20 prototype: the Flow look (with its feel pass) on a copy of the 3x3 level.
       // The look is only drawn for levels with a `look`, so the buttons above keep today's art.
-      // (The Rotation level `rotation-1` and the earlier 'flow-light' level are still in js/levels.js,
-      // without a menu button.)
+      // (The earlier 'flow-light' level is still in js/levels.js, without a menu button.)
       { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
+      // The Rotation level, drawn in the new look.
+      { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look', open: true },
       // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).
       { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)', open: true },
       // The one button for levels made in the level editor (editor.html): it plays the level

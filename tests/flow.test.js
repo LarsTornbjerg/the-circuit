@@ -99,17 +99,17 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
 {
   delete C.MY_LEVEL; // nothing saved in the editor yet
   const fresh = C.menuItems(new Set());
-  check('the menu has these level sets (no Play and no Rotation button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'meta', 'mine']);
-  check('before starting, the buttons read Mini, New look, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Meta', 'My level']);
-  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, false]);
+  check('the menu has these level sets (no Play button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'rotation', 'meta', 'mine']);
+  check('before starting, the buttons read Mini, New look, Rotation, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Rotation', 'Meta', 'My level']);
+  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, true, false]);
   check('after starting Mini, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Meta', 'My level']);
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Rotation', 'Meta', 'My level']);
   check('after starting the New look level, only that button reads Continue',
-    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Meta', 'My level']);
+    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Rotation', 'Meta', 'My level']);
   C.MY_LEVEL = { id: 'x', set: 'x' };
   check('with a saved level, My level can be chosen', C.menuItems(new Set()).pop().open, true);
-  check('after starting all four, all read Continue',
-    C.menuItems(new Set(['3x3', 'flow-juice', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue']);
+  check('after starting all five, all read Continue',
+    C.menuItems(new Set(['3x3', 'flow-juice', 'rotation', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue', 'Continue']);
   delete C.MY_LEVEL;
 }
 
@@ -137,6 +137,17 @@ check('more than half a quarter turns once', C.snapAngle(50), { turns: 1, offset
 check('half way round turns twice', C.snapAngle(185), { turns: 2, offset: 5 });
 check('a quarter anticlockwise is three turns clockwise', C.snapAngle(-95), { turns: 3, offset: -5 });
 check('a full circle is no turn', C.snapAngle(362), { turns: 0, offset: 2 });
+// Turning a tile: the points remembered for the puzzles inside it are forgotten.
+{
+  const o = C.createPuzzle({ points: ['left'], cells: [
+    { at: [0, 0], id: 'a', puzzle: { points: ['left'], cells: [{ at: [0, 0], id: 'b', puzzle: { points: ['left'], cells: [] } }] } },
+  ] });
+  const a = o.cells[0][0].puzzle;
+  const b = a.cells[0][0].puzzle;
+  const joinedOf = new Map([[o, ['left']], [a, ['left']], [b, ['left']]]);
+  C.forgetTurned(joinedOf, a);
+  check('the turned puzzle and those inside it are forgotten, not the one around it', [joinedOf.has(o), joinedOf.has(a), joinedOf.has(b)], [true, false, false]);
+}
 // Every menu button has a level in js/levels.js.
 {
   require('../js/levels.js');

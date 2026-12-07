@@ -206,7 +206,11 @@ window.Circuit = window.Circuit || {};
     function forgetGesture() {
       if (gesture) {
         clearTimeout(gesture.longPress);
-        if (gesture.turning) endDial().snapTurn(gesture.piece, C.angleStep(0, gesture.angle), false);
+        if (gesture.turning) {
+          const view = endDial();
+          view.update(); // melted into its neighbours again
+          view.snapTurn(gesture.piece, C.angleStep(0, gesture.angle), false);
+        }
       }
       gesture = null;
     }
@@ -224,6 +228,7 @@ window.Circuit = window.Circuit || {};
       gesture.angle = 0; // how far the piece has been turned so far
       gesture.lastAngle = null; // the pointer's direction at the last move
       svg.style.cursor = 'grabbing';
+      gesture.view.turnStart(gesture.piece);
       moveDial(p);
     }
 
@@ -239,13 +244,14 @@ window.Circuit = window.Circuit || {};
         if (gesture.lastAngle !== null) gesture.angle += C.angleStep(gesture.lastAngle, now);
         gesture.lastAngle = now;
       }
-      gesture.view.turnDrag(gesture.piece, gesture.angle);
+      gesture.view.turnDrag(gesture.piece, gesture.angle, p.x, p.y);
     }
 
     // Ends the dial (without moving the drawing); returns its view.
     function endDial() {
       gesture.turning = false;
       svg.style.cursor = '';
+      gesture.view.turnEnd();
       return gesture.view;
     }
 
@@ -256,7 +262,9 @@ window.Circuit = window.Circuit || {};
       const { turns, offset } = C.snapAngle(gesture.angle);
       const view = endDial();
       for (let i = 0; i < turns; i++) C.rotatePiece(game.puzzle, piece);
+      if (turns && piece.puzzle) game.turned(piece);
       if (turns) redraw(true, { breaks: [{ row: piece.row, col: piece.col }] });
+      else view.update(); // no move: it only melts into its neighbours again
       view.snapTurn(piece, offset, turns > 0);
     }
 
