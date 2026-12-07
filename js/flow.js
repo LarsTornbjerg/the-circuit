@@ -59,14 +59,27 @@ window.Circuit = window.Circuit || {};
   };
 
   // What a tap (or click) on a cell does:
-  //   'rotate' - a rotation piece, or a powered rotation tile: it turns
-  //   'enter'  - any other tile: zoom into it (a rotation tile is entered
-  //              by scrolling up over it or a long press instead)
-  //   null     - an empty cell or any other piece: nothing
-  C.tapAction = function (puzzle, piece) {
-    if (!piece) return null;
-    if (C.canRotate(puzzle, piece)) return 'rotate';
-    return piece.puzzle ? 'enter' : null;
+  //   'enter' - a tile: zoom into it
+  //   null    - an empty cell or a piece: nothing (rotation is done by dragging)
+  C.tapAction = function (piece) {
+    return piece && piece.puzzle ? 'enter' : null;
+  };
+
+  // ---- The rotation dial (drag to turn) ----
+  // Angles are in degrees and grow clockwise on screen.
+
+  // The shortest way round from angle `from` to angle `to`: -180 to 180. Adding
+  // these up as the pointer circles gives how far it has turned, past 180 too.
+  C.angleStep = function (from, to) {
+    return ((((to - from) % 360) + 540) % 360) - 180;
+  };
+
+  // Where a drag of `angle` degrees ends up when it is let go:
+  //   turns  - clockwise quarter turns to make (0 to 3)
+  //   offset - how far the drawing still is from that quarter turn
+  C.snapAngle = function (angle) {
+    const quarters = Math.round(angle / 90);
+    return { turns: ((quarters % 4) + 4) % 4, offset: angle - quarters * 90 };
   };
 
   // The main menu's buttons, one per level set, top to bottom:

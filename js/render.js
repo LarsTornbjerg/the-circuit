@@ -12,7 +12,7 @@ window.Circuit = window.Circuit || {};
   const MID = CELL / 2;
   // Timings of the feel effects, in milliseconds (milestone 19). Tweak these.
   const SWAP_MS = 300; // how long a swap takes
-  const TURN_MS = 250; // how long a quarter turn takes
+  const SNAP_MS = 220; // settling into a quarter turn after a turning drag
   const RETRACT_MS = 220; // the swap line running back after a miss
   const NUDGE_MS = 280; // a blocked piece pushing against the wall
   const NUDGE_PX = 9; // how far it pushes
@@ -1248,24 +1248,34 @@ window.Circuit = window.Circuit || {};
         };
       },
 
-      // Call right after turning a piece or tile and calling update(): the
-      // piece is already drawn turned, so it starts a quarter turn back
-      // (anticlockwise) and spins clockwise into place, a little past 90
-      // degrees before it settles, with a green ring from the middle of the
-      // cell. A turning tile also brightens its miniature, since its whole
-      // inside turned too. It spins around the exact centre of its cell.
-      turnAnimation(piece) {
+      // While the player turns a piece or tile: draws it `angle` degrees from
+      // how it sits now, spun around the exact centre of its cell. It is lifted
+      // above its neighbours, since its corners reach over them.
+      turnDrag(piece, angle) {
         const node = nodes.get(piece.id);
-        const cx = piece.col * CELL + MID;
-        const cy = piece.row * CELL + MID;
-        view.ring(cx, cy, 'rotate', { from: 14, to: 52, ms: 380 });
-        if (piece.puzzle) {
-          node.outer.classList.add('flash');
-          setTimeout(() => node.outer.classList.remove('flash'), TURN_MS + 150);
+        node.turnId = (node.turnId || 0) + 1; // stops a snap that is still running
+        if (pieceLayer.lastChild !== node.outer) pieceLayer.appendChild(node.outer);
+        node.turn.setAttribute('transform', 'rotate(' + angle + ' ' + MID + ' ' + MID + ')');
+      },
+
+      // The player let go: the piece swings from `offset` degrees into its
+      // resting place, a little past it before it settles. Call it after the
+      // model has turned and update() has drawn the new orientation.
+      //   turned - it really turned: a green ring from the middle of the cell,
+      //            and a turned tile brightens its miniature (its whole inside
+      //            turned too)
+      snapTurn(piece, offset, turned) {
+        const node = nodes.get(piece.id);
+        const id = (node.turnId = (node.turnId || 0) + 1);
+        if (turned) {
+          view.ring(piece.col * CELL + MID, piece.row * CELL + MID, 'rotate', { from: 14, to: 52, ms: 380 });
+          if (piece.puzzle) flash(node.outer, 'flash', SNAP_MS + 150);
         }
-        C.animate(TURN_MS, (t) => {
-          const angle = -90 * (1 - C.easeOutBack(t, 1.2));
-          node.turn.setAttribute('transform', t < 1 ? 'rotate(' + angle + ' ' + MID + ' ' + MID + ')' : '');
+        const draw = (angle) => node.turn.setAttribute('transform', angle ? 'rotate(' + angle + ' ' + MID + ' ' + MID + ')' : '');
+        draw(offset); // straight away, so the new drawing never shows at the old angle
+        C.animate(SNAP_MS, (t) => {
+          if (node.turnId !== id) return;
+          draw(t < 1 ? offset * (1 - C.easeOutBack(t, 1.2)) : 0);
         });
       },
 

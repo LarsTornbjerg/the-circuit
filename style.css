@@ -295,12 +295,6 @@ body {
   cursor: grab;
 }
 
-/* Rotation pieces and tiles turn when clicked and never move, so they get a
-   pointer, not a grab hand. */
-.piece.active.rotate {
-  cursor: pointer;
-}
-
 @media (hover: hover) {
   .piece.active:not(.tile):hover .piece-base {
     stroke: rgba(var(--move-rgb), 0.6);

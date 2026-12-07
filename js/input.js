@@ -2,9 +2,10 @@
 // - Drag or swipe a piece towards an empty neighbour cell to move it one step.
 //   (Tapping a piece does nothing: dragging is the only way to move.)
 // - Tap a tile to zoom into its sub-puzzle (drag still moves a powered tile).
-// - Tap a rotation piece or a powered rotation tile to turn it clockwise.
-//   A rotation tile is entered by scrolling up over it, or by a long press
-//   (holding still on any tile for LONG_PRESS_MS enters it).
+// - Drag a rotation piece or a powered rotation tile to turn it: it follows
+//   the pointer around the middle of its cell like a dial, and snaps to the
+//   nearest quarter turn when let go. (Tapping never turns.)
+// - Holding still on any tile for LONG_PRESS_MS also enters it.
 // - Drag from a swap piece or swap tile to draw an amber line; let go on a
 //   legal target (it lights up) to swap the two. Anywhere else does nothing.
 // - Scroll the wheel up over a tile to zoom into it.
@@ -20,6 +21,8 @@ window.Circuit = window.Circuit || {};
     const DRAG_THRESHOLD = C.CELL / 3; // a third of a cell, in board units
     const WHEEL_PAUSE_MS = 150; // a gap this long between scroll events ends a scroll gesture
     const LONG_PRESS_MS = 500; // holding still on a tile this long enters it
+    const TURN_THRESHOLD = C.CELL / 10; // how far a drag goes before a piece starts turning
+    const DIAL_DEAD = C.CELL / 10; // this close to the middle the angle is too jumpy to use
     let lastWheelAt = 0; // when the last scroll event came in
     let wheelZoomed = false; // has the current scroll gesture already zoomed?
     let gesture = null; // one finger or the mouse: a drag or a tap
@@ -199,9 +202,62 @@ window.Circuit = window.Circuit || {};
     });
 
     // Drops the current gesture, and its long-press timer if one is running.
+    // A piece that was being turned swings back without turning.
     function forgetGesture() {
-      if (gesture) clearTimeout(gesture.longPress);
+      if (gesture) {
+        clearTimeout(gesture.longPress);
+        if (gesture.turning) endDial().snapTurn(gesture.piece, C.angleStep(0, gesture.angle), false);
+      }
       gesture = null;
+    }
+
+    // Is something in the player's hand (a meta tile, or a piece being turned)?
+    // Nothing zooms then.
+    function holding() {
+      return !!(hold || (gesture && gesture.turning));
+    }
+
+    // ---- Turning by dragging ----
+    function startDial(p) {
+      gesture.turning = true;
+      gesture.view = game.view;
+      gesture.angle = 0; // how far the piece has been turned so far
+      gesture.lastAngle = null; // the pointer's direction at the last move
+      svg.style.cursor = 'grabbing';
+      moveDial(p);
+    }
+
+    // The piece turns by as much as the pointer has moved round the middle of
+    // its cell since the last move.
+    function moveDial(p) {
+      const dx = p.x - (gesture.col + 0.5) * C.CELL;
+      const dy = p.y - (gesture.row + 0.5) * C.CELL;
+      if (Math.hypot(dx, dy) < DIAL_DEAD) {
+        gesture.lastAngle = null; // pick the direction up again further out
+      } else {
+        const now = (Math.atan2(dy, dx) * 180) / Math.PI;
+        if (gesture.lastAngle !== null) gesture.angle += C.angleStep(gesture.lastAngle, now);
+        gesture.lastAngle = now;
+      }
+      gesture.view.turnDrag(gesture.piece, gesture.angle);
+    }
+
+    // Ends the dial (without moving the drawing); returns its view.
+    function endDial() {
+      gesture.turning = false;
+      svg.style.cursor = '';
+      return gesture.view;
+    }
+
+    // Let go: make the nearest number of quarter turns and settle into it.
+    function finishDial(e) {
+      moveDial(toBoard(e));
+      const piece = gesture.piece;
+      const { turns, offset } = C.snapAngle(gesture.angle);
+      const view = endDial();
+      for (let i = 0; i < turns; i++) C.rotatePiece(game.puzzle, piece);
+      if (turns) redraw(true, { breaks: [{ row: piece.row, col: piece.col }] });
+      view.snapTurn(piece, offset, turns > 0);
     }
 
     function toBoard(evt) {
@@ -227,21 +283,14 @@ window.Circuit = window.Circuit || {};
       if (didMove) game.afterMove(connections);
     }
 
-    // A tap turns a rotation piece or powered rotation tile, enters any
-    // other tile, and does nothing anywhere else (see C.tapAction).
+    // A tap enters a tile and does nothing anywhere else (see C.tapAction).
     function handleTap(row, col) {
       const piece = pieceAt(row, col);
-      const action = C.tapAction(game.puzzle, piece);
-      if (action === 'enter') game.enter(piece);
-      if (action === 'rotate') {
-        C.rotatePiece(game.puzzle, piece);
-        redraw(true, { breaks: [{ row: piece.row, col: piece.col }] });
-        game.view.turnAnimation(piece);
-      }
+      if (C.tapAction(piece) === 'enter') game.enter(piece);
     }
 
     function goUp() {
-      if (game.busy || hold) return; // no zooming while a meta tile is held
+      if (game.busy || holding()) return; // no zooming while something is held
       forgetGesture();
       game.exit();
     }
@@ -279,11 +328,10 @@ window.Circuit = window.Circuit || {};
       const start = toBoard(e);
       const { row, col } = cellAt(start);
       // swapping: true while the player draws a swap line from this piece.
-      // swapping: true while the player draws a swap line from this piece.
-      gesture = { start, row, col, piece: pieceAt(row, col), moved: false, swapping: false, longPress: null };
-      // Holding still on a tile enters it (the way into a rotation tile on a
-      // touch screen, since a tap turns it). Moving, lifting or a second
-      // finger cancels the timer.
+      // turning: true while the player turns this piece (see startDial).
+      gesture = { start, row, col, piece: pieceAt(row, col), moved: false, swapping: false, turning: false, longPress: null };
+      // Holding still on a tile enters it. Moving, lifting or a second finger
+      // cancels the timer.
       if (gesture.piece && gesture.piece.puzzle) {
         const held = gesture;
         held.longPress = setTimeout(() => {
@@ -324,9 +372,23 @@ window.Circuit = window.Circuit || {};
         return;
       }
 
+      // Already turning: the piece follows the pointer round.
+      if (gesture.turning) {
+        moveDial(p);
+        return;
+      }
+
       if (gesture.moved) return;
       const dx = p.x - gesture.start.x;
       const dy = p.y - gesture.start.y;
+      // A piece that turns starts following after a shorter drag than a move needs.
+      if (C.canRotate(game.puzzle, gesture.piece)) {
+        if (Math.hypot(dx, dy) < TURN_THRESHOLD) return;
+        gesture.moved = true; // no tap when the finger lifts
+        clearTimeout(gesture.longPress);
+        startDial(p);
+        return;
+      }
       if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_THRESHOLD) return;
       const dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up');
       gesture.moved = true; // one step per drag (and no tap when the finger lifts)
@@ -352,8 +414,7 @@ window.Circuit = window.Circuit || {};
         game.view.lockedShake(piece);
         return;
       }
-      // A rotation piece or tile never slides and shows nothing when dragged:
-      // it turns when it is tapped.
+      // Only sliding pieces move from here (rotation ones were handled above).
       if (C.moveTypeOf(piece) !== 'slide') return;
 
       if (C.canMove(game.puzzle, piece, dir)) {
@@ -412,7 +473,8 @@ window.Circuit = window.Circuit || {};
         endHold(e);
         return;
       }
-      if (gesture && gesture.swapping && !game.busy) finishSwap(e);
+      if (gesture && gesture.turning && !game.busy) finishDial(e);
+      else if (gesture && gesture.swapping && !game.busy) finishSwap(e);
       else if (gesture && !gesture.moved && !game.busy) handleTap(gesture.row, gesture.col);
       forgetGesture();
     });
@@ -434,7 +496,7 @@ window.Circuit = window.Circuit || {};
       const now = performance.now();
       if (now - lastWheelAt >= WHEEL_PAUSE_MS) wheelZoomed = false; // a pause: a new gesture
       lastWheelAt = now;
-      if (game.busy || hold) return;
+      if (game.busy || holding()) return;
       const want = C.wheelZoom(e.deltaY, game.lastZoom, wheelZoomed);
       if (want === 'out') {
         goUp();
