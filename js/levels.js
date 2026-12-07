@@ -3070,3 +3070,76 @@ window.Circuit.LEVELS.push({
     ],
   };
 })(window.Circuit);
+
+// The focus swap prototype (menu button 'Focus'), a variation on the meta tile
+// idea: three simple sliding puzzles with purple points, played side by side.
+// The game opens on f1. Solving it fades in the other two in the slots below the
+// board (`focus`), and tapping one swaps it with the puzzle on screen
+// (C.swapFocus in js/flow.js). It ends there: nothing zooms out.
+// The top puzzle only holds the three tiles and is never shown.
+window.Circuit.LEVELS.push({
+  id: 'focus-1',
+  set: 'focus',
+  look: 'flow-juice',
+  firstPuzzle: 'f1',
+  focus: ['f2', 'f3'], // the tiles that appear once firstPuzzle is solved
+  puzzle: {
+    name: 'Focus',
+    size: 3,
+    points: ['left', 'right'],
+    cells: [
+      { at: [1, 0], piece: 'straight-h' },
+      {
+        at: [1, 1],
+        id: 'f1',
+        puzzle: {
+          name: 'First Light',
+          size: 3,
+          // A straight, 2 moves: the top one down, the bottom right one up.
+          points: ['left', 'right'],
+          types: { left: 'meta', right: 'meta' },
+          cells: [
+            { at: [1, 0], piece: 'straight-h' },
+            { at: [0, 1], piece: 'straight-h' },
+            { at: [2, 2], piece: 'straight-h' },
+          ],
+        },
+      },
+      { at: [1, 2], piece: 'straight-h' },
+      {
+        at: [0, 0],
+        id: 'f2',
+        puzzle: {
+          name: 'Bend',
+          size: 3,
+          // A left + bottom corner, 3 moves: the top one down, the corner
+          // left, the vertical left.
+          points: ['left', 'bottom'],
+          types: { left: 'meta', bottom: 'meta' },
+          cells: [
+            { at: [0, 0], piece: 'straight-h' },
+            { at: [1, 2], piece: 'corner-bottom-left' },
+            { at: [2, 2], piece: 'straight-v' },
+          ],
+        },
+      },
+      {
+        at: [2, 2],
+        id: 'f3',
+        puzzle: {
+          name: 'Elbow',
+          size: 3,
+          // A top + right corner, 3 moves: the vertical right, the corner up,
+          // the bottom right horizontal up.
+          points: ['top', 'right'],
+          types: { top: 'meta', right: 'meta' },
+          cells: [
+            { at: [0, 0], piece: 'straight-v' },
+            { at: [2, 1], piece: 'corner-top-right' },
+            { at: [2, 2], piece: 'straight-h' },
+          ],
+        },
+      },
+    ],
+  },
+});

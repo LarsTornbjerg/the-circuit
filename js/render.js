@@ -512,6 +512,25 @@ window.Circuit = window.Circuit || {};
     return node.outer;
   };
 
+  // Focus swap: a floating copy of a puzzle that can be moved and sized freely
+  // while it trades places. It holds both looks, stacked, to cross-fade:
+  //   board - the whole puzzle, as on the board
+  //   tile  - its tile, as in a slot
+  // Returns { el, board, tile }. The caller removes el when done.
+  C.createGhost = function (puzzle, tile) {
+    const box = document.createElement('div');
+    box.className = 'focus-ghost';
+    const board = document.createElementNS(NS, 'svg');
+    C.setCamera(board, C.boxOf(puzzle));
+    const icon = document.createElementNS(NS, 'svg');
+    icon.setAttribute('viewBox', `-8 -8 ${CELL + 16} ${CELL + 16}`);
+    box.append(board, icon);
+    document.body.appendChild(box);
+    C.createView(board, puzzle).update();
+    C.drawTileIcon(tile, icon);
+    return { el: box, board, tile: icon };
+  };
+
   // Draws the inventory: one small square per slot, empty or holding a tile.
   //   container - the #inventory element
   //   inventory - level.inventory (null = a free slot)

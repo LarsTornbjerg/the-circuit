@@ -32,6 +32,7 @@ window.Circuit = window.Circuit || {};
   //              (e.g. the first overview) start visited.
   //   inventory - 3 slots (null = free) for meta tiles (js/inventory.js)
   //   hasMeta  - true when some puzzle has meta points (the inventory shows)
+  //   focus    - null, or { unlocked, slots: [puzzle, ...] } (focus swap levels)
   // tileOf, parentOf, layers and layerOf change when a meta tile moves to
   // another puzzle: C.relink (js/inventory.js) works them out again.
   // Throws an error that names the problem if the level data is wrong.
@@ -58,6 +59,15 @@ window.Circuit = window.Circuit || {};
     // and whether any puzzle has meta points (only then does it show).
     const inventory = [null, null, null];
     const hasMeta = all.some((p) => Object.values(p.pointTypes).includes('meta'));
-    return { id: data.id, set: data.set, look: data.look, root, puzzles: found.puzzles, tileOf: found.tileOf, parentOf: found.parentOf, layers, layerOf, first, inventory, hasMeta };
+    // The focus swap prototype: `focus` lists the tiles that wait in the slots
+    // below the board once the first puzzle is solved (see C.unlockFocus).
+    const focus = data.focus ? {
+      unlocked: false,
+      slots: data.focus.map((id) => {
+        if (!found.puzzles[id]) throw new Error(where + ': focus puzzle "' + id + '" is not in the level');
+        return found.puzzles[id];
+      }),
+    } : null;
+    return { focus, id: data.id, set: data.set, look: data.look, root, puzzles: found.puzzles, tileOf: found.tileOf, parentOf: found.parentOf, layers, layerOf, first, inventory, hasMeta };
   };
 })(window.Circuit);

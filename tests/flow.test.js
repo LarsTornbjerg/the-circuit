@@ -99,17 +99,17 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
 {
   delete C.MY_LEVEL; // nothing saved in the editor yet
   const fresh = C.menuItems(new Set());
-  check('the menu has these level sets (no Play and no Rotation button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'meta', 'mine']);
-  check('before starting, the buttons read Mini, New look, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Meta', 'My level']);
-  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, false]);
+  check('the menu has these level sets (no Play and no Rotation button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'meta', 'focus', 'mine']);
+  check('before starting, the buttons read Mini, New look, Meta, Focus and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Meta', 'Focus', 'My level']);
+  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, true, false]);
   check('after starting Mini, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Meta', 'My level']);
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Meta', 'Focus', 'My level']);
   check('after starting the New look level, only that button reads Continue',
-    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Meta', 'My level']);
+    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Meta', 'Focus', 'My level']);
   C.MY_LEVEL = { id: 'x', set: 'x' };
   check('with a saved level, My level can be chosen', C.menuItems(new Set()).pop().open, true);
-  check('after starting all four, all read Continue',
-    C.menuItems(new Set(['3x3', 'flow-juice', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue']);
+  check('after starting all five, all read Continue',
+    C.menuItems(new Set(['3x3', 'flow-juice', 'meta', 'focus', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue', 'Continue']);
   delete C.MY_LEVEL;
 }
 
