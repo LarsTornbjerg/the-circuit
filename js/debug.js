@@ -250,25 +250,6 @@ window.Circuit = window.Circuit || {};
     },
     // The focus swap prototype. The top is never shown; it connects by itself
     // once its tiles are complete.
-    'focus-1': {
-      f1: [[0, 1, 'down'], [2, 2, 'up']],
-      f2: [[0, 2, 'down'], [1, 2, 'left'], [2, 2, 'left']],
-      f3: [[1, 0, 'up'], [0, 0, 'right'], [2, 1, 'right'], [2, 2, 'up']],
-      f4: [[1, 0, 'up'], [0, 0, 'right'], [0, 2, 'down'], [2, 0, 'right']],
-      top: [],
-    },
-    'focus-2': {
-      p: [[1, 0, 'up'], [0, 2, 'down'], [1, 1, 'left'], [1, 2, 'left']],
-      p1: [[2, 0, 'up'], [1, 0, 'right'], [2, 2, 'left'], [0, 2, 'down']],
-      p2: [[2, 2, 'up'], [1, 0, 'right'], [2, 0, 'up']],
-      a: [[1, 1, 'left'], [1, 0, 'down'], [0, 1, 'down'], [1, 1, 'left']],
-      a1: [[1, 1, 'right'], [2, 1, 'up']],
-      a2: [[1, 2, 'left'], [2, 1, 'left'], [2, 2, 'left']],
-      r: [[1, 1, 'up'], [2, 1, 'up'], [1, 1, 'right']],
-      r1: [[1, 2, 'up'], [1, 1, 'up'], [1, 0, 'right'], [1, 1, 'right']],
-      r2: [[1, 1, 'up'], [2, 0, 'up'], [1, 0, 'right'], [1, 1, 'right']],
-      top: [],
-    },
     'focus-3': {
       p: [[2, 1, 'left'], [2, 2, 'up'], [0, 1, 'down'], [0, 2, 'left'], [1, 1, 'down'], [0, 1, 'down']],
       p1: [[2, 2, 'up'], [1, 1, 'up'], [0, 0, 'down'], [1, 0, 'right']],
