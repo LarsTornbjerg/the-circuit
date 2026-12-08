@@ -626,6 +626,8 @@ window.Circuit = window.Circuit || {};
   //               went dark since then ripples or drains
   //     cueTile - the tile the player just came out of: if its shape changed,
   //               it plays the tile cue (see tileCue)
+  //     holdOutline - Flow look, the layer shown while zooming out: leave the board's
+  //               outline neutral, so the draw-on animation can run once the camera is there
   C.createView = function (svg, puzzle, options) {
     const span = puzzle.size * CELL;
     const root = el('g', { class: 'layer' }, svg);
@@ -883,7 +885,7 @@ window.Circuit = window.Circuit || {};
       snapshot() {
         const signs = new Map();
         puzzle.pieces.forEach((p) => { if (p.puzzle) signs.set(p.id, signOf(p)); });
-        return { live: lastLive || new Set(), signs };
+        return { live: lastLive || new Set(), signs, solved: root.classList.contains('solved') };
       },
 
       // Redraws piece positions, tile shapes and powered networks.
@@ -1113,24 +1115,25 @@ window.Circuit = window.Circuit || {};
 
         // Flow look: the board's outline draws itself in the connection's colour, growing both
         // ways round the board from the first connected point (see sweepOutline). A view that is
-        // just being drawn shows the outline at once (entering a solved puzzle must not redraw it).
-        const wasSolved = root.classList.contains('solved');
+        // just being drawn shows the outline at once (entering a solved puzzle must not redraw it),
+        // unless it was solved while the player was away (options.before): then it draws now.
+        const beforeView = options && options.before;
+        const wasSolved = boardShown ? root.classList.contains('solved')
+          : beforeView ? !!beforeView.solved : connections.solved;
         if (!boardShown) root.classList.add('instant');
         root.classList.toggle('solved', connections.solved);
         api.sweepMs = 0;
         if (flow()) {
-          if (!connections.solved) {
+          if (!connections.solved || (options && options.holdOutline)) {
             root.classList.remove('outlined');
             sweepRun++; // a sweep that is still running stops
             if (sweepEl) { sweepEl.remove(); sweepEl = null; }
-          } else if (!boardShown) {
-            root.classList.add('outlined');
           } else if (!wasSolved) {
             const wait = Math.max(0, ...delays.values()); // after the connection has rippled through
             const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
             api.sweepMs = wait + sweepMsFor(sides); // when the lines meet (the game zooms out then)
             later(wait, () => sweepOutline(sides));
-          } else if (!sweepEl) {
+          } else if (!boardShown || !sweepEl) {
             root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
           }
         }
