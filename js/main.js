@@ -302,13 +302,13 @@
 
   // Points a background's camera. It shows the same world as the board, so
   // wherever the board's camera is (`box`, in that background's units; the
-  // tile's cell when the zoom has ended), the background is scaled to match and
+  // tile's C.zoomBox when the zoom has ended), the background is scaled to match and
   // simply continues beyond the board's edges to fill the screen.
   function placeBackground(bg, box) {
     if (!bg.tile) return;
     const board = svg.getBoundingClientRect();
     if (!board.width) return;
-    const cam = box || C.cellBox(bg.tile);
+    const cam = box || C.zoomBox(bg.tile);
     const scale = board.width / cam.w; // screen pixels per parent unit
     const x = cam.x - board.left / scale;
     const y = cam.y - board.top / scale;
@@ -425,9 +425,8 @@
 
   // Animates the camera between a whole puzzle and one of its tiles.
   // For the animation both layers are drawn: the parent at normal size, and
-  // `inner` shrunk to fit exactly inside the tile's cell. `inner` is normally
-  // the tile's own puzzle, or the puzzle we land on when entering an unvisited
-  // overview. As the camera closes in, the parent fades out and `inner` fades in.
+  // `inner` (the tile's own puzzle) shrunk to fit onto the tile (C.tileFit).
+  // As the camera closes in, the parent fades out and `inner` fades in.
   // 'in' goes from the whole parent to the tile; 'out' goes the other way.
   //   reveal - true for the first zoom out to a layer: a ring ripples out from
   //            the solved tile, the zoom slows down in the middle, and the new
@@ -445,11 +444,11 @@
     outer.update();
     inner.update();
 
-    const fit = C.fitInto(C.boxOf(innerPuzzle), C.cellBox(tile));
+    const fit = C.tileFit(tile); // inner is the tile's own puzzle
     inner.root.setAttribute('transform', `translate(${fit.dx} ${fit.dy}) scale(${fit.scale})`);
 
     const wide = C.boxOf(parent);
-    const close = C.cellBox(tile);
+    const close = C.zoomBox(tile);
     // The backgrounds are part of the zoom: they follow the camera and
     // cross-fade. `near` (the parent, soft) is strongest with the tile on
     // screen; `far` (the layer around the parent) with the parent on screen.
@@ -461,7 +460,7 @@
     if (above && seen.has(above)) {
       const parentTile = level.tileOf.get(parent);
       buildBackground(far, above, parentTile);
-      fromParent = C.fitInto(wide, C.cellBox(parentTile));
+      fromParent = C.tileFit(parentTile);
     } else {
       clearBackground(far);
     }

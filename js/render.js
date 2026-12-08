@@ -413,16 +413,26 @@ window.Circuit = window.Circuit || {};
     return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, fxState: newFxState() };
   }
 
-  // Flow look: the miniature fills the tile, so the tile's outline is the board's
-  // edge and the tile's connectors line up with the lines inside.
-  const FLOW_FRAME = { x: 8, y: 8, w: CELL - 16, h: CELL - 16 };
+  // Flow look: where a puzzle goes inside a tile whose cell starts at (x, y), as
+  // C.fitInto's { scale, dx, dy }. The puzzle's board outline (centred 1.5 outside
+  // its cells) lands exactly on the tile's outline (see ringPath), so zooming
+  // between the two never changes size.
+  function flowTileFit(puzzle, x, y) {
+    const span = puzzle.size * CELL;
+    const out = 1.5; // the board outline, outside its cells
+    const inset = RING / 2 + GRID_HALF; // the tile's outline, inside its cell
+    return C.fitInto(
+      { x: -out, y: -out, w: span + 2 * out, h: span + 2 * out },
+      { x: x + inset, y: y + inset, w: CELL - 2 * inset, h: CELL - 2 * inset },
+    );
+  }
 
   // The miniature: the sub-puzzle's grid shrunk to fit inside the tile frame.
   // It is drawn in the sub-puzzle's own units (one cell = CELL) inside a
   // scaled group, and redrawn on every update by drawMiniContent.
   function drawMini(puzzle, parent) {
     const span = puzzle.size * CELL;
-    const fit = C.fitInto({ x: 0, y: 0, w: span, h: span }, flow() ? FLOW_FRAME : TILE_FRAME);
+    const fit = flow() ? flowTileFit(puzzle, 0, 0) : C.fitInto({ x: 0, y: 0, w: span, h: span }, TILE_FRAME);
     const g = el('g', { class: 'tile-mini', transform: `translate(${fit.dx} ${fit.dy}) scale(${fit.scale})` }, parent);
     return el('g', { class: 'mini-content' }, g);
   }
@@ -735,6 +745,21 @@ window.Circuit = window.Circuit || {};
   // The box of the cell a piece (or tile) sits in.
   C.cellBox = function (piece) {
     return { x: piece.col * CELL, y: piece.row * CELL, w: CELL, h: CELL };
+  };
+
+  // For zooming: how the puzzle inside a tile is placed in the layer above.
+  // Old art: its whole view (margins and all) fills the tile's cell.
+  C.tileFit = function (tile) {
+    const cell = C.cellBox(tile);
+    return flow() ? flowTileFit(tile.puzzle, cell.x, cell.y) : C.fitInto(C.boxOf(tile.puzzle), cell);
+  };
+
+  // The part of the layer above that is on screen when the camera is all the
+  // way into a tile: the tile's puzzle's view, placed as C.tileFit says.
+  C.zoomBox = function (tile) {
+    const { scale, dx, dy } = C.tileFit(tile);
+    const view = C.boxOf(tile.puzzle);
+    return { x: dx + view.x * scale, y: dy + view.y * scale, w: view.w * scale, h: view.h * scale };
   };
 
   // Points the camera at a box.
