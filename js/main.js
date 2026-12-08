@@ -27,7 +27,7 @@
   const REVEAL_MS = 1600; // the first zoom out to a layer, slower so the surprise can land
   const RETURN_PAUSE_MS = 420; // after a solve, time to see the glow before zooming out (counted from the end of the power-up ripple)
   const VIGNETTE = 0.85; // how dark the screen edges get at the middle of a zoom (0 to 1)
-  const FOCUS_MS = 650; // focus swap: the two puzzles trading places (see C.focusPath)
+  const FOCUS_MS = 520; // focus swap: the two puzzles trading places (see C.focusPath)
   const TYPE_MS = 32; // a reveal writes the new puzzle name one letter every this many ms
   const REVEAL_PAUSE_MS = 1000; // the same pause before a reveal
 
