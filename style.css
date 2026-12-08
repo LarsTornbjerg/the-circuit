@@ -1386,11 +1386,10 @@ body[data-look] {
   from { opacity: 0; }
 }
 
-/* Linked boxes (focus swap prototype): tinted in the colour of the puzzle they
-   come from. The lid hides the inside until the box opens. */
-.box-tint { fill: rgb(var(--move-rgb)); fill-opacity: 0.12; pointer-events: none; }
+/* Linked boxes (focus swap prototype): only an outline in the colour of the
+   puzzle they come from. The lid (board colour) hides the inside until the box opens. */
 .box-lid {
-  fill: color-mix(in srgb, rgb(var(--move-rgb)) 24%, var(--board, #101619));
+  fill: var(--board);
   stroke: rgb(var(--move-rgb));
   stroke-width: 3;
   opacity: 0;
@@ -1401,8 +1400,8 @@ body[data-look] {
 }
 .box.lidded .box-lid { opacity: 1; transform: none; }
 .box .box-lid { transition: opacity 450ms ease, transform 450ms ease; }
-.mini-box { fill: rgb(var(--move-rgb)); fill-opacity: 0.18; stroke: none; }
-.mini-box.closed { fill-opacity: 0.5; }
+.mini-box { fill: none; stroke: rgb(var(--move-rgb)); stroke-width: 12; stroke-opacity: 0.4; }
+.mini-box.closed { stroke-opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) {
   .box .box-lid { transition: none; }
 }

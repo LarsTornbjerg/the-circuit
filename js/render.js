@@ -263,13 +263,12 @@ window.Circuit = window.Circuit || {};
     return { outer, inner, fx, turn, base, inset, ring, traces, shape: piece.shape, fxState: newFxState() };
   }
 
-  // A linked box (focus swap prototype): a tint in the colour of its puzzle,
-  // and a lid that hides the inside. The lid is on while the box is closed, and
+  // A linked box (focus swap prototype): outlined in the colour of its puzzle,
+  // with a lid that hides the inside. The lid is on while the box is closed, and
   // until the player has seen it open (view.openBoxes lifts it).
   function drawBox(piece, outer, parent) {
     outer.classList.add('box', 'move-' + piece.colour);
     outer.classList.toggle('lidded', !piece.shape || !piece.seenOpen);
-    el('rect', { class: 'box-tint', x: 8, y: 8, width: CELL - 16, height: CELL - 16, rx: 10 }, parent);
     el('rect', { class: 'box-lid', x: 6.5, y: 6.5, width: CELL - 13, height: CELL - 13, rx: 11 }, parent);
   }
 
