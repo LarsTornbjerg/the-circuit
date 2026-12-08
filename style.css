@@ -450,7 +450,7 @@ body {
    Only the shapes of its pieces and tiles are left, blurred and faint: every
    detail is hidden (js/main.js draws it without the tile the player is in, and
    sets its opacity as part of the zoom). */
-#parent-bg {
+:is(#parent-bg, #parent-bg-far) {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -461,42 +461,42 @@ body {
   z-index: -1; /* behind the board, title and indicator (a fixed element would paint over them) */
 }
 
-#parent-bg .board,
-#parent-bg .points,
-#parent-bg .tile-mini,
-#parent-bg .tile-wires,
-#parent-bg .tile-point-stubs,
-#parent-bg .tile-mark,
-#parent-bg .tile-frame,
-#parent-bg .traces,
-#parent-bg .node,
-#parent-bg .slide-mark,
-#parent-bg .swap-mark,
-#parent-bg .rotate-mark,
-#parent-bg .shimmer,
-#parent-bg .ring-layer,
-#parent-bg .swap-line-layer {
+:is(#parent-bg, #parent-bg-far) .board,
+:is(#parent-bg, #parent-bg-far) .points,
+:is(#parent-bg, #parent-bg-far) .tile-mini,
+:is(#parent-bg, #parent-bg-far) .tile-wires,
+:is(#parent-bg, #parent-bg-far) .tile-point-stubs,
+:is(#parent-bg, #parent-bg-far) .tile-mark,
+:is(#parent-bg, #parent-bg-far) .tile-frame,
+:is(#parent-bg, #parent-bg-far) .traces,
+:is(#parent-bg, #parent-bg-far) .node,
+:is(#parent-bg, #parent-bg-far) .slide-mark,
+:is(#parent-bg, #parent-bg-far) .swap-mark,
+:is(#parent-bg, #parent-bg-far) .rotate-mark,
+:is(#parent-bg, #parent-bg-far) .shimmer,
+:is(#parent-bg, #parent-bg-far) .ring-layer,
+:is(#parent-bg, #parent-bg-far) .swap-line-layer {
   display: none;
 }
 
 /* The grid cells stay as soft, plain squares (blocked ones a little lighter),
    so the layer around the board has some structure. */
-#parent-bg .cell {
+:is(#parent-bg, #parent-bg-far) .cell {
   fill: #1d2a33;
   stroke: none;
 }
 
-#parent-bg .cell.blocked {
+:is(#parent-bg, #parent-bg-far) .cell.blocked {
   fill: #2a3a45;
 }
 
-#parent-bg .piece-base,
-#parent-bg .tile-base {
+:is(#parent-bg, #parent-bg-far) .piece-base,
+:is(#parent-bg, #parent-bg-far) .tile-base {
   fill: #33454f;
   stroke: none;
 }
 
-#parent-bg .piece-body {
+:is(#parent-bg, #parent-bg-far) .piece-body {
   filter: none;
 }
 
@@ -935,8 +935,8 @@ body {
 }
 
 /* Nothing in the blurred background animates (it is only a faint backdrop). */
-#parent-bg *,
-#parent-bg *::before {
+:is(#parent-bg, #parent-bg-far) *,
+:is(#parent-bg, #parent-bg-far) *::before {
   animation: none !important;
 }
 
@@ -995,18 +995,19 @@ body[data-look] .mini-trace { stroke: #c7bfae; }
 body[data-look] .mini-tile { fill: #f1ece1; stroke: #d6cdbc; }
 body[data-look] .shimmer { stroke: #ffffff; }
 body[data-look] #vignette { background: radial-gradient(ellipse at center, transparent 42%, rgba(244, 239, 230, 0.7) 100%); }
-body[data-look] #parent-bg .cell { fill: #e2dacb; }
-body[data-look] #parent-bg .cell.blocked { fill: #d2c9b7; }
-body[data-look] #parent-bg .piece-base, body[data-look] #parent-bg .tile-base { fill: #d9d0bf; filter: none; }
+body[data-look] :is(#parent-bg, #parent-bg-far) .cell { fill: #e2dacb; }
+body[data-look] :is(#parent-bg, #parent-bg-far) .cell.blocked { fill: #d2c9b7; }
+/* Pieces and tiles are hollow there too, as on the board, so none of them looks darker. */
+body[data-look] :is(#parent-bg, #parent-bg-far) .piece-base, body[data-look] :is(#parent-bg, #parent-bg-far) .tile-base { fill: none; filter: none; }
 
 /* The Flow look's grid: thin rounded lines between the cells. */
 body[data-look] .flow-grid { stroke: var(--cell-line); stroke-width: 2; stroke-linecap: round; opacity: 0.6; }
 /* The blurred background (the layer above) also shows that layer's grid, outer
    edge and connectors: the board's own and the unused ones on its tiles. */
-body[data-look] #parent-bg .flow-grid { stroke-width: 3; opacity: 1; }
-body[data-look] #parent-bg .board,
-body[data-look] #parent-bg .points,
-body[data-look] #parent-bg .tile-point-stubs { display: inline; }
+body[data-look] :is(#parent-bg, #parent-bg-far) .flow-grid { stroke-width: 3; opacity: 1; }
+body[data-look] :is(#parent-bg, #parent-bg-far) .board,
+body[data-look] :is(#parent-bg, #parent-bg-far) .points,
+body[data-look] :is(#parent-bg, #parent-bg-far) .tile-point-stubs { display: inline; }
 
 body[data-look] .point-lead { stroke-linecap: butt; }
 
@@ -1270,12 +1271,13 @@ body[data-look='flow-juice'] .tile.active:hover .piece-ring { stroke: color-mix(
 /* Tiles use the same hover as layer 1 pieces: their outline turns darker (no extra inner outline). */
 body[data-look] .tile .flow-inset { display: none; }
 
-/* The miniature inside a tile is drawn in the beige of the lines, not the tile's colour;
-   a lit connection is a little stronger. Each wire group is one path with a rounded bend. */
-body[data-look] .tile.lit .mini-trace, body[data-look] .tile .mini-trace {
+/* The miniature inside a tile is drawn in the beige of the lines, not the tile's colour.
+   Every line is equally pale, connected or not (the .lit selectors are there to beat
+   earlier rules). Each wire group is one path with a rounded bend. */
+body[data-look] .tile.lit .mini-trace, body[data-look] .tile .mini-trace,
+body[data-look] .tile.lit .mini-trace.lit, body[data-look] .tile .mini-trace.lit {
   stroke: var(--wire); stroke-opacity: 0.4; fill: none; stroke-linecap: butt; stroke-linejoin: round;
 }
-body[data-look] .tile.lit .mini-trace.lit, body[data-look] .tile .mini-trace.lit { stroke: var(--wire); stroke-opacity: 0.85; }
 body[data-look] .tile.lit .mini-blocked { fill: var(--wire); fill-opacity: 0.25; }
 body[data-look] .tile.lit .mini-cell { stroke: var(--wire); stroke-opacity: 0.3; }
 
