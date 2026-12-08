@@ -437,10 +437,14 @@ window.Circuit = window.Circuit || {};
     }, parent);
   }
 
+  // true: Flow miniatures also draw the grid and the outlines of the pieces and tiles
+  // inside. false: only blocked cells, lines and connectors.
+  const MINI_OUTLINES = false;
+
   // Redraws a miniature.
-  // Flow look: a faint copy of the real board: grid, full blocked cells, every
-  // piece's and tile's outline (joined ones melted together) and its lines. A
-  // miniature inside a miniature keeps only blocked cells and lines.
+  // Flow look: a faint copy of the real board: full blocked cells and every line,
+  // plus the grid and the outlines (joined ones melted together) if MINI_OUTLINES.
+  // A miniature inside a miniature keeps only blocked cells and lines.
   // Old art: blocked cells and wires; a puzzle that holds tiles also gets faint
   // cell outlines, and each tile is drawn as a small tile with its own miniature.
   //   depth - 1 for a tile's own miniature, 2 for a miniature inside that one
@@ -448,7 +452,7 @@ window.Circuit = window.Circuit || {};
     parent.innerHTML = '';
     parent.setAttribute('class', 'mini-content mini-depth-' + depth);
     const holdsTiles = puzzle.pieces.some((p) => p.puzzle);
-    const outlines = flow() && depth === 1;
+    const outlines = MINI_OUTLINES && flow() && depth === 1;
     if (outlines) {
       for (let i = 1; i < puzzle.size; i++) {
         el('line', { class: 'mini-grid', x1: i * CELL, y1: 0, x2: i * CELL, y2: puzzle.size * CELL }, parent);
@@ -486,7 +490,8 @@ window.Circuit = window.Circuit || {};
         if (flow()) {
           // Flow look: one wire group is ONE path (a corner bends instead of two separate lines),
           // running to the cell's edge only where it is joined, as on the board
-          el('path', { class: cls, d: flowPath(sides, wireInset(joins.melted)) }, g);
+          // (joined lines meet exactly: they are see-through, so an overlap would show as a darker tick)
+          el('path', { class: cls, d: flowPath(sides, (side) => (joins.melted.includes(side) ? 0 : GRID_HALF)) }, g);
           return;
         }
         sides.forEach((side) => {
