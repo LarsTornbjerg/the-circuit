@@ -149,6 +149,14 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Two colours of one tile must never connect at once (it would just slide): corner pairs need puzzles of 5 pieces or fewer (tested).
   - Debug: a puzzle's second solution is `id@colour`, `['resolve', id, colour]` re-solves a tile inside a stored solution, and pressing C again on a solved two-colour puzzle solves it the other way.
   - Known and accepted: from outside, a tile's unused connectors don't show their colour; joined shapes with mixed colours look busy; placeholder names.
+- Visual updates (approved 2026-12-08, not a numbered milestone), all in the Flow look; the old art is unchanged.
+  - Outlines: inside corners also close the end of a U-turn and sit beside connectors. The melting rules are `joinsOf` in `js/render.js`, shared by the board and the miniatures.
+  - A layer solved by the tile just left keeps its outline neutral during the zoom out (`holdOutline`), then draws it in (`snapshot().solved`).
+  - Undiscovered tiles have no "?": they are drawn like visited ones (`drawnState`). Rules still use `C.tileState`.
+  - Miniatures are faint copies of the puzzle (full blocked cells, lines) filling the tile; `MINI_OUTLINES = true` brings back the grid and inner outlines. Unused tile connectors (board and slots) are a pale version of their type colour.
+  - The blurred `#parent-bg` also shows the parent's grid, outer edge and connectors.
+  - Not done: wires still show lit during the zoom out and then relight on arrival.
+- Focus swap prototype (merged 2026-12-08, experimental): menu buttons Focus, Focus 2, Focus 3 (`focus-1`..`focus-3` at the end of `js/levels.js`). A level with `focus` never zooms out; puzzles wait in the slots and trade places with the board (`C.swapFocus`, `game.focusOn`), and linked boxes (`box`, `C.makeBox`) take another puzzle's shape. Tests: `node tests/focus.test.js` and `node tests/level-focus.test.js`; run after changing `js/flow.js`, `js/puzzle.js`, `js/loader.js` or `js/levels.js`.
 
 ## Working with the owner
 
