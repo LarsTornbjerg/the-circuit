@@ -62,7 +62,7 @@ check('easeOutBack overshoots 1 on the way', C.easeOutBack(0.7) > 1, true);
 check('easeOutBack overshoot is small by default (under 8%)', C.easeOutBack(0.7) < 1.08, true);
 check('a bigger bounce overshoots more', C.easeOutBack(0.7, 2.6) > C.easeOutBack(0.7, 1.2), true);
 
-// Zoom feel: pull-back, overshoot and the reveal's slow-motion dip (milestone 19)
+// Zoom feel: the pull-back and the reveal's slow-motion dip (milestone 19)
 check('zoom in starts on the whole parent (k = 0)', C.zoomK(0, 'in', false), 0);
 check('zoom in ends on the tile (k = 1)', C.zoomK(1, 'in', false), 1);
 check('zoom in pulls back first (k goes below 0)', C.zoomK(0.07, 'in', false) < 0, true);
@@ -70,8 +70,9 @@ check('the pull-back is small (under 5%)', C.zoomK(0.07, 'in', false) > -0.05, t
 check('zoom in is never behind after the pull-back', C.zoomK(0.5, 'in', false) > 0, true);
 check('zoom out starts on the tile (k = 1)', C.zoomK(0, 'out', false), 1);
 check('zoom out ends on the whole parent (k = 0)', C.zoomK(1, 'out', false), 0);
-check('zoom out overshoots near the end (k below 0)', C.zoomK(0.87, 'out', false) < 0, true);
-check('zoom out only overshoots a little (under 5%)', C.zoomK(0.87, 'out', false) > -0.05, true);
+const times = Array.from({ length: 101 }, (_, i) => i / 100);
+check('zoom out never goes past the whole parent (no bounce)', times.every((t) => C.zoomK(t, 'out', false) >= 0), true);
+check('nor does a reveal', times.every((t) => C.zoomK(t, 'out', true) >= 0), true);
 check('a reveal zoom also ends on the whole parent', C.zoomK(1, 'out', true), 0);
 // slow-motion: around the middle the reveal moves less per step than a normal zoom
 const step = (reveal) => C.zoomK(0.5, 'out', reveal) - C.zoomK(0.55, 'out', reveal);

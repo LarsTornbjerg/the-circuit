@@ -473,8 +473,7 @@
     const clamp = (v) => Math.max(0, Math.min(1, v));
     return C.animate(ms, (t) => {
       // k: 0 = the whole parent on screen, 1 = only the tile on screen. It can
-      // go a little below 0: the pull-back before zooming in, the overshoot
-      // after zooming out (see C.zoomK).
+      // go a little below 0: the pull-back before zooming in (see C.zoomK).
       const k = C.zoomK(t, direction, reveal);
       const cam = C.cameraAt(wide, close, k);
       C.setCamera(svg, cam);
