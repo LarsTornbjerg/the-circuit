@@ -1270,12 +1270,13 @@ body[data-look='flow-juice'] .tile.active:hover .piece-ring { stroke: color-mix(
 /* Tiles use the same hover as layer 1 pieces: their outline turns darker (no extra inner outline). */
 body[data-look] .tile .flow-inset { display: none; }
 
-/* The miniature inside a tile is drawn in the beige of the lines, not the tile's colour;
-   a lit connection is a little stronger. Each wire group is one path with a rounded bend. */
-body[data-look] .tile.lit .mini-trace, body[data-look] .tile .mini-trace {
+/* The miniature inside a tile is drawn in the beige of the lines, not the tile's colour.
+   Every line is equally pale, connected or not (the .lit selectors are there to beat
+   earlier rules). Each wire group is one path with a rounded bend. */
+body[data-look] .tile.lit .mini-trace, body[data-look] .tile .mini-trace,
+body[data-look] .tile.lit .mini-trace.lit, body[data-look] .tile .mini-trace.lit {
   stroke: var(--wire); stroke-opacity: 0.4; fill: none; stroke-linecap: butt; stroke-linejoin: round;
 }
-body[data-look] .tile.lit .mini-trace.lit, body[data-look] .tile .mini-trace.lit { stroke: var(--wire); stroke-opacity: 0.85; }
 body[data-look] .tile.lit .mini-blocked { fill: var(--wire); fill-opacity: 0.25; }
 body[data-look] .tile.lit .mini-cell { stroke: var(--wire); stroke-opacity: 0.3; }
 
