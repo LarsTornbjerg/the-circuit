@@ -164,6 +164,8 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Camera: no pull-back before zooming in and no bounce after zooming out (replaces milestone 19); only a reveal still slows down in the middle.
   - Flow look: zooming fits the inner puzzle's board outline onto the tile's outline (`C.tileFit`, `C.zoomBox`, `flowTileFit` in `js/render.js`), so nothing changes size; the old art still fits the whole view into the cell. Miniature lines are all equally pale, and pieces and tiles in the blurred background are hollow.
   - Open issue: inside a solved puzzle the outlines around the connected pieces don't match anything on its tile one layer up (e.g. First Light's middle row in `flow-juice`). Drawing them in the tile preview was tried (commit `da1c858`) and reverted: the owner didn't like the look.
+- Real line on tiles (approved 2026-12-08, not a numbered milestone), Flow look only. A tile's line is the path really connected inside its puzzle, shrunk onto the tile (`realLine` in `js/render.js`), not a plain straight or corner. Every line (pieces, tiles, miniatures) is 10 wide instead of 18, so a connection reads as one line. Only one layer deep: a tile of tiles doesn't show the bends inside its own tiles.
+  - Idea noted, not built (Milestone Plan, "After version 1"): during a zoom the tile's line and the line inside are one line that keeps the same thickness on screen.
 
 ## Working with the owner
 
