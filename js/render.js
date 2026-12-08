@@ -464,6 +464,7 @@ window.Circuit = window.Circuit || {};
 
   // Redraws a miniature.
   // Flow look: a faint copy of the real board: full blocked cells and every line,
+  // the outlines of the connected pieces (as inside, so zooming in lines up),
   // plus the grid and the outlines (joined ones melted together) if MINI_OUTLINES.
   // A miniature inside a miniature keeps only blocked cells and lines.
   // Old art: blocked cells and wires; a puzzle that holds tiles also gets faint
@@ -501,6 +502,15 @@ window.Circuit = window.Circuit || {};
       if (outlines) {
         const opens = piece.puzzle ? piece.puzzle.points : C.SHAPES[piece.shape];
         el('path', { class: 'mini-ring', d: ringPath(radiiFor(joins.melted), joins.melted, opens, joins.toEdge, joins.elbows) }, g);
+      }
+      // Flow look: a piece in a connection keeps its coloured outline, in the same
+      // place and shape as on its own board (too small to see any deeper).
+      const connected = C.wiringOf(piece).some((sides, group) => live.has(piece.id + ':' + group));
+      if (flow() && depth === 1 && connected) {
+        el('path', {
+          class: 'mini-link move-' + C.moveTypeOf(piece),
+          d: ringPath(radiiFor(joins.melted), joins.melted, opensFor(piece, { shape: piece.shape }), joins.toEdge, joins.elbows),
+        }, g);
       }
       if (piece.box) el('rect', { class: 'mini-box move-' + piece.colour + (piece.shape ? '' : ' closed'), x: 14, y: 14, width: CELL - 28, height: CELL - 28, rx: 12 }, g);
       // Every wire group, tile or plain piece, is a line from the middle of the

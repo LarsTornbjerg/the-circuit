@@ -1331,6 +1331,8 @@ body[data-look] .point-pad, body[data-look] .point.powered .point-pad { fill: rg
 body[data-look] .mini-grid { stroke: var(--cell-line); stroke-width: 3; opacity: 0.7; }
 body[data-look] .mini-ring { fill: none; stroke: var(--wire); stroke-width: 4; stroke-opacity: 0.45; }
 body[data-look] .mini-pad { fill: var(--wire); fill-opacity: 0.45; }
+/* The outline of a connected piece, as thick (before shrinking) and coloured as on the board. */
+body[data-look] .mini-link { fill: none; stroke: rgb(var(--move-rgb)); stroke-width: 3; stroke-linecap: butt; }
 body[data-look] .tile .mini-content .mini-trace { stroke-width: 18; } /* as thick as on the board */
 body[data-look] .tile .mini-depth-2 .mini-trace { stroke-width: 30; } /* tiny: a little bolder */
 /* The layer indicator is only the squares (no text) and can be pressed to zoom out */
