@@ -28,7 +28,9 @@ window.Circuit = window.Circuit || {};
   //   'meta'   - purple (experimental): a tile that can be carried in the
   //              inventory and dropped into any empty cell (js/inventory.js).
   //              Only tiles can be meta, never a plain piece.
-  C.TYPES = ['slide', 'swap', 'rotate', 'meta'];
+  //   'rose'   - focus swap prototype: only a colour for a whole puzzle (never
+  //              for a piece), used to link boxes to it
+  C.TYPES = ['slide', 'swap', 'rotate', 'meta', 'rose'];
 
   // Builds a puzzle from level data:
   //   { points, types, blocked, cells: [{ at: [row, col], piece, type }  or  { at, id, puzzle }  or  { at, box }] }
@@ -99,6 +101,7 @@ window.Circuit = window.Circuit || {};
         if (!C.SHAPES[entry.piece]) throw new Error(where + ': unknown piece "' + entry.piece + '" at ' + key(row, col));
         const type = entry.type === undefined ? 'slide' : entry.type;
         if (!C.TYPES.includes(type)) throw new Error(where + ': unknown type "' + type + '" at ' + key(row, col));
+        if (type === 'rose') throw new Error(where + ': the piece at ' + key(row, col) + ' is "rose", which is only a colour for a whole puzzle');
         if (type === 'meta') throw new Error(where + ': the piece at ' + key(row, col) + ' is "meta", but only tiles can be meta (give a puzzle meta points instead)');
         piece = { id: index + 1, shape: entry.piece, type, turns: 0, row, col };
       }

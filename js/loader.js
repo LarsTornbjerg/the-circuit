@@ -52,8 +52,10 @@ window.Circuit = window.Circuit || {};
       if (!box.source) throw new Error(where + ': a box is linked to "' + box.box + '", which is not in the level');
       box.colour = box.source.pointTypes[box.source.points[0]];
     }));
-    const needs = (p, target, seen) => p.pieces.some((piece) => piece.box && !seen.has(piece.source) &&
-      (piece.source === target || (seen.add(piece.source), needs(piece.source, target, seen))));
+    // Every box in a puzzle, including those inside its tiles.
+    const boxesIn = (p) => p.pieces.flatMap((piece) => (piece.box ? [piece] : piece.puzzle ? boxesIn(piece.puzzle) : []));
+    const needs = (p, target, seen) => boxesIn(p).some((box) => box.source === target ||
+      (!seen.has(box.source) && (seen.add(box.source), needs(box.source, target, seen))));
     if (everyPuzzle.some((p) => needs(p, p, new Set()))) throw new Error(where + ': a box depends on its own puzzle');
 
     // Layer numbers, counted from the bottom: the deepest puzzles (plain

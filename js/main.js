@@ -110,6 +110,7 @@
       const target = tile.puzzle;
       tile.visited = true; // it loses its "?"
       snapshots.set(game.puzzle, game.view.snapshot());
+      if (level.focus) showInventory(undefined, false, true);
       zoom(game.puzzle, tile, 'in', ZOOM_IN_MS, target).then(() => game.show(target));
     },
 
@@ -229,7 +230,8 @@
   //   popSlot - optional: a slot a tile has just gone into
   //   fadeIn  - focus swap: the slots have just opened
   const inventoryEl = document.getElementById('inventory');
-  function showInventory(popSlot, fadeIn) {
+  //   away    - focus swap: the camera is leaving for a smaller tile
+  function showInventory(popSlot, fadeIn, away) {
     const on = !!(level && (level.hasMeta || level.focus));
     const focus = level && level.focus;
     inventoryEl.hidden = !on;
@@ -239,8 +241,16 @@
     if (!on) return;
     // Before it opens, a focus level keeps the room empty (the board never jumps).
     let slots = level.inventory;
-    if (focus) slots = focus.unlocked ? focus.slots.map((p) => level.tileOf.get(p)) : [];
+    // Inside a smaller tile there is nothing to trade with: zoom out first.
+    const trading = !!focus && !away && level.parentOf.get(game.puzzle) === level.root;
+    if (focus) slots = focus.unlocked && trading ? focus.slots.map((p) => level.tileOf.get(p)) : [];
     C.drawInventory(inventoryEl, slots, popSlot);
+    // All of them connected at once: everything lights up (style.css).
+    const done = trading && C.focusComplete(level);
+    gameEl.classList.toggle('all-connected', done);
+    if (!done) return;
+    [...inventoryEl.children].forEach((slot, i) => slot.classList.add('move-' + C.tileType(slots[i])));
+    C.TYPES.forEach((t) => svg.classList.toggle('move-' + t, t === C.tileType(level.tileOf.get(game.puzzle))));
   }
   // A tap on a slot swaps focus (meta levels drag from the slots instead, see input.js).
   inventoryEl.addEventListener('click', (e) => {
@@ -363,7 +373,7 @@
     const before = joinedOf.has(puzzle) ? joinedOf.get(puzzle) : connections.joinedPoints;
     joinedOf.set(puzzle, connections.joinedPoints);
     if (!C.shouldAutoReturn(before, connections, !!parent)) return;
-    if (level.focus) { // focus swap levels stay put
+    if (level.focus && parent === level.root) { // the trading puzzles stay put
       focusSolved(puzzle);
       return;
     }

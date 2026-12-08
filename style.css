@@ -43,6 +43,9 @@
 .move-rotate { --move-rgb: var(--rotate-rgb); }
 .net-meta { --net: var(--meta); --net-rgb: var(--meta-rgb); }
 .move-meta { --move-rgb: var(--meta-rgb); }
+:root { --rose: #ff6f91; --rose-rgb: 255, 111, 145; } /* focus swap: a colour for linking only */
+.net-rose { --net: var(--rose); --net-rgb: var(--rose-rgb); }
+.move-rose { --move-rgb: var(--rose-rgb); }
 
 html,
 body {
@@ -1314,6 +1317,8 @@ body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }
 body[data-look] {
   --meta: #8a5cd0; /* as deep as the Flow look's blue, amber and green */
   --meta-rgb: 138, 92, 208;
+  --rose: #cf4a70;
+  --rose-rgb: 207, 74, 112;
 }
 
 /* The inventory: three slots in a row below the board. The board shrinks a
@@ -1404,6 +1409,26 @@ body[data-look] {
 .mini-box.closed { stroke-opacity: 0.85; }
 @media (prefers-reduced-motion: reduce) {
   .box .box-lid { transition: none; }
+}
+
+/* Every trading puzzle connected at once: the slot tiles and the board light up. */
+#game.all-connected #board { filter: drop-shadow(0 0 14px rgba(var(--move-rgb), 0.6)); }
+#game.all-connected #inventory .slot {
+  filter: drop-shadow(0 0 7px rgba(var(--move-rgb), 0.9));
+  animation: all-connected 700ms ease-out;
+}
+@keyframes all-connected {
+  45% { transform: scale(1.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #game.all-connected #inventory .slot { animation: none; }
+}
+
+/* Many levels: a tighter menu on screens that aren't tall. */
+@media (max-height: 860px) {
+  #menu { gap: 10px; }
+  #menu-buttons { gap: 6px; }
+  .menu-button { padding: 6px 16px; gap: 1px; }
 }
 
 /* A puzzle on its way between the board and a slot */

@@ -40,7 +40,7 @@ const shapesOf = (puzzle, maxMoves) => Object.entries(search(puzzle, { maxMoves 
 const fresh = C.loadLevel(DATA);
 const p = fresh.puzzles;
 check('three boxes, each in the colour of its puzzle', [p.f2, p.f3, p.f4].map((q) => [boxIn(q).box, boxIn(q).colour]),
-  [['f1', 'meta'], ['f2', 'slide'], ['f3', 'swap']]);
+  [['f1', 'meta'], ['f2', 'rose'], ['f3', 'swap']]);
 check('First Light has none', boxIn(p.f1), undefined);
 check('they all start closed, with no openings, and cannot move', [p.f2, p.f3, p.f4].map((q) => [boxIn(q).shape, C.openingsOf(boxIn(q)).length, C.isMovable(boxIn(q))]),
   [[null, 0, false], [null, 0, false], [null, 0, false]]);

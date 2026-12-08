@@ -3081,7 +3081,7 @@ window.Circuit.LEVELS.push({
 // Each puzzle has points of its own colour, and three hold a linked box
 // (`box`, see C.makeBox) in the colour of another: closed until that puzzle is
 // connected, then it takes its shape. The colours only link them here; every
-// piece slides, but a box stays where it is. So the order is: First Light (purple), Bend (blue), Elbow
+// piece slides, but a box stays where it is. So the order is: First Light (purple), Bend (rose), Elbow
 // (amber), Upright (green).
 window.Circuit.LEVELS.push({
   id: 'focus-1',
@@ -3118,11 +3118,11 @@ window.Circuit.LEVELS.push({
         puzzle: {
           name: 'Bend',
           size: 3,
-          // Blue. A left + bottom corner, with the purple box (First Light's
+          // Rose. A left + bottom corner, with the purple box (First Light's
           // straight) already in place on the left. 3 moves: the corner down and
           // left, the vertical left.
           points: ['left', 'bottom'],
-          types: { left: 'slide', bottom: 'slide' },
+          types: { left: 'rose', bottom: 'rose' },
           cells: [
             { at: [1, 0], box: 'f1' },
             { at: [0, 2], piece: 'corner-bottom-left' },
@@ -3137,7 +3137,7 @@ window.Circuit.LEVELS.push({
           name: 'Elbow',
           size: 3,
           // Amber. A top + right corner round the corner cell, which holds the
-          // blue box (Bend's left + bottom corner). 4 moves: the left corner up
+          // rose box (Bend's left + bottom corner). 4 moves: the left corner up
           // and right, the bottom corner right and up.
           points: ['top', 'right'],
           types: { top: 'swap', right: 'swap' },
@@ -3166,6 +3166,370 @@ window.Circuit.LEVELS.push({
             { at: [0, 2], piece: 'corner-bottom-left' },
             { at: [2, 2], piece: 'corner-left-top' },
             { at: [2, 0], piece: 'corner-right-bottom' },
+          ],
+        },
+      },
+    ],
+  },
+});
+
+// Focus swap, three colours. Each coloured puzzle holds small sliding tiles
+// (tap to go in), and linked boxes copy whatever another coloured puzzle is
+// connected as, live. All three must be connected at the same time.
+// The way through: solving purple the short way (right + bottom) lets amber
+// be solved but never rose. Purple has to be re-solved as bottom + left,
+// which breaks amber; amber re-solved as bottom + left then opens rose.
+window.Circuit.LEVELS.push({
+  id: 'focus-2',
+  set: 'focus2',
+  look: 'flow-juice',
+  firstPuzzle: 'p',
+  focus: ['a', 'r'], // the tiles that appear once firstPuzzle is solved
+  puzzle: {
+    name: 'Three Colours',
+    size: 3,
+    points: ['left', 'bottom'],
+    cells: [
+      { at: [1, 0], piece: 'straight-h' },
+      { at: [2, 1], piece: 'straight-v' },
+      {
+        at: [1, 1],
+        id: 'p',
+        puzzle: {
+          name: 'Purple',
+          size: 3,
+          // Right + bottom in 2 moves, bottom + left in 4.
+          points: ['right', 'bottom', 'left'],
+          types: { right: 'meta', bottom: 'meta', left: 'meta' },
+          cells: [
+            { at: [2, 0], piece: 'straight-h' },
+            {
+              at: [1, 0],
+              id: 'p1',
+              puzzle: {
+                name: 'Purple 1',
+                size: 3,
+                points: ['right', 'bottom'],
+                cells: [
+                  { at: [0, 0], piece: 'straight-h' },
+                  { at: [2, 0], piece: 'corner-right-bottom' },
+                  { at: [2, 2], piece: 'straight-v' },
+                  { at: [0, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+            { at: [2, 1], piece: 'straight-v' },
+            { at: [0, 2], piece: 'corner-bottom-left' },
+            {
+              at: [1, 1],
+              id: 'p2',
+              puzzle: {
+                name: 'Purple 2',
+                size: 3,
+                points: ['right', 'left'],
+                cells: [
+                  { at: [2, 0], piece: 'straight-h' },
+                  { at: [2, 2], piece: 'straight-h' },
+                  { at: [2, 1], piece: 'corner-top-right' },
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [0, 2], piece: 'straight-v' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        at: [0, 0],
+        id: 'a',
+        puzzle: {
+          name: 'Amber',
+          size: 3,
+          // Purple right + bottom: a straight in 3. Purple bottom + left: a
+          // bottom + left corner in 4.
+          points: ['top', 'bottom', 'left'],
+          types: { top: 'swap', bottom: 'swap', left: 'swap' },
+          cells: [
+            { at: [2, 1], box: 'p' },
+            {
+              at: [1, 1],
+              id: 'a1',
+              puzzle: {
+                name: 'Amber 1',
+                size: 3,
+                points: ['top', 'right'],
+                cells: [
+                  { at: [0, 1], piece: 'straight-v' },
+                  { at: [1, 1], piece: 'straight-h' },
+                  { at: [2, 1], piece: 'corner-top-right' },
+                ],
+              },
+            },
+            { at: [0, 0], piece: 'corner-left-top' },
+            { at: [2, 2], piece: 'corner-left-top' },
+            {
+              at: [0, 1],
+              id: 'a2',
+              puzzle: {
+                name: 'Amber 2',
+                size: 3,
+                // Two shapes: top + left is no use above, bottom + left is the one.
+                points: ['top', 'bottom', 'left'],
+                cells: [
+                  { at: [0, 0], piece: 'corner-left-top' },
+                  { at: [1, 2], piece: 'corner-bottom-left' },
+                  { at: [1, 0], piece: 'straight-h' },
+                  { at: [0, 2], piece: 'straight-v' },
+                  { at: [2, 1], piece: 'straight-h' },
+                  { at: [2, 2], piece: 'straight-v' },
+                ],
+              },
+            },
+            { at: [0, 2], piece: 'straight-v' },
+          ],
+        },
+      },
+      {
+        at: [2, 2],
+        id: 'r',
+        puzzle: {
+          name: 'Rose',
+          size: 3,
+          // Only amber as bottom + left works: top + right in 3 moves.
+          points: ['top', 'right', 'left'],
+          types: { top: 'rose', right: 'rose', left: 'rose' },
+          cells: [
+            { at: [0, 2], box: 'a' },
+            {
+              at: [1, 1],
+              id: 'r1',
+              puzzle: {
+                name: 'Rose 1',
+                size: 3,
+                points: ['top', 'right'],
+                cells: [
+                  { at: [1, 2], piece: 'corner-bottom-left' },
+                  { at: [1, 1], piece: 'corner-top-right' },
+                  { at: [1, 0], piece: 'corner-top-right' },
+                ],
+              },
+            },
+            {
+              at: [2, 1],
+              id: 'r2',
+              puzzle: {
+                name: 'Rose 2',
+                size: 3,
+                // Has a purple box: only solvable while purple is bottom + left.
+                points: ['top', 'right'],
+                cells: [
+                  { at: [0, 2], box: 'p' },
+                  { at: [1, 1], piece: 'corner-top-right' },
+                  { at: [2, 0], piece: 'corner-top-right' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+});
+
+// Focus swap, four colours (see focus-2). The short way: purple top + right,
+// amber top + right, rose top + right, and then green can not be solved.
+// Green needs purple right + bottom and rose straight across, so purple,
+// amber and rose each have to be solved a second way.
+window.Circuit.LEVELS.push({
+  id: 'focus-3',
+  set: 'focus3',
+  look: 'flow-juice',
+  firstPuzzle: 'p',
+  focus: ['a', 'r', 'g'], // the tiles that appear once firstPuzzle is solved
+  puzzle: {
+    name: 'Four Colours',
+    size: 3,
+    points: ['right', 'bottom'],
+    cells: [
+      { at: [1, 2], piece: 'straight-h' },
+      { at: [2, 1], piece: 'straight-v' },
+      {
+        at: [1, 1],
+        id: 'p',
+        puzzle: {
+          name: 'Purple',
+          size: 3,
+          // Top + right in 2 moves, right + bottom in 6.
+          points: ['top', 'right', 'bottom'],
+          types: { top: 'meta', right: 'meta', bottom: 'meta' },
+          cells: [
+            {
+              at: [2, 1],
+              id: 'p1',
+              puzzle: {
+                name: 'Purple 1',
+                size: 3,
+                points: ['top', 'right'],
+                blocked: [[0, 2]],
+                cells: [
+                  { at: [2, 2], piece: 'straight-h' },
+                  { at: [1, 1], piece: 'straight-v' },
+                  { at: [2, 1], piece: 'straight-v' },
+                  { at: [0, 0], piece: 'corner-top-right' },
+                ],
+              },
+            },
+            { at: [2, 2], piece: 'straight-h' },
+            {
+              at: [0, 2],
+              id: 'p2',
+              puzzle: {
+                name: 'Purple 2',
+                size: 3,
+                points: ['right', 'bottom'],
+                blocked: [[1, 0]],
+                cells: [
+                  { at: [2, 2], piece: 'straight-v' },
+                  { at: [0, 2], piece: 'straight-h' },
+                  { at: [0, 0], piece: 'corner-right-bottom' },
+                ],
+              },
+            },
+            { at: [0, 1], piece: 'straight-v' },
+          ],
+        },
+      },
+      {
+        at: [0, 0],
+        id: 'a',
+        puzzle: {
+          name: 'Amber',
+          size: 3,
+          // Takes the same shape as purple: top + right in 4, right + bottom in 6.
+          points: ['top', 'right', 'bottom'],
+          types: { top: 'swap', right: 'swap', bottom: 'swap' },
+          cells: [
+            { at: [1, 1], box: 'p' },
+            {
+              at: [2, 0],
+              id: 'a1',
+              puzzle: {
+                name: 'Amber 1',
+                size: 3,
+                points: ['right', 'left'],
+                cells: [
+                  { at: [0, 2], piece: 'straight-h' },
+                  { at: [0, 0], piece: 'straight-h' },
+                  { at: [1, 1], piece: 'straight-h' },
+                ],
+              },
+            },
+            {
+              at: [0, 0],
+              id: 'a2',
+              puzzle: {
+                name: 'Amber 2',
+                size: 3,
+                points: ['top', 'bottom'],
+                cells: [
+                  { at: [1, 1], piece: 'straight-v' },
+                  { at: [0, 0], piece: 'straight-v' },
+                  { at: [1, 0], piece: 'straight-v' },
+                ],
+              },
+            },
+          ],
+        },
+      },
+      {
+        at: [2, 2],
+        id: 'r',
+        puzzle: {
+          name: 'Rose',
+          size: 3,
+          // Amber top + right: top + right in 5. Amber right + bottom:
+          // straight across in 4.
+          points: ['top', 'right', 'left'],
+          types: { top: 'rose', right: 'rose', left: 'rose' },
+          cells: [
+            { at: [1, 2], box: 'a' },
+            {
+              at: [2, 1],
+              id: 'r1',
+              puzzle: {
+                name: 'Rose 1',
+                size: 3,
+                points: ['bottom', 'left'],
+                cells: [
+                  { at: [1, 1], piece: 'straight-v' },
+                  { at: [0, 1], piece: 'corner-bottom-left' },
+                  { at: [1, 2], piece: 'straight-h' },
+                ],
+              },
+            },
+            { at: [0, 0], piece: 'straight-h' },
+            {
+              at: [1, 0],
+              id: 'r2',
+              puzzle: {
+                name: 'Rose 2',
+                size: 3,
+                // Two shapes: top + left is no use above, top + right is the one.
+                points: ['top', 'right', 'left'],
+                cells: [
+                  { at: [1, 2], piece: 'corner-bottom-left' },
+                  { at: [1, 1], piece: 'straight-h' },
+                  { at: [0, 1], piece: 'straight-v' },
+                  { at: [2, 1], piece: 'corner-left-top' },
+                  { at: [2, 2], piece: 'corner-top-right' },
+                ],
+              },
+            },
+            { at: [2, 2], piece: 'corner-left-top' },
+          ],
+        },
+      },
+      {
+        at: [2, 0],
+        id: 'g',
+        puzzle: {
+          name: 'Green',
+          size: 3,
+          // Needs rose straight across and purple right + bottom: 6 moves.
+          points: ['right', 'bottom', 'left'],
+          types: { right: 'rotate', bottom: 'rotate', left: 'rotate' },
+          cells: [
+            { at: [1, 2], box: 'r' },
+            { at: [1, 1], box: 'p' },
+            {
+              at: [2, 0],
+              id: 'g1',
+              puzzle: {
+                name: 'Green 1',
+                size: 3,
+                // Has an amber box: only solvable while amber is right + bottom.
+                points: ['top', 'left'],
+                cells: [
+                  { at: [0, 0], box: 'a' },
+                  { at: [0, 2], piece: 'corner-left-top' },
+                  { at: [0, 1], piece: 'corner-left-top' },
+                ],
+              },
+            },
+            {
+              at: [0, 1],
+              id: 'g2',
+              puzzle: {
+                name: 'Green 2',
+                size: 3,
+                points: ['top', 'bottom'],
+                cells: [
+                  { at: [0, 0], piece: 'straight-v' },
+                  { at: [2, 0], piece: 'straight-v' },
+                  { at: [0, 2], piece: 'straight-v' },
+                ],
+              },
+            },
           ],
         },
       },
