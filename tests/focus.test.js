@@ -40,7 +40,7 @@ check('a level without focus has none', C.loadLevel(LEVELS.find((l) => l.id === 
 // The animation: on several screen sizes and from every slot, the two moving
 // puzzles never overlap each other or a tile waiting in another slot.
 const overlap = (a, b) => Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 && Math.abs(a.cy - b.cy) < (a.w + b.w) / 2;
-[['a large screen', 640], ['a laptop', 440], ['a phone', 343], ['a short window', 230]].forEach(([screen, side]) => {
+[['a large screen', 640], ['a mid screen', 520], ['a laptop', 440], ['a phone', 343], ['a small window', 280], ['a short window', 230]].forEach(([screen, side]) => {
   const big = { cx: 500, cy: 400, w: side };
   const slots = [-84, 0, 84].map((dx) => ({ cx: 500 + dx, cy: 400 + side / 2 + 12 + 36, w: 72 }));
   const hits = [];
