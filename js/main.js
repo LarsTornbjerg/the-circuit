@@ -27,8 +27,7 @@
   const REVEAL_MS = 1600; // the first zoom out to a layer, slower so the surprise can land
   const RETURN_PAUSE_MS = 420; // after a solve, time to see the glow before zooming out (counted from the end of the power-up ripple)
   const VIGNETTE = 0.85; // how dark the screen edges get at the middle of a zoom (0 to 1)
-  const FOCUS_MS = 520; // focus swap: the two tiles trading places
-  const FOCUS_ARC = 70; // focus swap: how far (px) they swing out to pass each other
+  const FOCUS_MS = 850; // focus swap: shrink, pass, grow (see C.focusPath)
   const TYPE_MS = 32; // a reveal writes the new puzzle name one letter every this many ms
   const REVEAL_PAUSE_MS = 1000; // the same pause before a reveal
 
@@ -122,7 +121,8 @@
     },
 
     // Focus swap: the puzzle in the slot comes up to the board and the one on
-    // the board goes down into that slot, gliding past each other.
+    // the board goes down into that slot: they shrink, pass side by side and
+    // grow, without ever covering each other (C.focusPath).
     focusOn(slot) {
       if (game.busy) return;
       const outgoing = game.puzzle;
@@ -132,11 +132,9 @@
       game.busy = true;
 
       // Where the board's square and the slot are on screen.
-      const b = svg.getBoundingClientRect();
-      const side = Math.min(b.width, b.height);
-      const big = { x: b.left + (b.width - side) / 2, y: b.top + (b.height - side) / 2, w: side };
-      const s = slotEl.getBoundingClientRect();
-      const small = { x: s.left, y: s.top, w: s.width };
+      const square = (r) => ({ cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: Math.min(r.width, r.height) });
+      const big = square(svg.getBoundingClientRect());
+      const small = square(slotEl.getBoundingClientRect());
 
       // Draw the incoming one first, so it leaves the slot with its "?" on.
       const up = C.createGhost(next, level.tileOf.get(next));
@@ -146,20 +144,20 @@
       slotEl.style.visibility = 'hidden';
       showNames(next);
 
-      // k: 0 = in the slot (small, drawn as a tile), 1 = on the board.
-      const place = (ghost, k, swing) => {
-        ghost.el.style.left = small.x + (big.x - small.x) * k + swing + 'px';
-        ghost.el.style.top = small.y + (big.y - small.y) * k + 'px';
-        ghost.el.style.width = ghost.el.style.height = small.w + (big.w - small.w) * k + 'px';
+      // Moves and sizes a ghost. Small it is drawn as a tile, big as a board.
+      const place = (ghost, at) => {
+        ghost.el.style.left = at.cx - at.w / 2 + 'px';
+        ghost.el.style.top = at.cy - at.w / 2 + 'px';
+        ghost.el.style.width = ghost.el.style.height = at.w + 'px';
+        const k = (at.w - small.w) / (big.w - small.w);
         const full = Math.max(0, Math.min(1, (k - 0.2) / 0.6)); // cross-fade tile <-> board
         ghost.board.style.opacity = full;
         ghost.tile.style.opacity = 1 - full;
       };
       C.animate(FOCUS_MS, (t) => {
-        const e = C.ease(t);
-        const swing = Math.sin(Math.PI * e) * FOCUS_ARC;
-        place(up, e, swing);
-        place(down, 1 - e, -swing);
+        const at = C.focusPath(t, big, small);
+        place(up, at.up);
+        place(down, at.down);
       }).then(() => {
         up.el.remove();
         down.el.remove();

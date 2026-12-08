@@ -204,11 +204,12 @@ window.Circuit = window.Circuit || {};
         ['carry', 'courier', 3, 2], ['carry', 'spare', 3, 0], [0, 2, 2, 4]],
     },
     // The focus swap prototype. The top is never shown; it connects by itself
-    // once its three tiles are complete.
+    // once its tiles are complete.
     'focus-1': {
       f1: [[0, 1, 'down'], [2, 2, 'up']],
       f2: [[0, 0, 'down'], [1, 2, 'left'], [2, 2, 'left']],
       f3: [[0, 0, 'right'], [2, 1, 'up'], [2, 2, 'up']],
+      f4: [[0, 0, 'right'], [1, 2, 'left'], [2, 0, 'right']],
       top: [],
     },
     'rotation-1': {

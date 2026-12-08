@@ -114,7 +114,7 @@ window.Circuit = window.Circuit || {};
       { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
       // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).
       { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)', open: true },
-      // A variation on it: three puzzles that trade places between the board and the slots.
+      // A variation on it: four puzzles that trade places between the board and the slots.
       { set: 'focus', label: started.has('focus') ? 'Continue' : 'Focus', note: 'Swap focus (prototype)', open: true },
       // The one button for levels made in the level editor (editor.html): it plays the level
       // saved last. Grey until something has been saved (C.MY_LEVEL comes from js/custom-levels.js).

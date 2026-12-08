@@ -84,6 +84,54 @@ window.Circuit = window.Circuit || {};
     };
   };
 
+  // Focus swap (prototype): where the two puzzles that trade places are at time
+  // t (0..1), arranged so they never cover each other or a waiting tile.
+  // Three beats:
+  //   shrink - the board's puzzle shrinks to tile size, beside the middle,
+  //            while the tapped tile rises out of its slot on the other side
+  //   pass   - the old one drops to the empty slot as the new one moves to the middle
+  //   grow   - the new one grows into the board
+  // Places are squares given by their centre and width: { cx, cy, w }.
+  //   big  - the board        slot - the tapped slot, below the board
+  // Returns { up, down }: the puzzle coming to the board and the one leaving it.
+  const SHRINK_END = 0.4;
+  const PASS_END = 0.72;
+  const LANE = 0.9; // how far from the middle the two pass, in tile widths
+  C.focusPath = function (t, big, slot) {
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (v) => clamp(v) * clamp(v) * (3 - 2 * clamp(v));
+    const mix = (a, b, k) => a + (b - a) * k;
+    const s = slot.w;
+    // The new one stays on its slot's side, so it never crosses under the old one.
+    const lane = (slot.cx < big.cx ? -1 : 1) * LANE * s;
+    // How much of the way between board and slot is one tile height: sideways
+    // moves wait until the two (or the slot row) are at least that far apart.
+    const clear = Math.min(0.45, (s + 4) / Math.abs(slot.cy - big.cy));
+    if (t < SHRINK_END) {
+      const u = t / SHRINK_END;
+      const a = C.ease(clamp(u / 0.7)); // the old one shrinks first
+      const b = C.ease(clamp((u - 0.45) / 0.55)); // then the new one rises
+      return {
+        down: { cx: big.cx - lane * a, cy: big.cy, w: mix(big.w, s, a) },
+        // straight up until it is clear of the other slots, then to the side
+        up: { cx: mix(slot.cx, big.cx + lane, smooth((b - clear) / (1 - clear))), cy: mix(slot.cy, big.cy, b), w: s },
+      };
+    }
+    if (t < PASS_END) {
+      const d = C.ease((t - SHRINK_END) / (PASS_END - SHRINK_END));
+      return {
+        // down past the new one, across to the slot's column, then straight in
+        down: { cx: mix(big.cx - lane, slot.cx, smooth((d - clear) / (1 - 2 * clear))), cy: mix(big.cy, slot.cy, d), w: s },
+        up: { cx: mix(big.cx + lane, big.cx, smooth((d - clear) / (1 - clear))), cy: big.cy, w: s },
+      };
+    }
+    const g = C.ease(clamp((t - PASS_END) / (1 - PASS_END)));
+    return {
+      down: { cx: slot.cx, cy: slot.cy, w: s },
+      up: { cx: big.cx, cy: big.cy, w: mix(s, big.w, g) },
+    };
+  };
+
   // How to draw a puzzle whose own box is `inner` so it exactly fills `outer`
   // (a tile's cell, one layer up). Returns { scale, dx, dy } for an SVG
   // transform: translate(dx, dy) scale(scale).

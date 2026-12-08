@@ -3072,17 +3072,17 @@ window.Circuit.LEVELS.push({
 })(window.Circuit);
 
 // The focus swap prototype (menu button 'Focus'), a variation on the meta tile
-// idea: three simple sliding puzzles with purple points, played side by side.
-// The game opens on f1. Solving it fades in the other two in the slots below the
+// idea: four simple sliding puzzles with purple points, played side by side.
+// The game opens on f1. Solving it fades in the other three in the slots below the
 // board (`focus`), and tapping one swaps it with the puzzle on screen
 // (C.swapFocus in js/flow.js). It ends there: nothing zooms out.
-// The top puzzle only holds the three tiles and is never shown.
+// The top puzzle only holds the four tiles and is never shown.
 window.Circuit.LEVELS.push({
   id: 'focus-1',
   set: 'focus',
   look: 'flow-juice',
   firstPuzzle: 'f1',
-  focus: ['f2', 'f3'], // the tiles that appear once firstPuzzle is solved
+  focus: ['f2', 'f3', 'f4'], // the tiles that appear once firstPuzzle is solved
   puzzle: {
     name: 'Focus',
     size: 3,
@@ -3137,6 +3137,23 @@ window.Circuit.LEVELS.push({
             { at: [0, 0], piece: 'straight-v' },
             { at: [2, 1], piece: 'corner-top-right' },
             { at: [2, 2], piece: 'straight-h' },
+          ],
+        },
+      },
+      {
+        at: [2, 0],
+        id: 'f4',
+        puzzle: {
+          name: 'Upright',
+          size: 3,
+          // A vertical, 3 moves: the top left one right, the middle one left,
+          // the bottom left one right.
+          points: ['top', 'bottom'],
+          types: { top: 'meta', bottom: 'meta' },
+          cells: [
+            { at: [0, 0], piece: 'straight-v' },
+            { at: [1, 2], piece: 'straight-v' },
+            { at: [2, 0], piece: 'straight-v' },
           ],
         },
       },
