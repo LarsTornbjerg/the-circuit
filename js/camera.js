@@ -23,24 +23,18 @@ window.Circuit = window.Circuit || {};
   };
 
   // How far through a zoom the camera is, as a number k: 0 = the whole parent
-  // puzzle on screen, 1 = only the tile's cell on screen. Normally this is
-  // just the eased progress, with the feel added in milestone 19:
-  //   zooming in   - a tiny pull-back first (k dips below 0), then the dive
-  //   zooming out  - just the eased progress: it stops on the whole view
-  //   a reveal     - the first zoom out to a layer also slows down in the
-  //                  middle (a slow-motion dip), so the new board can land
-  // k is allowed to go a little below 0 (that is the pull-back).
+  // puzzle on screen, 1 = only the tile's cell on screen. This is just the
+  // eased progress, in either direction, with no pull-back or bounce. One
+  // extra from milestone 19:
+  //   a reveal - the first zoom out to a layer also slows down in the
+  //              middle (a slow-motion dip), so the new board can land
   //   t         - progress of the animation, 0..1
   //   direction - 'in' or 'out'
   //   reveal    - true for the first zoom out to a layer
   C.zoomK = function (t, direction, reveal) {
     if (t <= 0) return direction === 'in' ? 0 : 1;
     if (t >= 1) return direction === 'in' ? 1 : 0;
-    if (direction === 'in') {
-      const PULL = 0.14; // the first part of the time is the pull-back
-      if (t < PULL) return -0.035 * Math.sin((Math.PI * t) / PULL);
-      return C.ease((t - PULL) / (1 - PULL));
-    }
+    if (direction === 'in') return C.ease(t);
     // Out. A reveal warps time so the middle of the zoom is slower.
     const u = reveal ? t + (0.6 * Math.sin(2 * Math.PI * t)) / (2 * Math.PI) : t;
     return 1 - C.ease(u);
@@ -61,8 +55,6 @@ window.Circuit = window.Circuit || {};
   C.cameraAt = function (from, to, t) {
     if (t === 0) return { ...from };
     if (t >= 1) return { ...to };
-    // (t can be a little below 0: the pull-back before zooming in pushes the
-    // camera slightly past the whole view.)
     if (Math.abs(from.w - to.w) < 1e-9) {
       // Same size: just slide.
       return {
