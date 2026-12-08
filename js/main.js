@@ -334,7 +334,11 @@
     game.busy = true;
     showNames(direction === 'in' ? innerPuzzle : parent, reveal ? ms * 0.45 : undefined); // where we are going
     svg.innerHTML = '';
-    const outer = C.createView(svg, parent);
+    // Zooming out to a puzzle that was not solved when the player left it: its outline stays
+    // neutral during the zoom, and game.show() then draws it in (Flow look).
+    const left = snapshots.get(parent);
+    const holdOutline = direction === 'out' && !(left && left.solved);
+    const outer = C.createView(svg, parent, { holdOutline });
     const inner = C.createView(svg, innerPuzzle);
     outer.update();
     inner.update();
