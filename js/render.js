@@ -1021,9 +1021,10 @@ window.Circuit = window.Circuit || {};
               return joined;
             });
             const node = nodes.get(piece.id);
-            // Concave corners: joined to a piece on a horizontal side (h) and on a vertical side (v)
-            // while the piece diagonally between them is NOT joined to either (otherwise the
-            // outlines of the two neighbours would not meet without help).
+            // Concave corners: joined to a piece on a horizontal side (h) and on a vertical side (v),
+            // the neighbours' outlines don't meet without help. That is so unless the piece
+            // diagonally between them is joined to BOTH (a closed 2x2 loop has no inside corner).
+            // If it is joined to only one (a U-turn), the two corners close the end of the slot.
             const elbows = [];
             ['top', 'bottom'].forEach((v) => ['left', 'right'].forEach((h) => {
               if (!allPiece.includes(v) || !allPiece.includes(h)) return;
@@ -1035,7 +1036,7 @@ window.Circuit = window.Circuit || {};
               const has = (p, side) => !!p && C.openingsOf(p).includes(side);
               const nhJoined = has(nh, v) && has(d, OPP[v]);
               const nvJoined = has(nv, h) && has(d, OPP[h]);
-              if (!nhJoined && !nvJoined) elbows.push(v + '-' + h);
+              if (!(nhJoined && nvJoined)) elbows.push(v + '-' + h);
             }));
             const key = melted.join() + '|' + elbows.join();
             if (piece.puzzle && node.ring) {
