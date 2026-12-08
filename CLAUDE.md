@@ -28,10 +28,8 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `js/main.js` - level sets (`game.play(set)`, each set resumes where it was left), layer switching (`game.enter` / `game.exit`, the `zoom()` animation, auto-return), the puzzle name (`#title`) and the layer indicator (`#layers`)
 - `js/menu.js` - the main menu (`#menu`) and the top-left menu icon (`#to-menu`) that goes back to it; shows or hides `#game`
 - `js/debug.js` - DEBUG ONLY: press C to complete the puzzle on screen (and every tile inside it) from stored solutions in `C.DEBUG_SOLUTIONS`. Update a puzzle's solution there whenever its level data changes. `DEBUG_KEYS` is only true on localhost or `file://`, so the key is off by itself on the online version (GitHub Pages)
-- `editor.html`, `js/editor.js`, `js/editor-logic.js` - the level editor (open http://localhost:5173/editor.html with the dev server running). Pick a level and a puzzle, click cells to place pieces, tiles and blocked cells, click the pads to set connection points and their types, Analyse shows the fewest moves to each shape (the tiles inside are assumed complete, pick their shape in the list), Save writes the level that is open in the editor to `js/custom-levels.js` as the one "My level": the game adds it as the set `mine`, which is the main menu's My level button (grey until something is saved; a copy of a built-in level leaves the built-in one alone, and Revert to built-in undoes edits in the editor). Editing a level doesn't update its debug solution, so the C key may fail on an edited puzzle (the console says which)
-- `dev-server.js` also answers `POST /save-custom` for the editor
-- `tests/editor.test.js` - editor logic, the saved file and the saved My level file and the menu (`node tests/editor.test.js`); run after changing `js/editor-logic.js` or `js/flow.js`
 - `tests/debug.test.js` - checks every stored debug solution still completes its puzzle (`node tests/debug.test.js`); run after changing `js/levels.js`, `js/debug.js` or `js/puzzle.js`
+- `tests/focus.test.js`, `tests/level-focus.test.js` - the focus swap: slots, linked boxes and the swap animation, and the design of level `focus-3`
 - `dev-server.js` - tiny Node server for previews (`node dev-server.js`, port 5173)
 - `tests/connections.test.js` - solver tests (`node tests/connections.test.js`); run after changing `js/puzzle.js`
 - `tests/loader.test.js` - loader tests (`node tests/loader.test.js`); run after changing `js/levels.js`, `js/loader.js` or `js/puzzle.js`
@@ -160,6 +158,7 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - The blurred `#parent-bg` also shows the parent's grid, outer edge and connectors.
   - Not done: wires still show lit during the zoom out and then relight on arrival.
 - Focus swap prototype (merged 2026-12-08, experimental): menu buttons Focus, Focus 2, Focus 3 (`focus-1`..`focus-3` at the end of `js/levels.js`). A level with `focus` never zooms out; puzzles wait in the slots and trade places with the board (`C.swapFocus`, `game.focusOn`), and linked boxes (`box`, `C.makeBox`) take another puzzle's shape. Tests: `node tests/focus.test.js` and `node tests/level-focus.test.js`; run after changing `js/flow.js`, `js/puzzle.js`, `js/loader.js` or `js/levels.js`.
+- Menu cleanup (2026-12-08): the level editor (`editor.html`, `js/editor.js`, `js/editor-logic.js`, `js/custom-levels.js`, the My level button) and the levels `focus-1` and `focus-2` were deleted; they are in git history up to commit `cac8c88`. `focus-3` is the one focus level, menu button **Focus** (set `'focus'`). This replaces what the entry above says about three Focus buttons.
 
 ## Working with the owner
 

@@ -127,36 +127,27 @@ window.Circuit = window.Circuit || {};
   //   'flow-juice' - the Flow look prototype (milestone 20)
   //   'rotation'   - the Rotation level, in the Flow look
   //   'meta'       - the meta tile prototype
-  //   'focus'      - the focus swap prototype
-  //   'focus2', 'focus3' - two longer focus swap levels
-  //   'mine'       - My level: the level last saved in the level editor (js/custom-levels.js)
+  //   'focus'      - the focus swap prototype (level focus-3)
   // Once the player has started a set, its button reads "Continue": going
   // back to the menu keeps that set's level as it was (until the page is
   // reloaded, since progress isn't saved yet). Each set keeps its own place.
   //   started - a Set of the level sets the player has opened, e.g. {'3x3'}
-  // Each button: { set, label, note, open } (open: false = can't be chosen).
+  // Each button: { set, label, note }.
   C.menuItems = function (started) {
     return [
-      { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels', open: true },
+      { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels' },
       // Milestone 20 prototype: the Flow look (with its feel pass) on a copy of the 3x3 level.
       // The look is only drawn for levels with a `look`, so the buttons above keep today's art.
       // (The earlier 'flow-light' level is still in js/levels.js, without a menu button.)
-      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)', open: true },
+      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)' },
       // The Rotation level, drawn in the new look.
-      { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look', open: true },
+      { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look' },
       // Tiles that change type: connect one colour or the other inside a tile (level colour-1).
-      { set: 'colour', label: started.has('colour') ? 'Continue' : 'Colours', note: 'Tiles change type', open: true },
+      { set: 'colour', label: started.has('colour') ? 'Continue' : 'Colours', note: 'Tiles change type' },
       // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).
-      { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)', open: true },
+      { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)' },
       // A variation on it: four puzzles that trade places between the board and the slots.
-      { set: 'focus', label: started.has('focus') ? 'Continue' : 'Focus', note: 'Swap focus (prototype)', open: true },
-      { set: 'focus2', label: started.has('focus2') ? 'Continue' : 'Focus 2', note: 'Three colours', open: true },
-      { set: 'focus3', label: started.has('focus3') ? 'Continue' : 'Focus 3', note: 'Four colours', open: true },
-      // The one button for levels made in the level editor (editor.html): it plays the level
-      // saved last. Grey until something has been saved (C.MY_LEVEL comes from js/custom-levels.js).
-      C.MY_LEVEL
-        ? { set: 'mine', label: started.has('mine') ? 'Continue' : 'My level', note: 'From the level editor', open: true }
-        : { set: 'mine', label: 'My level', note: 'Save one in the editor', open: false },
+      { set: 'focus', label: started.has('focus') ? 'Continue' : 'Focus', note: 'Four colours' },
     ];
   };
 

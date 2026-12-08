@@ -189,16 +189,6 @@ body {
   .menu-button { gap: 2px; padding: 8px 16px; }
 }
 
-/* The placeholder level set looks like an unvisited tile: grey and dashed */
-.menu-button.placeholder,
-.menu-button.placeholder:hover {
-  background: #141b20;
-  border: 2px dashed #2e3a44;
-  box-shadow: none;
-  color: #5d6b77;
-  cursor: default;
-}
-
 /* ---- Back-to-menu icon, top-left corner of the game ---- */
 #to-menu {
   position: fixed;

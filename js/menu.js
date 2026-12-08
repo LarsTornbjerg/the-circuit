@@ -23,8 +23,7 @@ window.Circuit = window.Circuit || {};
     buttons.innerHTML = '';
     C.menuItems(started).forEach((item) => {
       const button = document.createElement('button');
-      button.className = 'menu-button' + (item.open ? '' : ' placeholder');
-      button.disabled = !item.open;
+      button.className = 'menu-button';
       const label = document.createElement('span');
       label.className = 'menu-label';
       label.textContent = item.label;
@@ -33,7 +32,7 @@ window.Circuit = window.Circuit || {};
       note.textContent = item.note;
       button.append(label, note);
       // 'click' fires for mouse, touch and the keyboard (Enter or Space).
-      if (item.open) button.addEventListener('click', () => openSet(item.set));
+      button.addEventListener('click', () => openSet(item.set));
       buttons.appendChild(button);
     });
   }
