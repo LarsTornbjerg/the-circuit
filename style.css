@@ -1008,7 +1008,11 @@ body[data-look] #parent-bg .piece-base, body[data-look] #parent-bg .tile-base { 
 
 /* The Flow look's grid: thin rounded lines between the cells. */
 body[data-look] .flow-grid { stroke: var(--cell-line); stroke-width: 2; stroke-linecap: round; opacity: 0.6; }
-body[data-look] #parent-bg .flow-grid { display: none; }
+/* The blurred background (the layer above) also shows that layer's grid and
+   connectors: the board's own and the unused ones on its tiles. */
+body[data-look] #parent-bg .flow-grid { stroke-width: 3; opacity: 1; }
+body[data-look] #parent-bg .points,
+body[data-look] #parent-bg .tile-point-stubs { display: inline; }
 
 body[data-look] .point-lead { stroke-linecap: butt; }
 
