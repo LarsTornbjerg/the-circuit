@@ -21,7 +21,7 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
 - `js/puzzle.js` - puzzle model and move rules (sliding and swapping)
 - `js/levels.js` - level data (`C.LEVELS`, an array of levels in the design doc's nested format; each level names its menu `set`, `'5x5'` or `'3x3'`)
 - `js/loader.js` - level loader: `C.loadLevel(level)` returns `{ id, root, puzzles, tileOf, parentOf, layers, layerOf, first }` and throws a clear error on bad data
-- `js/camera.js` - zoom camera math (no drawing): `C.cameraAt`, `C.ease`, `C.fitInto`, and the feel easings `C.easeOutBack` and `C.zoomK` (pull-back, overshoot and the reveal's slow-motion dip)
+- `js/camera.js` - zoom camera math (no drawing): `C.cameraAt`, `C.ease`, `C.fitInto`, and the feel easings `C.easeOutBack` and `C.zoomK` (an eased zoom, with the reveal's slow-motion dip)
 - `js/flow.js` - game flow rules (no drawing): `C.shouldAutoReturn`, `C.canExit`, `C.shownLayers`, `C.showIndicator`, `C.wheelZoom`, the menu's `C.menuItems`, `C.canOpenMenu`, what a tap does (`C.tapAction`), the rotation dial (`C.angleStep`, `C.snapAngle`) and `C.forgetTurned`
 - `js/render.js` - SVG drawing; each puzzle draws into its own layer group, and the camera is the viewBox. Also the layer indicator (`C.drawLayers`) and the feel effects (milestone 19): per-piece effects (`tweenFx`), `view.ring`, the power-up ripple, drain flicker and pad pops inside `view.update(hint)`, `view.solveMoment`, the tile cue, `view.snapshot()`. Timings are constants at the top of the file
 - `js/input.js` - mouse and touch input (drag to move or to turn; tap or wheel up to enter a tile; Esc, wheel down or pinch to zoom out)
@@ -159,6 +159,11 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Not done: wires still show lit during the zoom out and then relight on arrival.
 - Focus swap prototype (merged 2026-12-08, experimental): menu buttons Focus, Focus 2, Focus 3 (`focus-1`..`focus-3` at the end of `js/levels.js`). A level with `focus` never zooms out; puzzles wait in the slots and trade places with the board (`C.swapFocus`, `game.focusOn`), and linked boxes (`box`, `C.makeBox`) take another puzzle's shape. Tests: `node tests/focus.test.js` and `node tests/level-focus.test.js`; run after changing `js/flow.js`, `js/puzzle.js`, `js/loader.js` or `js/levels.js`.
 - Menu cleanup (2026-12-08): the level editor (`editor.html`, `js/editor.js`, `js/editor-logic.js`, `js/custom-levels.js`, the My level button) and the levels `focus-1` and `focus-2` were deleted; they are in git history up to commit `cac8c88`. `focus-3` is the one focus level, menu button **Focus** (set `'focus'`). This replaces what the entry above says about three Focus buttons.
+- Zoom revisit (2026-12-08, not a numbered milestone).
+  - Backgrounds: during a zoom two blurred backgrounds cross-fade and follow the camera (`near` `#parent-bg`, and `far` `#parent-bg-far`, the layer further out), so a background never vanishes or pops in. At rest only `near` shows. Layers not seen yet still get none.
+  - Camera: no pull-back before zooming in and no bounce after zooming out (replaces milestone 19); only a reveal still slows down in the middle.
+  - Flow look: zooming fits the inner puzzle's board outline onto the tile's outline (`C.tileFit`, `C.zoomBox`, `flowTileFit` in `js/render.js`), so nothing changes size; the old art still fits the whole view into the cell. Miniature lines are all equally pale, and pieces and tiles in the blurred background are hollow.
+  - Open issue: inside a solved puzzle the outlines around the connected pieces don't match anything on its tile one layer up (e.g. First Light's middle row in `flow-juice`). Drawing them in the tile preview was tried (commit `da1c858`) and reverted: the owner didn't like the look.
 
 ## Working with the owner
 
