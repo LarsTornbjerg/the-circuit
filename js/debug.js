@@ -248,6 +248,42 @@ window.Circuit = window.Circuit || {};
       switchback: [[1, 0, 'turn'], [1, 0, 'turn'], [1, 0, 'turn'], [0, 0, 'turn'], [0, 0, 'turn'], [0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn']],
       top: [[1, 0, 'turn'], [1, 0, 'turn'], [0, 0, 'turn'], [0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn']],
     },
+    // The focus swap prototype. The top is never shown; it connects by itself
+    // once its tiles are complete.
+    'focus-1': {
+      f1: [[0, 1, 'down'], [2, 2, 'up']],
+      f2: [[0, 2, 'down'], [1, 2, 'left'], [2, 2, 'left']],
+      f3: [[1, 0, 'up'], [0, 0, 'right'], [2, 1, 'right'], [2, 2, 'up']],
+      f4: [[1, 0, 'up'], [0, 0, 'right'], [0, 2, 'down'], [2, 0, 'right']],
+      top: [],
+    },
+    'focus-2': {
+      p: [[1, 0, 'up'], [0, 2, 'down'], [1, 1, 'left'], [1, 2, 'left']],
+      p1: [[2, 0, 'up'], [1, 0, 'right'], [2, 2, 'left'], [0, 2, 'down']],
+      p2: [[2, 2, 'up'], [1, 0, 'right'], [2, 0, 'up']],
+      a: [[1, 1, 'left'], [1, 0, 'down'], [0, 1, 'down'], [1, 1, 'left']],
+      a1: [[1, 1, 'right'], [2, 1, 'up']],
+      a2: [[1, 2, 'left'], [2, 1, 'left'], [2, 2, 'left']],
+      r: [[1, 1, 'up'], [2, 1, 'up'], [1, 1, 'right']],
+      r1: [[1, 2, 'up'], [1, 1, 'up'], [1, 0, 'right'], [1, 1, 'right']],
+      r2: [[1, 1, 'up'], [2, 0, 'up'], [1, 0, 'right'], [1, 1, 'right']],
+      top: [],
+    },
+    'focus-3': {
+      p: [[2, 1, 'left'], [2, 2, 'up'], [0, 1, 'down'], [0, 2, 'left'], [1, 1, 'down'], [0, 1, 'down']],
+      p1: [[2, 2, 'up'], [1, 1, 'up'], [0, 0, 'down'], [1, 0, 'right']],
+      p2: [[2, 2, 'left'], [0, 2, 'down'], [0, 0, 'right'], [0, 1, 'down']],
+      a: [[2, 0, 'right'], [2, 1, 'right'], [2, 2, 'up'], [0, 0, 'down'], [1, 0, 'down'], [2, 0, 'right']],
+      a1: [[0, 2, 'down'], [0, 0, 'down']],
+      a2: [[1, 1, 'down'], [0, 0, 'right'], [1, 0, 'right']],
+      r: [[2, 1, 'up'], [1, 0, 'down'], [0, 0, 'down'], [2, 0, 'right']],
+      r1: [[1, 1, 'down'], [1, 2, 'left'], [1, 1, 'left'], [0, 1, 'down']],
+      r2: [[1, 2, 'up'], [1, 1, 'right'], [2, 1, 'left'], [2, 2, 'left'], [2, 1, 'up']],
+      g: [[2, 0, 'right'], [2, 1, 'right'], [0, 1, 'left'], [0, 0, 'down'], [1, 0, 'down'], [2, 0, 'right']],
+      g1: [[0, 2, 'down'], [1, 2, 'left'], [1, 1, 'left']],
+      g2: [[0, 0, 'right'], [0, 1, 'down'], [2, 0, 'right'], [0, 2, 'left']],
+      top: [],
+    },
     'rotation-1': {
       r1: [[1, 0, 'turn'], [1, 2, 'turn']],
       r2: [[1, 0, 'right']],
@@ -411,6 +447,12 @@ window.Circuit = window.Circuit || {};
     const tile = level.tileOf.get(puzzle);
     if (tile) while (tile.turns !== 0) C.turnPiece(tile);
     reset(level, puzzle, starts);
+    // Linked boxes open once their puzzle is complete, so complete that first.
+    puzzle.pieces.forEach((p) => {
+      if (!p.box) return;
+      C.debugSolve(level, p.source, starts);
+      level.tileOf.get(p.source).visited = true;
+    });
     puzzle.pieces.forEach((p) => {
       if (!p.puzzle) return;
       C.debugSolve(level, p.puzzle, starts);

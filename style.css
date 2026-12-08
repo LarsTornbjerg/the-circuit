@@ -43,6 +43,9 @@
 .move-rotate { --move-rgb: var(--rotate-rgb); }
 .net-meta { --net: var(--meta); --net-rgb: var(--meta-rgb); }
 .move-meta { --move-rgb: var(--meta-rgb); }
+:root { --rose: #ff6f91; --rose-rgb: 255, 111, 145; } /* focus swap: a colour for linking only */
+.net-rose { --net: var(--rose); --net-rgb: var(--rose-rgb); }
+.move-rose { --move-rgb: var(--rose-rgb); }
 
 html,
 body {
@@ -1348,6 +1351,8 @@ body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }
 body[data-look] {
   --meta: #8a5cd0; /* as deep as the Flow look's blue, amber and green */
   --meta-rgb: 138, 92, 208;
+  --rose: #cf4a70;
+  --rose-rgb: 207, 74, 112;
 }
 
 /* The inventory: three slots in a row below the board. The board shrinks a
@@ -1407,6 +1412,74 @@ body[data-look] {
   stroke: var(--meta);
 }
 
+/* Focus swap (prototype): the slots hold whole puzzles and are tapped, not
+   dragged. An unsolved one has no colour yet. */
+#inventory.focus .slot.full { cursor: pointer; }
+#inventory.focus .slot.full .slot-frame { stroke: none; fill: transparent; } /* no frame, but still tappable */
+#inventory.focus .slot { transition: transform 150ms ease; }
+@media (hover: hover) {
+  #inventory.focus .slot:hover { transform: scale(1.08); }
+}
+#inventory.fade-slots .slot { animation: slots-in 700ms ease both; }
+@keyframes slots-in {
+  from { opacity: 0; }
+}
+
+/* Linked boxes (focus swap prototype): only an outline in the colour of the
+   puzzle they come from. The lid (board colour) hides the inside until the box opens. */
+.box-lid {
+  fill: var(--board);
+  stroke: rgb(var(--move-rgb));
+  stroke-width: 3;
+  opacity: 0;
+  transform: scale(1.25);
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+.box.lidded .box-lid { opacity: 1; transform: none; }
+.box .box-lid { transition: opacity 450ms ease, transform 450ms ease; }
+.mini-box { fill: none; stroke: rgb(var(--move-rgb)); stroke-width: 12; stroke-opacity: 0.4; }
+.mini-box.closed { stroke-opacity: 0.85; }
+@media (prefers-reduced-motion: reduce) {
+  .box .box-lid { transition: none; }
+}
+
+/* Every trading puzzle connected at once: the slot tiles and the board light up. */
+#game.all-connected #board { filter: drop-shadow(0 0 14px rgba(var(--move-rgb), 0.6)); }
+#game.all-connected #inventory .slot {
+  filter: drop-shadow(0 0 7px rgba(var(--move-rgb), 0.9));
+  animation: all-connected 700ms ease-out;
+}
+@keyframes all-connected {
+  45% { transform: scale(1.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #game.all-connected #inventory .slot { animation: none; }
+}
+
+/* Many levels: a tighter menu on screens that aren't tall. */
+@media (max-height: 860px) {
+  #menu { gap: 10px; }
+  #menu-buttons { gap: 6px; }
+  .menu-button { padding: 6px 16px; gap: 1px; }
+}
+
+/* A puzzle on its way between the board and a slot */
+.focus-ghost {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+}
+.focus-ghost > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #inventory .slot.pop > .piece { animation: none; }
+  #inventory.fade-slots .slot { animation: none; }
 }

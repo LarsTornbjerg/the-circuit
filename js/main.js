@@ -7,6 +7,8 @@
 //     set was, so each set carries on where the player left it)
 //   - enter(tile) zooms into a tile, one layer down
 //   - exit() zooms back out to the puzzle one layer up
+//   - focusOn(slot) swaps the puzzle on screen with one in a slot below the
+//     board (focus swap levels only; they never zoom)
 //   - after every move, and every time a puzzle comes back on screen, the game
 //     zooms out by itself if that puzzle has just been solved (auto-return)
 // Each layer stays hidden until its reveal: the player can only zoom out to a
@@ -25,6 +27,7 @@
   const REVEAL_MS = 1600; // the first zoom out to a layer, slower so the surprise can land
   const RETURN_PAUSE_MS = 420; // after a solve, time to see the glow before zooming out (counted from the end of the power-up ripple)
   const VIGNETTE = 0.85; // how dark the screen edges get at the middle of a zoom (0 to 1)
+  const FOCUS_MS = 520; // focus swap: the two puzzles trading places (see C.focusPath)
   const TYPE_MS = 32; // a reveal writes the new puzzle name one letter every this many ms
   const REVEAL_PAUSE_MS = 1000; // the same pause before a reveal
 
@@ -96,6 +99,7 @@
       // Coming back from a sub-puzzle can finish this puzzle too (the tile
       // changed shape), so check for auto-return here as well as after moves.
       checkReturn(game.view.update());
+      game.view.openBoxes(); // linked boxes that have opened since last time
     },
 
     // Zooms into a tile, one layer down. Entering an overview (a tile that
@@ -106,6 +110,7 @@
       const target = tile.puzzle;
       tile.visited = true; // it loses its "?"
       snapshots.set(game.puzzle, game.view.snapshot());
+      if (level.focus) showInventory(undefined, false, true);
       zoom(game.puzzle, tile, 'in', ZOOM_IN_MS, target).then(() => game.show(target));
     },
 
@@ -120,6 +125,53 @@
     // Input calls this when the player has turned a tile (before afterMove).
     turned(tile) {
       C.forgetTurned(joinedOf, tile.puzzle);
+    },
+
+    // Focus swap: the puzzle in the slot comes up to the board and the one on
+    // the board goes down into that slot: they swing past each other on two
+    // arcs, covering each other as little as they can (C.focusPath).
+    focusOn(slot) {
+      if (game.busy) return;
+      const outgoing = game.puzzle;
+      const slotEl = inventoryEl.children[slot];
+      const next = C.swapFocus(level, outgoing, slot);
+      if (!next || !slotEl) return;
+      game.busy = true;
+
+      // Where the board's square and the slot are on screen.
+      const square = (r) => ({ cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: Math.min(r.width, r.height) });
+      const big = square(svg.getBoundingClientRect());
+      const small = square(slotEl.getBoundingClientRect());
+
+      // Draw the incoming one first, so it leaves the slot as it looked there.
+      const up = C.createGhost(next, level.tileOf.get(next));
+      level.tileOf.get(next).visited = true;
+      const down = C.createGhost(outgoing, level.tileOf.get(outgoing));
+      svg.style.visibility = 'hidden';
+      slotEl.style.visibility = 'hidden';
+      showNames(next);
+
+      // Moves and sizes a ghost. Small it is drawn as a tile, big as a board.
+      const place = (ghost, at) => {
+        ghost.el.style.left = at.cx - at.w / 2 + 'px';
+        ghost.el.style.top = at.cy - at.w / 2 + 'px';
+        ghost.el.style.width = ghost.el.style.height = at.w + 'px';
+        const k = (at.w - small.w) / (big.w - small.w);
+        const full = Math.max(0, Math.min(1, (k - 0.2) / 0.6)); // cross-fade tile <-> board
+        ghost.board.style.opacity = full;
+        ghost.tile.style.opacity = 1 - full;
+      };
+      C.animate(FOCUS_MS, (t) => {
+        const at = C.focusPath(t, big, small);
+        place(up, at.up);
+        place(down, at.down);
+      }).then(() => {
+        up.el.remove();
+        down.el.remove();
+        svg.style.visibility = '';
+        game.busy = false;
+        game.show(next); // also redraws the slots
+      });
     },
 
     // Input calls this after every move that happened, with the new connections.
@@ -140,7 +192,9 @@
       C.setCamera(svg, C.boxOf(game.puzzle));
       showNames(game.puzzle); // layer numbers may have changed
       showInventory();
-      return game.view.update(hint);
+      const connections = game.view.update(hint);
+      game.view.openBoxes();
+      return connections;
     },
 
     // Lifts a meta tile on screen into the inventory slot. Returns true if it did.
@@ -175,16 +229,39 @@
     },
   };
 
-  // The inventory below the board: only in levels with meta points. The game
+  // The inventory below the board: only in levels with meta points (in a focus
+  // swap level it holds the waiting puzzles, once unlocked). The game
   // gets the class 'with-inventory' so the board leaves room for it.
   //   popSlot - optional: a slot a tile has just gone into
+  //   fadeIn  - focus swap: the slots have just opened
   const inventoryEl = document.getElementById('inventory');
-  function showInventory(popSlot) {
-    const on = !!(level && level.hasMeta);
+  //   away    - focus swap: the camera is leaving for a smaller tile
+  function showInventory(popSlot, fadeIn, away) {
+    const on = !!(level && (level.hasMeta || level.focus));
+    const focus = level && level.focus;
     inventoryEl.hidden = !on;
+    inventoryEl.classList.toggle('focus', !!focus);
+    inventoryEl.classList.toggle('fade-slots', !!fadeIn);
     gameEl.classList.toggle('with-inventory', on);
-    if (on) C.drawInventory(inventoryEl, level.inventory, popSlot);
+    if (!on) return;
+    // Before it opens, a focus level keeps the room empty (the board never jumps).
+    let slots = level.inventory;
+    // Inside a smaller tile there is nothing to trade with: zoom out first.
+    const trading = !!focus && !away && level.parentOf.get(game.puzzle) === level.root;
+    if (focus) slots = focus.unlocked && trading ? focus.slots.map((p) => level.tileOf.get(p)) : [];
+    C.drawInventory(inventoryEl, slots, popSlot);
+    // All of them connected at once: everything lights up (style.css).
+    const done = trading && C.focusComplete(level);
+    gameEl.classList.toggle('all-connected', done);
+    if (!done) return;
+    [...inventoryEl.children].forEach((slot, i) => slot.classList.add('move-' + C.tileType(slots[i])));
+    C.TYPES.forEach((t) => svg.classList.toggle('move-' + t, t === C.tileType(level.tileOf.get(game.puzzle))));
   }
+  // A tap on a slot swaps focus (meta levels drag from the slots instead, see input.js).
+  inventoryEl.addEventListener('click', (e) => {
+    const slot = e.target.closest('[data-slot]');
+    if (slot && level.focus && !game.inMenu) game.focusOn(+slot.dataset.slot);
+  });
   game.inventoryEl = inventoryEl; // input reads the slots from here
 
   // The parent puzzle (the layer this one is nested in) as an abstract, soft
@@ -295,10 +372,16 @@
   function checkReturn(connections) {
     const puzzle = game.puzzle;
     const parent = level.parentOf.get(puzzle);
+    // Focus swap: a move can change the puzzles waiting below (linked boxes).
+    if (level.focus && level.focus.unlocked) showInventory();
     // A puzzle we have no record of (first time on screen) counts as unchanged.
     const before = joinedOf.has(puzzle) ? joinedOf.get(puzzle) : connections.joinedPoints;
     joinedOf.set(puzzle, connections.joinedPoints);
     if (!C.shouldAutoReturn(before, connections, !!parent)) return;
+    if (level.focus && parent === level.root) { // the trading puzzles stay put
+      focusSolved(puzzle);
+      return;
+    }
 
     const isReveal = !seen.has(parent);
     game.busy = true; // no more moves while we pause
@@ -310,6 +393,18 @@
     // Flow look: zoom out the moment the outline's two lines meet; otherwise pause after the ripple.
     const leave = view.sweepMs || ripple + (isReveal ? REVEAL_PAUSE_MS : RETURN_PAUSE_MS);
     setTimeout(() => zoomOut(isReveal ? REVEAL_MS : ZOOM_MS, isReveal), leave);
+  }
+
+  // Focus swap: a puzzle on screen has just been solved. It gets its solve
+  // moment, and the first time the other puzzles fade in below.
+  function focusSolved(puzzle) {
+    const view = game.view;
+    const playing = level;
+    setTimeout(() => { if (game.view === view) view.solveMoment(false); }, Math.max(0, view.rippleMs - 120));
+    if (!C.unlockFocus(level, puzzle)) return;
+    setTimeout(() => {
+      if (level === playing) showInventory(undefined, true);
+    }, view.sweepMs || view.rippleMs + RETURN_PAUSE_MS); // when the outline's lines meet
   }
 
   // Zooms from the puzzle on screen out to its parent (no checks).

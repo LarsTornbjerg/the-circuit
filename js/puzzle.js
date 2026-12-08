@@ -28,10 +28,13 @@ window.Circuit = window.Circuit || {};
   //   'meta'   - purple (experimental): a tile that can be carried in the
   //              inventory and dropped into any empty cell (js/inventory.js).
   //              Only tiles can be meta, never a plain piece.
-  C.TYPES = ['slide', 'swap', 'rotate', 'meta'];
+  //   'rose'   - focus swap prototype: only a colour for a whole puzzle (never
+  //              for a piece), used to link boxes to it
+  C.TYPES = ['slide', 'swap', 'rotate', 'meta', 'rose'];
 
   // Builds a puzzle from level data:
-  //   { points, types, blocked, cells: [{ at: [row, col], piece, type }  or  { at, id, puzzle }] }
+  //   { points, types, blocked, cells: [{ at: [row, col], piece, type }  or  { at, id, puzzle }  or  { at, box }] }
+  // A cell with `box` (focus swap prototype) holds a linked box: see C.makeBox.
   // A cell with `puzzle` holds a whole sub-puzzle (a tile), which is built the
   // same way, so any depth of nesting works. `where` names the puzzle in errors.
   //
@@ -78,7 +81,12 @@ window.Circuit = window.Circuit || {};
       }
 
       let piece;
-      if (entry.piece !== undefined && entry.puzzle !== undefined) {
+      if (entry.box !== undefined) {
+        if (entry.piece !== undefined || entry.puzzle !== undefined) {
+          throw new Error(where + ': cell ' + key(row, col) + ' has a box and something else');
+        }
+        piece = C.makeBox(entry.box, index + 1, row, col);
+      } else if (entry.piece !== undefined && entry.puzzle !== undefined) {
         throw new Error(where + ': cell ' + key(row, col) + ' has both a piece and a puzzle');
       } else if (entry.puzzle !== undefined) {
         // A tile: its openings come from its inner wiring (see C.wiringOf).
@@ -93,6 +101,7 @@ window.Circuit = window.Circuit || {};
         if (!C.SHAPES[entry.piece]) throw new Error(where + ': unknown piece "' + entry.piece + '" at ' + key(row, col));
         const type = entry.type === undefined ? 'slide' : entry.type;
         if (!C.TYPES.includes(type)) throw new Error(where + ': unknown type "' + type + '" at ' + key(row, col));
+        if (type === 'rose') throw new Error(where + ': the piece at ' + key(row, col) + ' is "rose", which is only a colour for a whole puzzle');
         if (type === 'meta') throw new Error(where + ': the piece at ' + key(row, col) + ' is "meta", but only tiles can be meta (give a puzzle meta points instead)');
         piece = { id: index + 1, shape: entry.piece, type, turns: 0, row, col };
       }
@@ -102,6 +111,27 @@ window.Circuit = window.Circuit || {};
 
     // `name` is shown above the grid while the player is in this puzzle.
     return { size, points, pointTypes, blocked, cells, pieces, name: data.name || '' };
+  };
+
+  // A linked box (focus swap prototype) is a piece whose shape comes from
+  // another puzzle, the one with the id `from`. While that puzzle has no valid
+  // connection the box is closed: no shape and no openings. Once it is
+  // connected, the box has the same shape (a straight or a corner). It follows
+  // that puzzle live. A box never moves, closed or open.
+  // C.loadLevel fills in `source` (that puzzle) and `colour` (its points' type).
+  C.makeBox = function (from, id, row, col) {
+    const box = { id, box: from, source: null, colour: null, type: 'slide', turns: 0, row, col };
+    // `shape` is worked out each time it is read, so it is never out of date.
+    Object.defineProperty(box, 'shape', { enumerable: true, get: () => C.boxShape(box) });
+    return box;
+  };
+
+  // The shape a box has right now: a name from C.SHAPES, or null while closed.
+  C.boxShape = function (box) {
+    if (!box.source) return null;
+    const joined = C.getConnections(box.source).joinedPoints;
+    return Object.keys(C.SHAPES).find((name) =>
+      C.SHAPES[name].length === joined.length && joined.every((side) => C.SHAPES[name].includes(side))) || null;
   };
 
   C.inBounds = function (puzzle, row, col) {
@@ -123,7 +153,9 @@ window.Circuit = window.Circuit || {};
 
   // Basic pieces can always move. A tile can only move while it is powered;
   // unvisited and unpowered tiles act like blocked cells.
+  // A linked box never moves.
   C.isMovable = function (piece) {
+    if (piece.box) return false;
     return !piece.puzzle || C.tileState(piece) === 'powered';
   };
 
@@ -283,6 +315,10 @@ window.Circuit = window.Circuit || {};
   const SIDE_TO_DIR = { top: 'up', bottom: 'down', left: 'left', right: 'right' };
 
   C.wiringOf = function (piece) {
+    if (piece.box) {
+      const shape = piece.shape; // worked out once
+      return shape ? [C.SHAPES[shape]] : [];
+    }
     if (piece.shape) return [C.SHAPES[piece.shape]];
     if (!piece.visited) return [];
     return C.getConnections(piece.puzzle).valid.map((n) => n.points);

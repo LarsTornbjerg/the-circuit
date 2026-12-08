@@ -99,17 +99,17 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
 {
   delete C.MY_LEVEL; // nothing saved in the editor yet
   const fresh = C.menuItems(new Set());
-  check('the menu has these level sets (no Play button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'rotation', 'colour', 'meta', 'mine']);
-  check('before starting, the buttons read Mini, New look, Rotation, Colours, Meta and My level', fresh.map((b) => b.label), ['Mini', 'New look', 'Rotation', 'Colours', 'Meta', 'My level']);
-  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, true, true, false]);
+  check('the menu has these level sets (no Play button)', fresh.map((b) => b.set), ['3x3', 'flow-juice', 'rotation', 'colour', 'meta', 'focus', 'focus2', 'focus3', 'mine']);
+  check('before starting, the buttons are named', fresh.map((b) => b.label), ['Mini', 'New look', 'Rotation', 'Colours', 'Meta', 'Focus', 'Focus 2', 'Focus 3', 'My level']);
+  check('every button can be chosen except My level while nothing is saved', fresh.map((b) => b.open), [true, true, true, true, true, true, true, true, false]);
   check('after starting Mini, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Rotation', 'Colours', 'Meta', 'My level']);
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Rotation', 'Colours', 'Meta', 'Focus', 'Focus 2', 'Focus 3', 'My level']);
   check('after starting the New look level, only that button reads Continue',
-    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Rotation', 'Colours', 'Meta', 'My level']);
+    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Rotation', 'Colours', 'Meta', 'Focus', 'Focus 2', 'Focus 3', 'My level']);
   C.MY_LEVEL = { id: 'x', set: 'x' };
   check('with a saved level, My level can be chosen', C.menuItems(new Set()).pop().open, true);
-  check('after starting all six, all read Continue',
-    C.menuItems(new Set(['3x3', 'flow-juice', 'rotation', 'colour', 'meta', 'mine'])).map((b) => b.label), ['Continue', 'Continue', 'Continue', 'Continue', 'Continue', 'Continue']);
+  check('after starting all of them, all read Continue',
+    C.menuItems(new Set(['3x3', 'flow-juice', 'rotation', 'colour', 'meta', 'focus', 'focus2', 'focus3', 'mine'])).map((b) => b.label), Array(9).fill('Continue'));
   delete C.MY_LEVEL;
 }
 

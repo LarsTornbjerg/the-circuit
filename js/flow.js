@@ -92,12 +92,43 @@ window.Circuit = window.Circuit || {};
     return { turns: ((quarters % 4) + 4) % 4, offset: angle - quarters * 90 };
   };
 
+  // ---- Focus swap (prototype) ----
+  // A level with `focus` (see C.loadLevel) never zooms out. Instead, solving
+  // its first puzzle opens the slots below the board, and tapping a slot swaps
+  // its puzzle with the one on screen.
+
+  // Call when the puzzle on screen has just been solved. Opens the slots if
+  // that was the first puzzle; returns true only the moment they open.
+  C.unlockFocus = function (level, puzzle) {
+    if (!level.focus || level.focus.unlocked || puzzle !== level.first) return false;
+    level.focus.unlocked = true;
+    return true;
+  };
+
+  // Swaps the puzzle on screen with the one in the slot. Returns the puzzle to
+  // show next, or null if the slots aren't open or there is no such slot.
+  C.swapFocus = function (level, current, slot) {
+    const focus = level.focus;
+    if (!focus || !focus.unlocked || !focus.slots[slot]) return null;
+    const next = focus.slots[slot];
+    focus.slots[slot] = current;
+    return next;
+  };
+
+  // True when every puzzle that can trade places (the tiles in the top puzzle)
+  // is connected at the same time: the level is complete.
+  C.focusComplete = function (level) {
+    return !!level.focus && level.root.pieces.filter((p) => p.puzzle).every((tile) => C.tileState(tile) === 'powered');
+  };
+
   // The main menu's buttons, one per level set, top to bottom:
   //   (the 5x5 'Play' button is off the menu for now; level 1 is still in js/levels.js)
   //   '3x3'        - the same kind of level with every grid 3x3 (milestone 13)
   //   'flow-juice' - the Flow look prototype (milestone 20)
   //   'rotation'   - the Rotation level, in the Flow look
   //   'meta'       - the meta tile prototype
+  //   'focus'      - the focus swap prototype
+  //   'focus2', 'focus3' - two longer focus swap levels
   //   'mine'       - My level: the level last saved in the level editor (js/custom-levels.js)
   // Once the player has started a set, its button reads "Continue": going
   // back to the menu keeps that set's level as it was (until the page is
@@ -117,6 +148,10 @@ window.Circuit = window.Circuit || {};
       { set: 'colour', label: started.has('colour') ? 'Continue' : 'Colours', note: 'Tiles change type', open: true },
       // The meta tile prototype (experimental): a purple tile carried in the inventory (js/inventory.js).
       { set: 'meta', label: started.has('meta') ? 'Continue' : 'Meta', note: 'Meta tile (prototype)', open: true },
+      // A variation on it: four puzzles that trade places between the board and the slots.
+      { set: 'focus', label: started.has('focus') ? 'Continue' : 'Focus', note: 'Swap focus (prototype)', open: true },
+      { set: 'focus2', label: started.has('focus2') ? 'Continue' : 'Focus 2', note: 'Three colours', open: true },
+      { set: 'focus3', label: started.has('focus3') ? 'Continue' : 'Focus 3', note: 'Four colours', open: true },
       // The one button for levels made in the level editor (editor.html): it plays the level
       // saved last. Grey until something has been saved (C.MY_LEVEL comes from js/custom-levels.js).
       C.MY_LEVEL

@@ -84,6 +84,29 @@ window.Circuit = window.Circuit || {};
     };
   };
 
+  // Focus swap (prototype): where the two puzzles that trade places are at time
+  // t (0..1). Both follow a plain arc, bowing to opposite sides as they pass.
+  // To cover each other as little as possible, the old one shrinks early and
+  // the new one grows late, so they are small while they cross.
+  // Places are squares given by their centre and width: { cx, cy, w }.
+  //   big  - the board        slot - the tapped slot, below the board
+  // Returns { up, down }: the puzzle coming to the board and the one leaving it.
+  const BOW = 1; // how far each arc swings out, in tile widths
+  const SHRUNK_BY = 0.45; // the old one is tile sized this far through
+  const GROW_FROM = 0.55; // the new one starts growing this far through
+  C.focusPath = function (t, big, slot) {
+    const clamp = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (v) => clamp(v) * clamp(v) * (3 - 2 * clamp(v));
+    const mix = (a, b, k) => a + (b - a) * k;
+    const e = (1 - Math.cos(Math.PI * clamp(t))) / 2; // gentle start and stop
+    const side = slot.cx < big.cx ? -1 : 1; // the new one swings out on its slot's side
+    const bow = side * BOW * slot.w * Math.sin(Math.PI * e);
+    return {
+      up: { cx: mix(slot.cx, big.cx, e) + bow, cy: mix(slot.cy, big.cy, e), w: mix(slot.w, big.w, smooth((e - GROW_FROM) / (1 - GROW_FROM))) },
+      down: { cx: mix(big.cx, slot.cx, e) - bow, cy: mix(big.cy, slot.cy, e), w: mix(big.w, slot.w, smooth(e / SHRUNK_BY)) },
+    };
+  };
+
   // How to draw a puzzle whose own box is `inner` so it exactly fills `outer`
   // (a tile's cell, one layer up). Returns { scale, dx, dy } for an SVG
   // transform: translate(dx, dy) scale(scale).
