@@ -105,7 +105,7 @@ window.Circuit = window.Circuit || {};
   // joined pieces share one outline. Its centre line runs RING/2 inside the cell.
   const RING = 3; // the outline's thickness (same as the board outline)
   const LINE_GAP = 6; // the gap between the outline and the line in the middle
-  const LINE_W = 18; // the line's thickness (style.css)
+  const LINE_W = 18; // sizes the outline's gap around an opening and a tile's connectors (lines are 10, style.css)
   // opens: the piece's open sides. The outline has a gap around each, where the line leaves.
   //   elbows: concave corners of a merged shape, e.g. 'bottom-left': where this piece is joined to the
   //           pieces on its left and below, the outline turns the corner inside this cell

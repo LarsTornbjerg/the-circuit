@@ -1122,10 +1122,11 @@ body[data-look] .piece-base,
 body[data-look] .tile-base { rx: 16px; ry: 16px; }
 body[data-look] .board { rx: 17.5px; ry: 17.5px; stroke-width: 5; }
 
-/* The line inside a piece is exactly as thick as the lead of a connection
-   point, so a line running out of the board looks like one line. */
+/* Every line is one thickness: pieces, tiles (whose line is the real path inside their
+   puzzle, with bends that need to be told apart) and connection leads. So a connection
+   reads as one continuous line, on every layer. */
 body[data-look] .trace,
-body[data-look] .point-lead { stroke-width: 18; }
+body[data-look] .point-lead { stroke-width: 10; }
 
 /* No shadow, and bodies overlap their neighbours by a hair, so two pieces of
    the same colour next to each other look like one shape (no seam). */
@@ -1331,11 +1332,8 @@ body[data-look] .point-pad, body[data-look] .point.powered .point-pad { fill: rg
 body[data-look] .mini-grid { stroke: var(--cell-line); stroke-width: 3; opacity: 0.7; }
 body[data-look] .mini-ring { fill: none; stroke: var(--wire); stroke-width: 4; stroke-opacity: 0.45; }
 body[data-look] .mini-pad { fill: var(--wire); fill-opacity: 0.45; }
-body[data-look] .tile .mini-content .mini-trace { stroke-width: 18; } /* as thick as on the board */
-body[data-look] .tile .mini-depth-2 .mini-trace { stroke-width: 30; } /* tiny: a little bolder */
-/* A tile's line is the real path inside its puzzle (see realLine in js/render.js): thinner than
-   a piece's line, so its bends can be told apart. */
-body[data-look] .tile .wire .trace { stroke-width: 10; }
+body[data-look] .tile .mini-content .mini-trace { stroke-width: 10; } /* as thick as on the board */
+body[data-look] .tile .mini-depth-2 .mini-trace { stroke-width: 17; } /* tiny: a little bolder */
 /* The layer indicator is only the squares (no text) and can be pressed to zoom out */
 body[data-look] #layer-label { display: none; }
 body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }
