@@ -325,6 +325,53 @@ window.Circuit = window.Circuit || {};
     });
   }
 
+  // How a piece or tile joins its neighbours in the Flow look (used by the board
+  // and by the miniatures):
+  //   melted - the sides joined to a neighbour's opening or to a connection point
+  //   toEdge - the ones of those that face a connection point on the board's outline
+  //   elbows - concave corners of the merged shape (see ringPath)
+  //   turning - a piece the player is turning by hand: it stands on its own
+  const OPPOSITE_SIDE = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+  const SIDE_DIR = { top: 'up', bottom: 'down', left: 'left', right: 'right' };
+  function joinsOf(puzzle, piece, turning) {
+    const mid = (puzzle.size - 1) / 2; // the row or column a connection point sits in front of
+    const toEdge = [];
+    const melted = C.openingsOf(piece).filter((side) => {
+      if (piece === turning) return false;
+      const d = C.DIRS[SIDE_DIR[side]];
+      const row = piece.row + d.dr;
+      const col = piece.col + d.dc;
+      if (!C.inBounds(puzzle, row, col)) {
+        // off the board: only a connection point can be there
+        const centred = side === 'left' || side === 'right' ? piece.row === mid : piece.col === mid;
+        const toPoint = centred && puzzle.points.includes(side);
+        if (toPoint) toEdge.push(side);
+        return toPoint;
+      }
+      const other = puzzle.cells[row][col];
+      return other && other !== turning && C.openingsOf(other).includes(OPPOSITE_SIDE[side]);
+    });
+    // Concave corners: joined on a horizontal side (h) and on a vertical side (v), to a
+    // piece or a connection point, the outlines on those sides don't meet without help.
+    // That is so unless the piece diagonally between them is joined to BOTH (a closed
+    // 2x2 loop has no inside corner).
+    // If it is joined to only one (a U-turn), the two corners close the end of the slot.
+    const elbows = [];
+    ['top', 'bottom'].forEach((v) => ['left', 'right'].forEach((h) => {
+      if (!melted.includes(v) || !melted.includes(h)) return;
+      const dv = C.DIRS[SIDE_DIR[v]], dh = C.DIRS[SIDE_DIR[h]];
+      const at = (r, c) => (C.inBounds(puzzle, r, c) ? puzzle.cells[r][c] : null);
+      const nh = at(piece.row + dh.dr, piece.col + dh.dc);
+      const nv = at(piece.row + dv.dr, piece.col + dv.dc);
+      const d = at(piece.row + dv.dr + dh.dr, piece.col + dv.dc + dh.dc);
+      const has = (p, side) => !!p && C.openingsOf(p).includes(side);
+      const nhJoined = has(nh, v) && has(d, OPPOSITE_SIDE[v]);
+      const nvJoined = has(nv, h) && has(d, OPPOSITE_SIDE[h]);
+      if (!(nhJoined && nvJoined)) elbows.push(v + '-' + h);
+    }));
+    return { melted, toEdge, elbows };
+  }
+
   // The square inside a tile where its miniature is drawn (inside the frame line).
   const TILE_FRAME = { x: 14, y: 14, w: CELL - 28, h: CELL - 28 };
 
@@ -355,12 +402,16 @@ window.Circuit = window.Circuit || {};
     return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, fxState: newFxState() };
   }
 
+  // Flow look: the miniature fills the tile, so the tile's outline is the board's
+  // edge and the tile's connectors line up with the lines inside.
+  const FLOW_FRAME = { x: 8, y: 8, w: CELL - 16, h: CELL - 16 };
+
   // The miniature: the sub-puzzle's grid shrunk to fit inside the tile frame.
   // It is drawn in the sub-puzzle's own units (one cell = CELL) inside a
   // scaled group, and redrawn on every update by drawMiniContent.
   function drawMini(puzzle, parent) {
     const span = puzzle.size * CELL;
-    const fit = C.fitInto({ x: 0, y: 0, w: span, h: span }, TILE_FRAME);
+    const fit = C.fitInto({ x: 0, y: 0, w: span, h: span }, flow() ? FLOW_FRAME : TILE_FRAME);
     const g = el('g', { class: 'tile-mini', transform: `translate(${fit.dx} ${fit.dy}) scale(${fit.scale})` }, parent);
     return el('g', { class: 'mini-content' }, g);
   }
@@ -370,19 +421,45 @@ window.Circuit = window.Circuit || {};
   // (depth 2). Deeper than that is too small to see.
   const MINI_DEPTH = 2;
 
-  // Redraws a miniature. Only the important parts are drawn, so it stays
-  // readable when small: blocked cells, and every piece's wires with the
-  // valid connections lit. A puzzle that holds tiles (an overview) also gets
-  // faint cell outlines, and each of its tiles is drawn as a small tile with
-  // a miniature of its own, so you can tell an overview from a sub-puzzle.
+  // A blocked cell in a Flow miniature: the whole cell, rounded only where it is a
+  // corner of the board.
+  const MINI_CORNER = 30;
+  function miniBlocked(puzzle, row, col, parent) {
+    const last = puzzle.size - 1;
+    const x = col * CELL, y = row * CELL, X = x + CELL, Y = y + CELL;
+    const r = (isCorner) => (isCorner ? MINI_CORNER : 0);
+    const tl = r(row === 0 && col === 0), tr = r(row === 0 && col === last);
+    const br = r(row === last && col === last), bl = r(row === last && col === 0);
+    el('path', {
+      class: 'mini-blocked',
+      d: `M ${x + tl} ${y} L ${X - tr} ${y} Q ${X} ${y} ${X} ${y + tr} L ${X} ${Y - br} Q ${X} ${Y} ${X - br} ${Y} ` +
+        `L ${x + bl} ${Y} Q ${x} ${Y} ${x} ${Y - bl} L ${x} ${y + tl} Q ${x} ${y} ${x + tl} ${y} Z`,
+    }, parent);
+  }
+
+  // Redraws a miniature.
+  // Flow look: a faint copy of the real board: grid, full blocked cells, every
+  // piece's and tile's outline (joined ones melted together) and its lines. A
+  // miniature inside a miniature keeps only blocked cells and lines.
+  // Old art: blocked cells and wires; a puzzle that holds tiles also gets faint
+  // cell outlines, and each tile is drawn as a small tile with its own miniature.
   //   depth - 1 for a tile's own miniature, 2 for a miniature inside that one
   function drawMiniContent(puzzle, parent, depth) {
     parent.innerHTML = '';
     parent.setAttribute('class', 'mini-content mini-depth-' + depth);
     const holdsTiles = puzzle.pieces.some((p) => p.puzzle);
+    const outlines = flow() && depth === 1;
+    if (outlines) {
+      for (let i = 1; i < puzzle.size; i++) {
+        el('line', { class: 'mini-grid', x1: i * CELL, y1: 0, x2: i * CELL, y2: puzzle.size * CELL }, parent);
+        el('line', { class: 'mini-grid', x1: 0, y1: i * CELL, x2: puzzle.size * CELL, y2: i * CELL }, parent);
+      }
+    }
     for (let row = 0; row < puzzle.size; row++) {
       for (let col = 0; col < puzzle.size; col++) {
-        if (C.isBlocked(puzzle, row, col)) {
+        if (flow()) {
+          if (C.isBlocked(puzzle, row, col)) miniBlocked(puzzle, row, col, parent);
+        } else if (C.isBlocked(puzzle, row, col)) {
           el('rect', { class: 'mini-blocked', x: col * CELL + 8, y: row * CELL + 8, width: CELL - 16, height: CELL - 16, rx: 10 }, parent);
         } else if (holdsTiles) {
           el('rect', { class: 'mini-cell', x: col * CELL + 4, y: row * CELL + 4, width: CELL - 8, height: CELL - 8, rx: 8 }, parent);
@@ -395,6 +472,11 @@ window.Circuit = window.Circuit || {};
       const g = el('g', { transform: `translate(${piece.col * CELL} ${piece.row * CELL})` }, parent);
       const asTile = piece.puzzle && depth < MINI_DEPTH;
       if (asTile) drawMiniTile(piece, g, depth);
+      const joins = flow() ? joinsOf(puzzle, piece) : null;
+      if (outlines) {
+        const opens = piece.puzzle ? piece.puzzle.points : C.SHAPES[piece.shape];
+        el('path', { class: 'mini-ring', d: ringPath(radiiFor(joins.melted), joins.melted, opens, joins.toEdge, joins.elbows) }, g);
+      }
       // Every wire group, tile or plain piece, is a line from the middle of the
       // cell to each side it opens to, so a lit connection runs on as one
       // continuous line through the whole miniature, like in layer 1.
@@ -402,8 +484,9 @@ window.Circuit = window.Circuit || {};
         const type = live.get(piece.id + ':' + group); // undefined when not lit
         const cls = type ? 'mini-trace lit net-' + type : 'mini-trace';
         if (flow()) {
-          // Flow look: one wire group is ONE path (a corner bends instead of two separate lines)
-          el('path', { class: cls, d: flowPath(sides, 0) }, g);
+          // Flow look: one wire group is ONE path (a corner bends instead of two separate lines),
+          // running to the cell's edge only where it is joined, as on the board
+          el('path', { class: cls, d: flowPath(sides, wireInset(joins.melted)) }, g);
           return;
         }
         sides.forEach((side) => {
@@ -419,11 +502,28 @@ window.Circuit = window.Circuit || {};
   function drawMiniTile(tile, parent, depth) {
     const state = drawnState(tile);
     const type = C.moveTypeOf(tile);
-    el('rect', { class: 'mini-tile ' + state + (type ? ' move-' + type : '') + (isSlide(tile) ? ' slide' : '') + (isSwap(tile) ? ' swap' : '') + (isRotate(tile) ? ' rotate' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
+    if (flow()) {
+      if (depth === 1) drawTilePads(tile, parent, () => 'mini-pad');
+    } else {
+      el('rect', { class: 'mini-tile ' + state + (type ? ' move-' + type : '') + (isSlide(tile) ? ' slide' : '') + (isSwap(tile) ? ' swap' : '') + (isRotate(tile) ? ' rotate' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
+    }
     if (state === 'unvisited') return;
     const inner = drawMini(tile.puzzle, parent);
     inner.parentNode.classList.add('mini-inner'); // dimmed: the wire on top is what counts
     drawMiniContent(tile.puzzle, inner, depth + 1);
+  }
+
+  // Flow look: each point of a tile that is not open right now is a small
+  // connector on the tile's outline. classOf(side) names each one's class.
+  function drawTilePads(tile, parent, classOf) {
+    const open = C.openingsOf(tile);
+    tile.puzzle.points.filter((side) => !open.includes(side)).forEach((side) => {
+      const D = 8, W = LINE_W; // depth into the tile and width of the connector (as wide as the tile's line)
+      const x = side === 'left' ? GRID_HALF : side === 'right' ? CELL - GRID_HALF - D : MID - W / 2;
+      const y = side === 'top' ? GRID_HALF : side === 'bottom' ? CELL - GRID_HALF - D : MID - W / 2;
+      const horizontal = side === 'top' || side === 'bottom';
+      el('rect', { class: classOf(side), x, y, width: horizontal ? W : D, height: horizontal ? D : W }, parent);
+    });
   }
 
   // Short stubs on a tile's edge, one per side, ending just outside the
@@ -745,14 +845,7 @@ window.Circuit = window.Circuit || {};
         // connector on the tile's outline (the outline has a gap there, see ringPath);
         // the open ones show the line instead.
         if (drawnState(tile) !== 'unvisited') {
-          const open = C.openingsOf(tile);
-          tile.puzzle.points.filter((side) => !open.includes(side)).forEach((side) => {
-            const D = 8, W = LINE_W; // depth into the tile and width of the connector (as wide as the tile's line)
-            const x = side === 'left' ? GRID_HALF : side === 'right' ? CELL - GRID_HALF - D : MID - W / 2;
-            const y = side === 'top' ? GRID_HALF : side === 'bottom' ? CELL - GRID_HALF - D : MID - W / 2;
-            const horizontal = side === 'top' || side === 'bottom';
-            el('rect', { class: 'tile-pad net-' + (tile.puzzle.pointTypes[side] || 'slide'), x, y, width: horizontal ? W : D, height: horizontal ? D : W }, pointStubs);
-          });
+          drawTilePads(tile, pointStubs, (side) => 'tile-pad net-' + (tile.puzzle.pointTypes[side] || 'slide'));
         }
       } else {
         drawStubs(tile.puzzle.points, pointStubs, 'tile-points');
@@ -1009,46 +1102,9 @@ window.Circuit = window.Circuit || {};
         // square. Redone on every update, so after every move and turn, and the
         // corners ease between round and square (MELT_MS).
         if (flow()) {
-          const OPP = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
-          const DIR = { top: 'up', bottom: 'down', left: 'left', right: 'right' };
-          const mid = (puzzle.size - 1) / 2; // the row or column a connection point sits in front of
           puzzle.pieces.forEach((piece) => {
-            const toEdge = []; // the joined sides that face a connection point on the board's outline
-            const melted = C.openingsOf(piece).filter((side) => {
-              if (piece === turning) return false; // in the player's hand: it stands on its own
-              const d = C.DIRS[DIR[side]];
-              const row = piece.row + d.dr;
-              const col = piece.col + d.dc;
-              if (!C.inBounds(puzzle, row, col)) {
-                // off the board: only a connection point can be there
-                const centred = side === 'left' || side === 'right' ? piece.row === mid : piece.col === mid;
-                const toPoint = centred && puzzle.points.includes(side);
-                if (toPoint) toEdge.push(side);
-                return toPoint;
-              }
-              const other = puzzle.cells[row][col];
-              const joined = other && other !== turning && C.openingsOf(other).includes(OPP[side]);
-              return joined;
-            });
+            const { melted, toEdge, elbows } = joinsOf(puzzle, piece, turning);
             const node = nodes.get(piece.id);
-            // Concave corners: joined on a horizontal side (h) and on a vertical side (v), to a
-            // piece or a connection point, the outlines on those sides don't meet without help.
-            // That is so unless the piece diagonally between them is joined to BOTH (a closed
-            // 2x2 loop has no inside corner).
-            // If it is joined to only one (a U-turn), the two corners close the end of the slot.
-            const elbows = [];
-            ['top', 'bottom'].forEach((v) => ['left', 'right'].forEach((h) => {
-              if (!melted.includes(v) || !melted.includes(h)) return;
-              const dv = C.DIRS[DIR[v]], dh = C.DIRS[DIR[h]];
-              const at = (r, c) => (C.inBounds(puzzle, r, c) ? puzzle.cells[r][c] : null);
-              const nh = at(piece.row + dh.dr, piece.col + dh.dc);
-              const nv = at(piece.row + dv.dr, piece.col + dv.dc);
-              const d = at(piece.row + dv.dr + dh.dr, piece.col + dv.dc + dh.dc);
-              const has = (p, side) => !!p && C.openingsOf(p).includes(side);
-              const nhJoined = has(nh, v) && has(d, OPP[v]);
-              const nvJoined = has(nv, h) && has(d, OPP[h]);
-              if (!(nhJoined && nvJoined)) elbows.push(v + '-' + h);
-            }));
             const key = melted.join() + '|' + elbows.join();
             if (piece.puzzle && node.ring) {
               // a tile's openings are live: the gaps in its outline follow them
@@ -1066,7 +1122,7 @@ window.Circuit = window.Circuit || {};
             node.melted = melted;
             // sides on the board's border too: an outline edge must never run into the board's outline
             node.flush = ['top', 'bottom', 'left', 'right'].filter((side) => {
-              const d = C.DIRS[DIR[side]];
+              const d = C.DIRS[SIDE_DIR[side]];
               return toEdge.includes(side) || !C.inBounds(puzzle, piece.row + d.dr, piece.col + d.dc);
             });
             node.elbows = elbows;

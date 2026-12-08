@@ -1290,8 +1290,8 @@ body[data-look] .cell.blocked { fill: var(--cell-line); stroke: none; filter: no
 
 /* Flow look: the points a tile is not using are small connectors on its outline, like the board's. */
 body[data-look] .tile-point-stubs { display: inline; }
-body[data-look] .tile-pad { fill: var(--wire); stroke: none; pointer-events: none; }
-body[data-look] .tile:not(.lit) .tile-pad { fill: var(--trace); }
+/* A pale version of the connector's type colour (its net-<type> class). */
+body[data-look] .tile-pad { fill: color-mix(in srgb, var(--net) 40%, var(--board)); stroke: none; pointer-events: none; }
 
 /* Flow look: in a miniature, the small squares for nested tiles and cells have no outline. */
 body[data-look] .mini-tile, body[data-look] .mini-tile.unvisited, body[data-look] .mini-tile.powered,
@@ -1327,7 +1327,12 @@ body[data-look] .layer .board { fill: none; }
 
 /* Flow look: the board's connectors take the colour of their type (blue slide, amber swap, green rotate) */
 body[data-look] .point-pad, body[data-look] .point.powered .point-pad { fill: rgb(var(--net-rgb)); }
-body[data-look] .tile.lit .tile-pad { fill: var(--wire); } /* an unused connector of a tile is inactive */
+/* Flow look miniatures: a faint, neutral copy of the real board. */
+body[data-look] .mini-grid { stroke: var(--cell-line); stroke-width: 3; opacity: 0.7; }
+body[data-look] .mini-ring { fill: none; stroke: var(--wire); stroke-width: 4; stroke-opacity: 0.45; }
+body[data-look] .mini-pad { fill: var(--wire); fill-opacity: 0.45; }
+body[data-look] .tile .mini-content .mini-trace { stroke-width: 18; } /* as thick as on the board */
+body[data-look] .tile .mini-depth-2 .mini-trace { stroke-width: 30; } /* tiny: a little bolder */
 /* The layer indicator is only the squares (no text) and can be pressed to zoom out */
 body[data-look] #layer-label { display: none; }
 body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }
