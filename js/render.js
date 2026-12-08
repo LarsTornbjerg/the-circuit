@@ -169,15 +169,16 @@ window.Circuit = window.Circuit || {};
   // A wire as ONE path (Flow look): a straight line, or one line that bends at
   // the middle of the cell, with no dot in the middle (style.css rounds the bend).
   // Any other number of sides: lines from the middle.
-  function flowPath(sides, inset) {
+  //   at - optional: writes a point of the cell somewhere else (see realLine)
+  function flowPath(sides, inset, at = (x, y) => `${x} ${y}`) {
     // inset: stop this far short of the cell edge (a piece's line stays inside it)
     // (a function: a different inset for each side)
     const p = sides.map((side) => {
       const d = (typeof inset === 'function' ? inset(side) : inset) || 0;
       return EDGE[side].map((v) => (v === 0 ? d : v === CELL ? CELL - d : v));
     });
-    if (p.length === 2) return `M ${p[0][0]} ${p[0][1]} L ${MID} ${MID} L ${p[1][0]} ${p[1][1]}`;
-    return p.map(([x, y]) => `M ${MID} ${MID} L ${x} ${y}`).join(' ');
+    if (p.length === 2) return `M ${at(...p[0])} L ${at(MID, MID)} L ${at(...p[1])}`;
+    return p.map(([x, y]) => `M ${at(MID, MID)} L ${at(x, y)}`).join(' ');
   }
 
   // Every piece and tile gets the class 'slide' when it slides (blue),
@@ -578,11 +579,38 @@ window.Circuit = window.Circuit || {};
     return (side) => ((melted || []).includes(side) ? -1.5 : GRID_HALF);
   }
 
-  function drawWire(sides, parent, melted) {
+  // Flow look: a tile's line is the path really connected inside its puzzle,
+  // shrunk into the tile (the same place as its miniature), instead of a plain
+  // straight or corner. From the inner board's edge it runs on to the tile's own
+  // edge, so it meets the neighbour.
+  //   group - which of the tile's connections (the order of C.wiringOf)
+  //   end   - side -> how far short of the cell's edge the line stops (wireInset)
+  function realLine(tile, group, end) {
+    const puzzle = tile.puzzle;
+    const fit = flowTileFit(puzzle, 0, 0);
+    const network = C.getConnections(puzzle).valid[group];
+    const parts = network.wires.map(({ piece, sides }) => {
+      const { melted } = joinsOf(puzzle, piece);
+      return flowPath(sides, (side) => (melted.includes(side) ? -1.5 : GRID_HALF), (x, y) =>
+        `${fit.dx + (piece.col * CELL + x) * fit.scale} ${fit.dy + (piece.row * CELL + y) * fit.scale}`);
+    });
+    const near = fit.dx + 0.3; // just inside the inner board's edges, so the two parts overlap
+    const far = CELL - near;
+    network.points.forEach((side) => {
+      const d = end(side);
+      if (side === 'left') parts.push(`M ${near} ${MID} L ${d} ${MID}`);
+      if (side === 'right') parts.push(`M ${far} ${MID} L ${CELL - d} ${MID}`);
+      if (side === 'top') parts.push(`M ${MID} ${near} L ${MID} ${d}`);
+      if (side === 'bottom') parts.push(`M ${MID} ${far} L ${MID} ${CELL - d}`);
+    });
+    return parts.join(' ');
+  }
+
+  function drawWire(tile, group, sides, parent, melted) {
     const g = el('g', { class: 'wire' }, parent);
-    g.sides = sides;
+    g.group = group;
     if (flow()) {
-      el('path', { class: 'trace', d: flowPath(sides, wireInset(melted)) }, g); // like a piece's line: edge to edge
+      el('path', { class: 'trace', d: realLine(tile, group, wireInset(melted)) }, g);
     } else {
       sides.forEach((side) => {
         const [x, y] = EDGE[side];
@@ -644,7 +672,7 @@ window.Circuit = window.Circuit || {};
     node.outer.classList.add(drawnState(tile) === 'powered' ? 'lit' : drawnState(tile));
     setType(node.outer, 'move', type);
     if (drawnState(tile) !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
-    C.wiringOf(tile).forEach((sides) => drawWire(sides, node.wires, []));
+    C.wiringOf(tile).forEach((sides, group) => drawWire(tile, group, sides, node.wires, []));
     // Flow look: its unused connectors, as on the board
     if (flow() && drawnState(tile) !== 'unvisited') {
       drawTilePads(tile, node.points, (side) => 'tile-pad net-' + (tile.puzzle.pointTypes[side] || 'slide'));
@@ -925,7 +953,7 @@ window.Circuit = window.Circuit || {};
       if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
       node.wires.innerHTML = '';
       C.wiringOf(tile).forEach((sides, group) => {
-        const wire = drawWire(sides, node.wires, node.melted);
+        const wire = drawWire(tile, group, sides, node.wires, node.melted);
         const type = live.get(tile.id + ':' + group);
         setType(wire, 'net', type);
         const delay = delays.get('w:' + tile.id + ':' + group);
@@ -1198,7 +1226,7 @@ window.Circuit = window.Circuit || {};
             if (node.ring && !piece.puzzle) drawTraces(piece.shape, node.traces, melted); // the line reaches the edge where joined
             if (piece.puzzle) {
               node.wires.querySelectorAll('.wire').forEach((w) => {
-                w.querySelector('.trace').setAttribute('d', flowPath(w.sides, wireInset(melted)));
+                w.querySelector('.trace').setAttribute('d', realLine(piece, w.group, wireInset(melted)));
               });
             }
             node.radii = target; // where it is heading (node.radiiNow is where it is)

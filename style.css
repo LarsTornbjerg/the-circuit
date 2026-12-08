@@ -1333,6 +1333,9 @@ body[data-look] .mini-ring { fill: none; stroke: var(--wire); stroke-width: 4; s
 body[data-look] .mini-pad { fill: var(--wire); fill-opacity: 0.45; }
 body[data-look] .tile .mini-content .mini-trace { stroke-width: 18; } /* as thick as on the board */
 body[data-look] .tile .mini-depth-2 .mini-trace { stroke-width: 30; } /* tiny: a little bolder */
+/* A tile's line is the real path inside its puzzle (see realLine in js/render.js): thinner than
+   a piece's line, so its bends can be told apart. */
+body[data-look] .tile .wire .trace { stroke-width: 10; }
 /* The layer indicator is only the squares (no text) and can be pressed to zoom out */
 body[data-look] #layer-label { display: none; }
 body[data-look] #layers { cursor: zoom-out; padding: 8px 16px; }
