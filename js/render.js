@@ -52,6 +52,14 @@ window.Circuit = window.Circuit || {};
   // join, a lit line that brightens along the connection, a lift on hover).
   const juice = () => C.look === 'flow-juice';
 
+  // The state a tile is DRAWN in. The Flow look has no "?": a tile that was never
+  // entered looks like one that has been (its miniature and connectors). Only the
+  // look: the rules still use C.tileState.
+  function drawnState(tile) {
+    const state = C.tileState(tile);
+    return flow() && state === 'unvisited' ? 'unpowered' : state;
+  }
+
   // The body of a piece or tile in the Flow look: a rounded square that fills
   // its cell. Corners on a side in `melted` are square, so two pieces joined
   // by a valid connection melt together into one shape.
@@ -152,8 +160,8 @@ window.Circuit = window.Circuit || {};
 
   // The open sides of a piece or tile node (where its line leaves)
   function opensFor(piece, node) {
-    // a tile: every point, open or not (see updateTile), except while unvisited (it must not give them away)
-    if (piece.puzzle) return C.tileState(piece) === 'unvisited' ? [] : piece.puzzle.points;
+    // a tile: every point, open or not (see updateTile), except while it shows a "?" (it must not give them away)
+    if (piece.puzzle) return drawnState(piece) === 'unvisited' ? [] : piece.puzzle.points;
     return C.SHAPES[node.shape];
   }
 
@@ -409,7 +417,7 @@ window.Circuit = window.Circuit || {};
   // A tile inside a miniature: a base in its state's colour and, once it has
   // been visited, its own miniature one layer deeper.
   function drawMiniTile(tile, parent, depth) {
-    const state = C.tileState(tile);
+    const state = drawnState(tile);
     const type = C.moveTypeOf(tile);
     el('rect', { class: 'mini-tile ' + state + (type ? ' move-' + type : '') + (isSlide(tile) ? ' slide' : '') + (isSwap(tile) ? ' swap' : '') + (isRotate(tile) ? ' rotate' : ''), x: 6, y: 6, width: CELL - 12, height: CELL - 12, rx: 12 }, parent);
     if (state === 'unvisited') return;
@@ -506,9 +514,9 @@ window.Circuit = window.Circuit || {};
   C.drawTileIcon = function (tile, parent) {
     const node = drawTile(tile, parent);
     const type = C.moveTypeOf(tile);
-    node.outer.classList.add(C.tileState(tile) === 'powered' ? 'lit' : C.tileState(tile));
+    node.outer.classList.add(drawnState(tile) === 'powered' ? 'lit' : drawnState(tile));
     setType(node.outer, 'move', type);
-    if (C.tileState(tile) !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
+    if (drawnState(tile) !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
     C.wiringOf(tile).forEach((sides) => drawWire(sides, node.wires, []));
     if (node.ring) node.ring.setAttribute('d', ringPath(radiiFor([]), [], opensFor(tile, node)));
     return node.outer;
@@ -736,7 +744,7 @@ window.Circuit = window.Circuit || {};
         // Flow look: each point of the tile that is not open right now is a small
         // connector on the tile's outline (the outline has a gap there, see ringPath);
         // the open ones show the line instead.
-        if (C.tileState(tile) !== 'unvisited') {
+        if (drawnState(tile) !== 'unvisited') {
           const open = C.openingsOf(tile);
           tile.puzzle.points.filter((side) => !open.includes(side)).forEach((side) => {
             const D = 8, W = LINE_W; // depth into the tile and width of the connector (as wide as the tile's line)
@@ -750,12 +758,12 @@ window.Circuit = window.Circuit || {};
         drawStubs(tile.puzzle.points, pointStubs, 'tile-points');
       }
       const node = nodes.get(tile.id);
-      const state = C.tileState(tile);
+      const state = drawnState(tile);
       node.outer.classList.toggle('unvisited', state === 'unvisited');
       node.outer.classList.toggle('unpowered', state === 'unpowered');
       node.outer.classList.toggle('lit', state === 'powered');
       node.outer.classList.toggle('swap', isSwap(tile));
-      // Unvisited tiles keep their "?" and show no miniature (see style.css).
+      // Old art: unvisited tiles keep their "?" and show no miniature (see style.css).
       if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
       node.wires.innerHTML = '';
       C.wiringOf(tile).forEach((sides, group) => {
