@@ -44,6 +44,18 @@ window.Circuit = window.Circuit || {};
     const first = found.puzzles[data.firstPuzzle];
     if (!first) throw new Error(where + ': firstPuzzle "' + data.firstPuzzle + '" is not in the level');
 
+    // Linked boxes (see C.makeBox): point each one at its puzzle. A puzzle must
+    // never depend on itself, directly or through other boxes.
+    const everyPuzzle = [root, ...Object.values(found.puzzles)];
+    everyPuzzle.forEach((p) => p.pieces.filter((piece) => piece.box).forEach((box) => {
+      box.source = found.puzzles[box.box];
+      if (!box.source) throw new Error(where + ': a box is linked to "' + box.box + '", which is not in the level');
+      box.colour = box.source.pointTypes[box.source.points[0]];
+    }));
+    const needs = (p, target, seen) => p.pieces.some((piece) => piece.box && !seen.has(piece.source) &&
+      (piece.source === target || (seen.add(piece.source), needs(piece.source, target, seen))));
+    if (everyPuzzle.some((p) => needs(p, p, new Set()))) throw new Error(where + ': a box depends on its own puzzle');
+
     // Layer numbers, counted from the bottom: the deepest puzzles (plain
     // sub-puzzles) are layer 1, and the top layer gets the highest number.
     const depthOf = (p) => (found.parentOf.has(p) ? 1 + depthOf(found.parentOf.get(p)) : 0);

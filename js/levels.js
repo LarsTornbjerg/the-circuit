@@ -3077,6 +3077,12 @@ window.Circuit.LEVELS.push({
 // board (`focus`), and tapping one swaps it with the puzzle on screen
 // (C.swapFocus in js/flow.js). It ends there: nothing zooms out.
 // The top puzzle only holds the four tiles and is never shown.
+//
+// Each puzzle has points of its own colour, and three hold a linked box
+// (`box`, see C.makeBox) in the colour of another: closed until that puzzle is
+// connected, then it takes its shape. The colours only link them here; every
+// piece slides. So the order is: First Light (purple), Bend (blue), Elbow
+// (amber), Upright (green).
 window.Circuit.LEVELS.push({
   id: 'focus-1',
   set: 'focus',
@@ -3112,12 +3118,12 @@ window.Circuit.LEVELS.push({
         puzzle: {
           name: 'Bend',
           size: 3,
-          // A left + bottom corner, 3 moves: the top one down, the corner
-          // left, the vertical left.
+          // Blue. A left + bottom corner, 3 moves: the purple box down (it is
+          // First Light's straight), the corner left, the vertical left.
           points: ['left', 'bottom'],
-          types: { left: 'meta', bottom: 'meta' },
+          types: { left: 'slide', bottom: 'slide' },
           cells: [
-            { at: [0, 0], piece: 'straight-h' },
+            { at: [0, 0], box: 'f1' },
             { at: [1, 2], piece: 'corner-bottom-left' },
             { at: [2, 2], piece: 'straight-v' },
           ],
@@ -3129,14 +3135,15 @@ window.Circuit.LEVELS.push({
         puzzle: {
           name: 'Elbow',
           size: 3,
-          // A top + right corner, 3 moves: the vertical right, the corner up,
-          // the bottom right horizontal up.
+          // Amber. A top + right corner round the corner cell, where the blue
+          // box (Bend's left + bottom corner) goes. 4 moves: the top corner
+          // right, the box right and up, the bottom corner up.
           points: ['top', 'right'],
-          types: { top: 'meta', right: 'meta' },
+          types: { top: 'swap', right: 'swap' },
           cells: [
-            { at: [0, 0], piece: 'straight-v' },
-            { at: [2, 1], piece: 'corner-top-right' },
-            { at: [2, 2], piece: 'straight-h' },
+            { at: [0, 0], piece: 'corner-top-right' },
+            { at: [1, 1], box: 'f2' },
+            { at: [2, 2], piece: 'corner-top-right' },
           ],
         },
       },
@@ -3146,14 +3153,18 @@ window.Circuit.LEVELS.push({
         puzzle: {
           name: 'Upright',
           size: 3,
-          // A vertical, 3 moves: the top left one right, the middle one left,
-          // the bottom left one right.
+          // Green. A vertical that loops through the right side, using the
+          // amber box (Elbow's top + right corner) in the middle. 4 moves: the
+          // top vertical right, the box right, the corner top right down, the
+          // bottom left corner right.
           points: ['top', 'bottom'],
-          types: { top: 'meta', bottom: 'meta' },
+          types: { top: 'rotate', bottom: 'rotate' },
           cells: [
             { at: [0, 0], piece: 'straight-v' },
-            { at: [1, 2], piece: 'straight-v' },
-            { at: [2, 0], piece: 'straight-v' },
+            { at: [1, 0], box: 'f3' },
+            { at: [0, 2], piece: 'corner-bottom-left' },
+            { at: [2, 2], piece: 'corner-left-top' },
+            { at: [2, 0], piece: 'corner-right-bottom' },
           ],
         },
       },

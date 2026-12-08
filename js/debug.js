@@ -208,8 +208,8 @@ window.Circuit = window.Circuit || {};
     'focus-1': {
       f1: [[0, 1, 'down'], [2, 2, 'up']],
       f2: [[0, 0, 'down'], [1, 2, 'left'], [2, 2, 'left']],
-      f3: [[0, 0, 'right'], [2, 1, 'up'], [2, 2, 'up']],
-      f4: [[0, 0, 'right'], [1, 2, 'left'], [2, 0, 'right']],
+      f3: [[0, 0, 'right'], [1, 1, 'right'], [1, 2, 'up'], [2, 2, 'up']],
+      f4: [[0, 0, 'right'], [1, 0, 'right'], [0, 2, 'down'], [2, 0, 'right']],
       top: [],
     },
     'rotation-1': {
@@ -365,6 +365,12 @@ window.Circuit = window.Circuit || {};
     const tile = level.tileOf.get(puzzle);
     if (tile) while (tile.turns !== 0) C.turnPiece(tile);
     reset(level, puzzle, starts);
+    // Linked boxes open once their puzzle is complete, so complete that first.
+    puzzle.pieces.forEach((p) => {
+      if (!p.box || p.shape) return;
+      C.debugSolve(level, p.source, starts);
+      level.tileOf.get(p.source).visited = true;
+    });
     puzzle.pieces.forEach((p) => {
       if (!p.puzzle) return;
       C.debugSolve(level, p.puzzle, starts);

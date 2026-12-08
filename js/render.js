@@ -26,6 +26,7 @@ window.Circuit = window.Circuit || {};
   const DRAIN_FLICKER_MS = 320; // how long a flicker lasts before the light goes out
   const CUE_DELAY_MS = 420; // after a zoom out, the tile cue plays this long before the ripple starts
   const ARC_MAX = 22; // the most a swapping piece curves away from the straight line
+  const BOX_OPEN_DELAY_MS = 300; // a linked box waits this long before it opens
   C.CELL = CELL;
 
   function el(name, attrs, parent) {
@@ -152,7 +153,7 @@ window.Circuit = window.Circuit || {};
   function opensFor(piece, node) {
     // a tile: every point, open or not (see updateTile), except while unvisited (it must not give them away)
     if (piece.puzzle) return C.tileState(piece) === 'unvisited' ? [] : piece.puzzle.points;
-    return C.SHAPES[node.shape];
+    return C.SHAPES[node.shape] || []; // (a closed box has no shape)
   }
 
   // A wire as ONE path (Flow look): a straight line, or one line that bends at
@@ -258,7 +259,18 @@ window.Circuit = window.Circuit || {};
     if (isSlide(piece)) drawSlideMark(turn);
     if (isSwap(piece)) drawSwapMark(turn);
     if (isRotate(piece)) drawRotateMark(turn);
+    if (piece.box) drawBox(piece, outer, turn);
     return { outer, inner, fx, turn, base, inset, ring, traces, shape: piece.shape, fxState: newFxState() };
+  }
+
+  // A linked box (focus swap prototype): a tint in the colour of its puzzle,
+  // and a lid that hides the inside. The lid is on while the box is closed, and
+  // until the player has seen it open (view.openBoxes lifts it).
+  function drawBox(piece, outer, parent) {
+    outer.classList.add('box', 'move-' + piece.colour);
+    outer.classList.toggle('lidded', !piece.shape || !piece.seenOpen);
+    el('rect', { class: 'box-tint', x: 8, y: 8, width: CELL - 16, height: CELL - 16, rx: 10 }, parent);
+    el('rect', { class: 'box-lid', x: 6.5, y: 6.5, width: CELL - 13, height: CELL - 13, rx: 11 }, parent);
   }
 
   // What the effects group of a piece is doing right now (see applyFx).
@@ -300,12 +312,12 @@ window.Circuit = window.Circuit || {};
   function drawTraces(shape, parent, melted) {
     parent.innerHTML = '';
     if (flow()) {
-      const d = flowPath(C.SHAPES[shape], (side) => ((melted || []).includes(side) ? -1.5 : GRID_HALF));
+      const d = flowPath(C.SHAPES[shape] || [], (side) => ((melted || []).includes(side) ? -1.5 : GRID_HALF));
       el('path', { class: 'trace', d }, parent);
       el('path', { class: 'shimmer', d }, parent).style.animationDelay = -(Math.random() * 2.6) + 's';
       return;
     }
-    C.SHAPES[shape].forEach((side) => {
+    (C.SHAPES[shape] || []).forEach((side) => {
       const [x, y] = EDGE[side];
       el('line', { class: 'trace', x1: MID, y1: MID, x2: x, y2: y }, parent);
       // A faint band that slowly travels along the trace while it is lit (style.css).
@@ -385,6 +397,7 @@ window.Circuit = window.Circuit || {};
       const g = el('g', { transform: `translate(${piece.col * CELL} ${piece.row * CELL})` }, parent);
       const asTile = piece.puzzle && depth < MINI_DEPTH;
       if (asTile) drawMiniTile(piece, g, depth);
+      if (piece.box) el('rect', { class: 'mini-box move-' + piece.colour + (piece.shape ? '' : ' closed'), x: 14, y: 14, width: CELL - 28, height: CELL - 28, rx: 12 }, g);
       // Every wire group, tile or plain piece, is a line from the middle of the
       // cell to each side it opens to, so a lit connection runs on as one
       // continuous line through the whole miniature, like in layer 1.
@@ -962,7 +975,11 @@ window.Circuit = window.Circuit || {};
           // 'active' pieces can be acted on right now (they get a hover and a
           // grab cursor); unvisited and unpowered tiles can only be entered.
           outer.classList.toggle('active', C.isMovable(piece));
-          if (!piece.puzzle) setType(outer, 'move', piece.type);
+          if (!piece.puzzle) setType(outer, 'move', piece.box ? piece.colour : piece.type);
+          if (piece.box && !piece.shape) { // closed (again): the lid goes back on
+            piece.seenOpen = false;
+            outer.classList.add('lidded');
+          }
 
           // Which of this piece's wire groups are lit, and how they ripple or drain.
           const groups = piece.puzzle ? C.wiringOf(piece).length : 1;
@@ -1391,6 +1408,16 @@ window.Circuit = window.Circuit || {};
 
       // A tile that isn't powered can't be moved: it gives a quick locked
       // shake, side to side, which dies away.
+      // The puzzle is on screen: lift the lid off every box that has opened
+      // since the player last saw it, after a short pause.
+      openBoxes() {
+        puzzle.pieces.filter((p) => p.box && p.shape && !p.seenOpen).forEach((box) => {
+          box.seenOpen = true;
+          const node = nodes.get(box.id);
+          setTimeout(() => node.outer.classList.remove('lidded'), BOX_OPEN_DELAY_MS);
+        });
+      },
+
       lockedShake(piece) {
         const node = nodes.get(piece.id);
         const s = node.fxState;

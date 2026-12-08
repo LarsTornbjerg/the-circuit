@@ -1386,6 +1386,27 @@ body[data-look] {
   from { opacity: 0; }
 }
 
+/* Linked boxes (focus swap prototype): tinted in the colour of the puzzle they
+   come from. The lid hides the inside until the box opens. */
+.box-tint { fill: rgb(var(--move-rgb)); fill-opacity: 0.12; pointer-events: none; }
+.box-lid {
+  fill: color-mix(in srgb, rgb(var(--move-rgb)) 24%, var(--board, #101619));
+  stroke: rgb(var(--move-rgb));
+  stroke-width: 3;
+  opacity: 0;
+  transform: scale(1.25);
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+.box.lidded .box-lid { opacity: 1; transform: none; }
+.box .box-lid { transition: opacity 450ms ease, transform 450ms ease; }
+.mini-box { fill: rgb(var(--move-rgb)); fill-opacity: 0.18; stroke: none; }
+.mini-box.closed { fill-opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) {
+  .box .box-lid { transition: none; }
+}
+
 /* A puzzle on its way between the board and a slot */
 .focus-ghost {
   position: fixed;

@@ -99,6 +99,7 @@
       // Coming back from a sub-puzzle can finish this puzzle too (the tile
       // changed shape), so check for auto-return here as well as after moves.
       checkReturn(game.view.update());
+      game.view.openBoxes(); // linked boxes that have opened since last time
     },
 
     // Zooms into a tile, one layer down. Entering an overview (a tile that
@@ -185,7 +186,9 @@
       C.setCamera(svg, C.boxOf(game.puzzle));
       showNames(game.puzzle); // layer numbers may have changed
       showInventory();
-      return game.view.update(hint);
+      const connections = game.view.update(hint);
+      game.view.openBoxes();
+      return connections;
     },
 
     // Lifts a meta tile on screen into the inventory slot. Returns true if it did.
@@ -354,6 +357,8 @@
   function checkReturn(connections) {
     const puzzle = game.puzzle;
     const parent = level.parentOf.get(puzzle);
+    // Focus swap: a move can change the puzzles waiting below (linked boxes).
+    if (level.focus && level.focus.unlocked) showInventory();
     // A puzzle we have no record of (first time on screen) counts as unchanged.
     const before = joinedOf.has(puzzle) ? joinedOf.get(puzzle) : connections.joinedPoints;
     joinedOf.set(puzzle, connections.joinedPoints);
