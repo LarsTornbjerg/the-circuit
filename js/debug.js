@@ -207,9 +207,9 @@ window.Circuit = window.Circuit || {};
     // once its tiles are complete.
     'focus-1': {
       f1: [[0, 1, 'down'], [2, 2, 'up']],
-      f2: [[0, 0, 'down'], [1, 2, 'left'], [2, 2, 'left']],
-      f3: [[0, 0, 'right'], [1, 1, 'right'], [1, 2, 'up'], [2, 2, 'up']],
-      f4: [[0, 0, 'right'], [1, 0, 'right'], [0, 2, 'down'], [2, 0, 'right']],
+      f2: [[0, 2, 'down'], [1, 2, 'left'], [2, 2, 'left']],
+      f3: [[1, 0, 'up'], [0, 0, 'right'], [2, 1, 'right'], [2, 2, 'up']],
+      f4: [[1, 0, 'up'], [0, 0, 'right'], [0, 2, 'down'], [2, 0, 'right']],
       top: [],
     },
     'rotation-1': {

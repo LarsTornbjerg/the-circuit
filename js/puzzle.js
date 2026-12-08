@@ -112,9 +112,9 @@ window.Circuit = window.Circuit || {};
 
   // A linked box (focus swap prototype) is a piece whose shape comes from
   // another puzzle, the one with the id `from`. While that puzzle has no valid
-  // connection the box is closed: no shape, no openings, and it can't be moved.
-  // Once it is connected, the box has the same shape (a straight or a corner)
-  // and slides like any piece. It follows that puzzle live.
+  // connection the box is closed: no shape and no openings. Once it is
+  // connected, the box has the same shape (a straight or a corner). It follows
+  // that puzzle live. A box never moves, closed or open.
   // C.loadLevel fills in `source` (that puzzle) and `colour` (its points' type).
   C.makeBox = function (from, id, row, col) {
     const box = { id, box: from, source: null, colour: null, type: 'slide', turns: 0, row, col };
@@ -150,9 +150,9 @@ window.Circuit = window.Circuit || {};
 
   // Basic pieces can always move. A tile can only move while it is powered;
   // unvisited and unpowered tiles act like blocked cells.
-  // A closed box can't move either.
+  // A linked box never moves.
   C.isMovable = function (piece) {
-    if (piece.box) return !!piece.shape;
+    if (piece.box) return false;
     return !piece.puzzle || C.tileState(piece) === 'powered';
   };
 

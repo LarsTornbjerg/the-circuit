@@ -1376,7 +1376,7 @@ body[data-look] {
 /* Focus swap (prototype): the slots hold whole puzzles and are tapped, not
    dragged. An unsolved one has no colour yet. */
 #inventory.focus .slot.full { cursor: pointer; }
-#inventory.focus .slot.full .slot-frame { stroke: rgba(128, 128, 128, 0.3); }
+#inventory.focus .slot.full .slot-frame { stroke: none; fill: transparent; } /* no frame, but still tappable */
 #inventory.focus .slot { transition: transform 150ms ease; }
 @media (hover: hover) {
   #inventory.focus .slot:hover { transform: scale(1.08); }

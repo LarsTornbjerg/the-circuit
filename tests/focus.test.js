@@ -2,7 +2,8 @@
 // slots open once the first puzzle is solved, swapping trades the puzzle on
 // screen with the one in a slot, the four puzzles' fewest moves and shapes, and
 // that the swap animation covers one puzzle with another only a little (C.focusPath).
-// Also the linked boxes: closed until their puzzle is connected, then its shape.
+// Also the linked boxes: closed until their puzzle is connected, then its
+// shape, and never movable.
 // Run from the project folder: node tests/focus.test.js
 global.window = {};
 require('../js/pieces.js');
@@ -49,11 +50,12 @@ const play = (q, moves) => moves.every(([r, c, dir]) => C.movePiece(q, q.cells[r
 check('First Light: only a straight, 2 moves', shapesOf(p.f1, 4), [['left+right', 2]]);
 check('solving it opens the purple box as that straight', [play(p.f1, [[0, 1, 'down'], [2, 2, 'up']]), boxIn(p.f2).shape, boxIn(p.f3).shape],
   [true, 'straight-h', null]);
+check('an open box still cannot move', [C.isMovable(boxIn(p.f2)), Object.keys(C.DIRS).some((dir) => C.canMove(p.f2, boxIn(p.f2), dir))], [false, false]);
 check('Bend: only a left + bottom corner, 3 moves', shapesOf(p.f2, 4), [['bottom+left', 3]]);
-check('solving it opens the blue box as that corner', [play(p.f2, [[0, 0, 'down'], [1, 2, 'left'], [2, 2, 'left']]), boxIn(p.f3).shape],
+check('solving it opens the blue box as that corner', [play(p.f2, [[0, 2, 'down'], [1, 2, 'left'], [2, 2, 'left']]), boxIn(p.f3).shape],
   [true, 'corner-bottom-left']);
 check('Elbow: only a top + right corner, 4 moves', shapesOf(p.f3, 5), [['right+top', 4]]);
-check('solving it opens the amber box as that corner', [play(p.f3, [[0, 0, 'right'], [1, 1, 'right'], [1, 2, 'up'], [2, 2, 'up']]), boxIn(p.f4).shape],
+check('solving it opens the amber box as that corner', [play(p.f3, [[1, 0, 'up'], [0, 0, 'right'], [2, 1, 'right'], [2, 2, 'up']]), boxIn(p.f4).shape],
   [true, 'corner-top-right']);
 check('Upright: only a vertical, 4 moves', shapesOf(p.f4, 5), [['bottom+top', 4]]);
 check('breaking First Light closes the whole chain', [C.movePiece(p.f1, p.f1.cells[1][1], 'up'), [p.f2, p.f3, p.f4].map((q) => boxIn(q).shape)],
