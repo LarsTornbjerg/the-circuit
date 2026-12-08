@@ -129,8 +129,10 @@ window.Circuit = window.Circuit || {};
       const r = 5; // the inside corner is rounded (the stubs of the neighbours' edges limit how big)
       const x = h === 'left' ? a : b;
       const y = v === 'top' ? a : b;
-      const sx = h === 'left' ? -1 : CELL + 1; // where it starts, along the joined side
-      const sy = v === 'top' ? -1 : CELL + 1; // where it ends, along the other joined side
+      // where it starts and ends: the cell edge of each joined side (never past it where that
+      // side faces a connection point, so it stops at the board's outline)
+      const sx = h === 'left' ? loX(0) : hiX(0);
+      const sy = v === 'top' ? loY(0) : hiY(0);
       const dx = h === 'left' ? 1 : -1; // the horizontal part runs this way into the corner
       const dy = v === 'top' ? -1 : 1; // and the vertical part runs this way out of it
       // turning right (clockwise on screen) or left decides the arc's sweep flag
@@ -1002,7 +1004,6 @@ window.Circuit = window.Circuit || {};
           const mid = (puzzle.size - 1) / 2; // the row or column a connection point sits in front of
           puzzle.pieces.forEach((piece) => {
             const toEdge = []; // the joined sides that face a connection point on the board's outline
-            const allPiece = []; // every joined side that has a piece beside it
             const melted = C.openingsOf(piece).filter((side) => {
               if (piece === turning) return false; // in the player's hand: it stands on its own
               const d = C.DIRS[DIR[side]];
@@ -1017,17 +1018,17 @@ window.Circuit = window.Circuit || {};
               }
               const other = puzzle.cells[row][col];
               const joined = other && other !== turning && C.openingsOf(other).includes(OPP[side]);
-              if (joined) allPiece.push(side);
               return joined;
             });
             const node = nodes.get(piece.id);
-            // Concave corners: joined to a piece on a horizontal side (h) and on a vertical side (v),
-            // the neighbours' outlines don't meet without help. That is so unless the piece
-            // diagonally between them is joined to BOTH (a closed 2x2 loop has no inside corner).
+            // Concave corners: joined on a horizontal side (h) and on a vertical side (v), to a
+            // piece or a connection point, the outlines on those sides don't meet without help.
+            // That is so unless the piece diagonally between them is joined to BOTH (a closed
+            // 2x2 loop has no inside corner).
             // If it is joined to only one (a U-turn), the two corners close the end of the slot.
             const elbows = [];
             ['top', 'bottom'].forEach((v) => ['left', 'right'].forEach((h) => {
-              if (!allPiece.includes(v) || !allPiece.includes(h)) return;
+              if (!melted.includes(v) || !melted.includes(h)) return;
               const dv = C.DIRS[DIR[v]], dh = C.DIRS[DIR[h]];
               const at = (r, c) => (C.inBounds(puzzle, r, c) ? puzzle.cells[r][c] : null);
               const nh = at(piece.row + dh.dr, piece.col + dh.dc);
