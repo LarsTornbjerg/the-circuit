@@ -997,7 +997,8 @@ body[data-look] .shimmer { stroke: #ffffff; }
 body[data-look] #vignette { background: radial-gradient(ellipse at center, transparent 42%, rgba(244, 239, 230, 0.7) 100%); }
 body[data-look] :is(#parent-bg, #parent-bg-far) .cell { fill: #e2dacb; }
 body[data-look] :is(#parent-bg, #parent-bg-far) .cell.blocked { fill: #d2c9b7; }
-body[data-look] :is(#parent-bg, #parent-bg-far) .piece-base, body[data-look] :is(#parent-bg, #parent-bg-far) .tile-base { fill: #d9d0bf; filter: none; }
+/* Pieces and tiles are hollow there too, as on the board, so none of them looks darker. */
+body[data-look] :is(#parent-bg, #parent-bg-far) .piece-base, body[data-look] :is(#parent-bg, #parent-bg-far) .tile-base { fill: none; filter: none; }
 
 /* The Flow look's grid: thin rounded lines between the cells. */
 body[data-look] .flow-grid { stroke: var(--cell-line); stroke-width: 2; stroke-linecap: round; opacity: 0.6; }
