@@ -18,7 +18,11 @@
   const title = document.getElementById('title'); // the puzzle name above the board
   const layerBar = document.getElementById('layers'); // the layer indicator below it
   const gameEl = document.getElementById('game');
-  const background = document.getElementById('parent-bg'); // the blurred parent puzzle behind the board
+  // The blurred backgrounds behind the board, and what each one has drawn:
+  //   near - the parent of the puzzle on screen
+  //   far  - only while zooming: the background of the layer further out
+  const near = { el: document.getElementById('parent-bg'), parent: null, tile: null };
+  const far = { el: document.getElementById('parent-bg-far'), parent: null, tile: null };
   const vignette = document.getElementById('vignette'); // darkens the screen edges while zooming
 
   // Timings in milliseconds. Tweak these to change the feel.
@@ -274,67 +278,70 @@
   // so it never spoils a reveal. Tapping the empty screen around the board
   // zooms out to it (see below).
   const BG_OPACITY = 0.5; // how faint it is when the zoom has ended
-  let bgParent = null; // the puzzle drawn in the background, or null
-  let bgTile = null; // the tile in it that holds the puzzle on screen (left out)
 
-  // Draws `parent` into the background, without `tile`. Drawing the same
-  // thing again changes nothing.
-  function buildBackground(parent, tile) {
-    if (bgParent === parent && bgTile === tile) return;
-    background.innerHTML = '';
-    bgParent = parent;
-    bgTile = tile;
-    C.createView(background, parent).update();
-    const own = background.querySelector('[data-id="' + CSS.escape(String(tile.id)) + '"]');
+  // Draws `parent` into a background (`near` or `far`), without `tile`, the tile
+  // that holds the puzzle on screen. Drawing the same thing again changes nothing.
+  function buildBackground(bg, parent, tile) {
+    if (bg.parent === parent && bg.tile === tile) return;
+    bg.el.innerHTML = '';
+    bg.parent = parent;
+    bg.tile = tile;
+    C.createView(bg.el, parent).update();
+    const own = bg.el.querySelector('[data-id="' + CSS.escape(String(tile.id)) + '"]');
     if (own) own.style.display = 'none';
-    gameEl.classList.add('bg-on');
+    if (bg === near) gameEl.classList.add('bg-on');
   }
 
-  function clearBackground() {
-    bgParent = null;
-    bgTile = null;
-    background.innerHTML = '';
-    background.style.opacity = '0';
-    gameEl.classList.remove('bg-on');
+  function clearBackground(bg) {
+    bg.parent = null;
+    bg.tile = null;
+    bg.el.innerHTML = '';
+    bg.el.style.opacity = '0';
+    if (bg === near) gameEl.classList.remove('bg-on');
   }
 
-  // Points the background's camera. It shows the same world as the board, so
-  // wherever the board's camera is (`box`, in the parent's units; the tile's
-  // cell when the zoom has ended), the background is scaled to match and
+  // Points a background's camera. It shows the same world as the board, so
+  // wherever the board's camera is (`box`, in that background's units; the
+  // tile's cell when the zoom has ended), the background is scaled to match and
   // simply continues beyond the board's edges to fill the screen.
-  function placeBackground(box) {
-    if (!bgTile) return;
+  function placeBackground(bg, box) {
+    if (!bg.tile) return;
     const board = svg.getBoundingClientRect();
     if (!board.width) return;
-    const cam = box || C.cellBox(bgTile);
+    const cam = box || C.cellBox(bg.tile);
     const scale = board.width / cam.w; // screen pixels per parent unit
     const x = cam.x - board.left / scale;
     const y = cam.y - board.top / scale;
-    background.setAttribute('viewBox', `${x} ${y} ${window.innerWidth / scale} ${window.innerHeight / scale}`);
+    bg.el.setAttribute('viewBox', `${x} ${y} ${window.innerWidth / scale} ${window.innerHeight / scale}`);
   }
 
   // Called when a puzzle is on screen after a zoom (or at the start): the
-  // background is already there after a zoom in; otherwise it fades in.
+  // background is already there after a zoom; otherwise it fades in.
   function showBackground(puzzle) {
     const parent = level.parentOf.get(puzzle);
     if (!parent || !seen.has(parent)) {
-      clearBackground();
+      clearBackground(near);
+      clearBackground(far);
       return;
     }
     const tile = level.tileOf.get(puzzle);
-    const fresh = bgParent !== parent || bgTile !== tile;
-    buildBackground(parent, tile);
-    placeBackground();
-    if (fresh) background.style.transition = 'opacity 400ms ease';
-    background.style.opacity = BG_OPACITY;
+    const has = (bg) => bg.parent === parent && bg.tile === tile;
+    // After zooming out, the far background already shows it: no fade then.
+    const fresh = !has(near) && !has(far);
+    near.el.style.transition = fresh ? 'opacity 400ms ease' : 'none';
+    buildBackground(near, parent, tile);
+    placeBackground(near);
+    near.el.style.opacity = BG_OPACITY;
+    clearBackground(far);
   }
-  if (window.ResizeObserver) new ResizeObserver(() => placeBackground()).observe(svg);
-  window.addEventListener('resize', () => placeBackground());
+  const replaceBackground = () => placeBackground(near); // the window changed size
+  if (window.ResizeObserver) new ResizeObserver(replaceBackground).observe(svg);
+  window.addEventListener('resize', replaceBackground);
 
   // Tapping or clicking the empty screen around the board zooms out, like
   // Esc (game.exit ignores it while zooming or when that layer isn't seen).
   gameEl.addEventListener('click', (e) => {
-    if ((e.target === gameEl || layerBar.contains(e.target)) && bgTile && !game.inMenu) game.exit(); // the empty screen or the layer indicator
+    if ((e.target === gameEl || layerBar.contains(e.target)) && near.tile && !game.inMenu) game.exit(); // the empty screen or the layer indicator
   });
 
   // Puts the puzzle's name above the board and lights its layer in the
@@ -443,12 +450,21 @@
 
     const wide = C.boxOf(parent);
     const close = C.cellBox(tile);
-    // The background (the parent, soft) is part of the zoom: it follows the
-    // camera and is faintest with the parent on screen, strongest with the
-    // tile on screen. Not during a reveal: that parent hasn't been seen yet.
-    const withBackground = seen.has(parent);
-    background.style.transition = 'none';
-    if (withBackground) buildBackground(parent, tile); else clearBackground();
+    // The backgrounds are part of the zoom: they follow the camera and
+    // cross-fade. `near` (the parent, soft) is strongest with the tile on
+    // screen; `far` (the layer around the parent) with the parent on screen.
+    // A layer not seen yet gets none, so a reveal isn't spoiled.
+    near.el.style.transition = far.el.style.transition = 'none';
+    if (seen.has(parent)) buildBackground(near, parent, tile); else clearBackground(near);
+    const above = level.parentOf.get(parent);
+    let fromParent = null; // turns the parent's units into the layer above's
+    if (above && seen.has(above)) {
+      const parentTile = level.tileOf.get(parent);
+      buildBackground(far, above, parentTile);
+      fromParent = C.fitInto(wide, C.cellBox(parentTile));
+    } else {
+      clearBackground(far);
+    }
     if (reveal && !C.look) { // (not in the Flow look: no circles)
       // A ring grows out from the tile that was just solved, across the new board.
       outer.ring(close.x + close.w / 2, close.y + close.h / 2, C.moveTypeOf(tile) || 'slide',
@@ -462,9 +478,14 @@
       const k = C.zoomK(t, direction, reveal);
       const cam = C.cameraAt(wide, close, k);
       C.setCamera(svg, cam);
-      if (withBackground) {
-        placeBackground(cam);
-        background.style.opacity = (BG_OPACITY * clamp(k)).toFixed(3);
+      if (near.tile) {
+        placeBackground(near, cam);
+        near.el.style.opacity = (BG_OPACITY * clamp(k)).toFixed(3);
+      }
+      if (fromParent) {
+        const { scale, dx, dy } = fromParent;
+        placeBackground(far, { x: dx + cam.x * scale, y: dy + cam.y * scale, w: cam.w * scale, h: cam.h * scale });
+        far.el.style.opacity = (BG_OPACITY * clamp(1 - k)).toFixed(3);
       }
       outer.root.style.opacity = clamp(1 - k);
       inner.root.style.opacity = clamp(k * 2);

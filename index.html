@@ -22,8 +22,11 @@
     <!-- The game, hidden until a level set is chosen in the menu -->
     <main id="game" hidden>
       <!-- The puzzle this one is nested in, blurred and faint behind the board (js/main.js).
-           Tapping the empty screen around the board zooms out to it. -->
-      <svg id="parent-bg" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+           Tapping the empty screen around the board zooms out to it.
+           parent-bg-far is only used while zooming: the background of the layer
+           further out, behind parent-bg, so the two can cross-fade. -->
+      <svg id="parent-bg-far" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
+      <svg id="parent-bg"xmlns="http://www.w3.org/2000/svg" aria-hidden="true"></svg>
       <!-- Back to the main menu -->
       <button id="to-menu" type="button" aria-label="Main menu" title="Main menu">
         <svg viewBox="0 0 24 24" aria-hidden="true">
