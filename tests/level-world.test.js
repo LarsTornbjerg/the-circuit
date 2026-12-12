@@ -23,13 +23,23 @@ check('every tile holds three layers', top.cells.map((c) => depth(c.puzzle)), to
 check('the new tiles are there: Gyre (rotate), Prism (colour), Crossroads (swap)',
   ['gyre', 'prism', 'two-ways'].every((id) => top.cells.some((c) => c.id === id)), true);
 
-// Locks: three tiles start locked, and enough tiles are free to open every one of them.
+// Locks: five tiles start locked. Solving layer-3 (where the game starts) and then any open
+// tile, one at a time, always leaves at least two open unsolved tiles until the last one.
 const locks = Object.fromEntries(top.cells.filter((c) => c.lock).map((c) => [c.id, c.lock]));
-check('three tiles are locked: Colours 2, Gyre 3, Prism 4', locks, { 'col-top': 2, gyre: 3, prism: 4 });
-check('enough tiles are free to open the highest lock', top.cells.filter((c) => !c.lock).length >= Math.max(...Object.values(locks)), true);
+check('the locks: Two Ways 2, Rotation 3, Gyre 4, Colours 5, Prism 6', locks, { 'two-ways': 2, 'rot-top': 3, gyre: 4, 'col-top': 5, prism: 6 });
+// Play it through: `solved` is what the player has done; open = not locked at that count.
+const solved = new Set(['layer-3']);
+const openCounts = [];
+while (solved.size < top.cells.length) {
+  const open = top.cells.filter((c) => !solved.has(c.id) && (c.lock || 0) <= solved.size);
+  openCounts.push(open.length);
+  if (!open.length) break;
+  solved.add(open[0].id);
+}
+check('two open tiles to choose between at every step, one for the last', openCounts, [2, 2, 2, 2, 2, 2, 1]);
 const lockedAtStart = C.loadLevel(DATA);
 check('the locked tiles start locked, the others free',
-  lockedAtStart.root.pieces.filter((p) => C.isLocked(p)).map((p) => p.tileId).sort(), ['col-top', 'gyre', 'prism']);
+  lockedAtStart.root.pieces.filter((p) => C.isLocked(p)).map((p) => p.tileId).sort(), ['col-top', 'gyre', 'prism', 'rot-top', 'two-ways']);
 
 // Pressing C solves the whole level, and the top is not solved at the start.
 const level = C.loadLevel(DATA);
