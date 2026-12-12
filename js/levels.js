@@ -3606,17 +3606,45 @@ window.Circuit.LEVELS.push({
     ],
   },
 });
-
-// The Play level (`flow-juice`) grows (2026-12-12): its top, Mini World, now has
-// points on all four sides, and two extra tiles on its 5x5 grid: the whole
-// Rotation level (`rot-top`, a left + right green tile) and the whole Colours
-// level (`col-top`, a right + bottom tile that takes whatever colour is joined
-// inside it). They are copies, so the Rotation and Colours menu buttons stay as
-// they are. Every puzzle id in a copy gets a prefix (`rot-` / `col-`) because ids
-// must be unique in a level (both levels use `a1`, `a`, ...). The debug solutions
-// get the same prefix in js/debug.js. How the new tiles are used by the top is not
-// designed yet: they are just placed on free cells for now.
+// The Play level (`flow-juice`) grows (2026-12-12): Mini World, its top, becomes a
+// tiles-only puzzle with points on all four sides, eight tiles and several ways to
+// connect two points. Every tile holds three layers of its own:
+//
+//   blockade   slide    left + right      (from the 3x3 level; slides)
+//   layer-3    slide    left + top        (from the 3x3 level; slides)
+//   swap-3     swap     top + bottom      (from the 3x3 level; swaps)
+//   two-ways   swap     left + right      (the old two-ways got a third layer, Crossroads)
+//   rot-top    rotate   left + right      (a copy of the Rotation level; turns)
+//   col-top    slide    right + bottom    (a copy of the Colours level; slides)
+//   gyre       rotate   top + right       (new rotation level; turns)
+//   prism      slide left + top, or green right + bottom   (new colour level)
+//
+// Copies get a prefix on every puzzle id (`rot-`, `col-`, `gy-`, `pr-`) because ids
+// must be unique in a level. The debug solutions for them are in js/debug.js.
+// Nothing here is a plain piece: only tiles slide, swap and turn on the top.
 (function (C) {
+  const SHAPE = { h: 'straight-h', v: 'straight-v', tr: 'corner-top-right', rb: 'corner-right-bottom', bl: 'corner-bottom-left', lt: 'corner-left-top' };
+  const rot = (row, col, shape) => ({ at: [row, col], piece: SHAPE[shape], type: 'rotate' }); // a rotation piece
+  const slide = (row, col, shape) => ({ at: [row, col], piece: SHAPE[shape] }); // a sliding piece
+  const tile = (row, col, id, puzzle) => ({ at: [row, col], id, puzzle });
+  // A 3x3 puzzle with only green points (rotation).
+  const green = (name, points, cells, blocked) => ({
+    name,
+    size: 3,
+    points,
+    types: Object.fromEntries(points.map((side) => [side, 'rotate'])),
+    blocked: blocked || [],
+    cells,
+  });
+  // A 3x3 puzzle with all four points: two slide (blue) and two rotate (green).
+  const twoColour = (name, greenPoints, cells) => ({
+    name,
+    size: 3,
+    points: ['left', 'top', 'right', 'bottom'],
+    types: Object.fromEntries(greenPoints.map((side) => [side, 'rotate'])),
+    cells,
+  });
+
   function prefixed(levelId, prefix) {
     const copy = JSON.parse(JSON.stringify(C.LEVELS.find((l) => l.id === levelId).puzzle));
     (function walk(puzzle) {
@@ -3629,8 +3657,82 @@ window.Circuit.LEVELS.push({
     return copy;
   }
 
+  // ---- Gyre: a rotation tile (all green, three layers, 7 puzzles) ----
+  //   gyre   Gyre    top + right    swirl, eddy, one corner piece (turned twice)
+  //   swirl  Swirl   top + right    s1 (top + bottom), s2 (left + bottom, turned twice), one piece
+  //   eddy   Eddy    left + bottom  e1 (left + top, turned three times), e2 (top + right), one piece
+  const e1 = green('Quarter Back', ['left', 'top'],
+    [rot(1, 0, 'v'), rot(1, 1, 'rb'), rot(0, 1, 'h'), rot(2, 0, 'tr'), rot(2, 1, 'h')]);
+  const e2 = green('Dead End', ['top', 'right'],
+    [rot(0, 1, 'lt'), rot(0, 2, 'tr'), rot(1, 2, 'lt'), rot(1, 1, 'v'), rot(2, 2, 'bl')]);
+  const s1 = green('Long Haul', ['top', 'bottom'],
+    [rot(0, 1, 'bl'), rot(0, 2, 'tr'), rot(1, 2, 'h'), rot(2, 2, 'rb'), rot(2, 1, 'tr')], [[1, 1]]);
+  const s2 = green('Underpass', ['left', 'bottom'],
+    [rot(1, 0, 'tr'), rot(2, 0, 'bl'), rot(2, 1, 'tr'), rot(1, 1, 'v'), rot(0, 2, 'h')]);
+  const eddy = green('Eddy', ['left', 'bottom'],
+    [tile(1, 0, 'gy-e1', e1), tile(2, 0, 'gy-e2', e2), rot(2, 1, 'tr'), rot(0, 0, 'h'), rot(1, 1, 'rb'), rot(0, 2, 'lt')]);
+  const swirl = green('Swirl', ['top', 'right'],
+    [tile(0, 1, 'gy-s1', s1), tile(1, 1, 'gy-s2', s2), rot(1, 2, 'v'), rot(0, 0, 'rb'), rot(0, 2, 'v'), rot(2, 1, 'tr')]);
+  const gyre = green('Gyre', ['top', 'right'],
+    [tile(0, 1, 'gy-swirl', swirl), tile(0, 2, 'gy-eddy', eddy), rot(1, 2, 'bl'), rot(0, 0, 'rb'), rot(1, 1, 'h'), rot(2, 1, 'tr'), rot(2, 2, 'lt')]);
+
+  // ---- Prism: a colour tile (3 layers, 5 puzzles) ----
+  // Blue points are left + top, green points right + bottom (so the tile is a blue left + top
+  // corner that slides, or a green right + bottom corner that turns). Both routes cross the
+  // middle cell:
+  //   pr-q      Corner Pair   a corner: green needs 2 turns, blue 2 slides + 2 turns
+  //   pr-b      Bar           a straight: blue (left + right) 2 slides + 1 turn, green (top + bottom) 2 turns
+  //   pr-hub1   Corner Hub    pr-q in the middle: green 2 turns, blue 2 slides
+  //   pr-hub2   Bar Hub       pr-b in the middle: blue 2 slides, green 2 turns
+  //   prism     Prism         pr-hub1 in the middle, pr-hub2 starts below the left edge:
+  //                           green 2 turns, blue 2 slides and pr-hub1 re-solved blue
+  const prQ = twoColour('Corner Pair', ['right', 'bottom'],
+    [rot(1, 1, 'rb'), rot(1, 2, 'v'), rot(2, 1, 'h'), slide(2, 0, 'h'), slide(0, 2, 'v')]);
+  const prB = twoColour('Bar', ['top', 'bottom'],
+    [rot(1, 1, 'v'), rot(0, 1, 'h'), rot(2, 1, 'h'), slide(0, 0, 'h'), slide(2, 2, 'h')]);
+  const prHub1 = twoColour('Corner Hub', ['right', 'bottom'],
+    [tile(1, 1, 'pr-q', prQ), rot(1, 2, 'v'), rot(2, 1, 'h'), slide(2, 0, 'h'), slide(0, 2, 'v')]);
+  const prHub2 = twoColour('Bar Hub', ['top', 'bottom'],
+    [tile(1, 1, 'pr-b', prB), rot(0, 1, 'h'), rot(2, 1, 'h'), slide(0, 0, 'h'), slide(2, 2, 'h')]);
+  const prism = twoColour('Prism', ['right', 'bottom'],
+    [tile(1, 1, 'pr-hub1', prHub1), tile(2, 0, 'pr-hub2', prHub2), slide(0, 2, 'v'), rot(1, 2, 'v'), rot(2, 1, 'h')]);
+
+  // ---- Crossroads: a third layer for the swap tile two-ways ----
+  // The old two-ways (a swap puzzle of three tiles) goes inside as `two-ways-in`. Crossroads
+  // only holds swap pieces: put the tile in the middle row with a horizontal on each side
+  // (2 swaps). Left + right + top, all amber.
+  const old = JSON.parse(JSON.stringify(C.LEVELS.find((l) => l.id === 'flow-juice').puzzle.cells.find((c) => c.id === 'two-ways').puzzle));
+  const swapPiece = (row, col, shape) => ({ at: [row, col], piece: SHAPE[shape], type: 'swap' });
+  const crossroads = {
+    name: 'Crossroads',
+    size: 3,
+    points: ['left', 'right', 'top'],
+    types: { left: 'swap', right: 'swap', top: 'swap' },
+    cells: [tile(2, 2, 'two-ways-in', old), swapPiece(1, 0, 'h'), swapPiece(1, 1, 'v'), swapPiece(1, 2, 'lt'), swapPiece(0, 2, 'h')],
+  };
+
+  // ---- The top ----
+  // LAYOUT: where each tile starts (row, col); the blocked cells.
+  const LAYOUT = {
+    blocked: [[3, 0], [4, 1]],
+    at: {
+      blockade: [1, 2], 'layer-3': [2, 0], 'col-top': [2, 1], 'two-ways': [2, 3], 'swap-3': [2, 2],
+      'rot-top': [0, 2], gyre: [1, 0], prism: [4, 4],
+    },
+  };
   const top = C.LEVELS.find((l) => l.id === 'flow-juice').puzzle;
+  const have = (id) => top.cells.find((c) => c.id === id);
+  const tiles = {
+    blockade: have('blockade').puzzle,
+    'layer-3': have('layer-3').puzzle,
+    'swap-3': have('swap-3').puzzle,
+    'two-ways': crossroads,
+    'rot-top': prefixed('rotation-2', 'rot-'),
+    'col-top': prefixed('colour-1', 'col-'),
+    gyre,
+    prism,
+  };
   top.points = ['left', 'top', 'right', 'bottom'];
-  top.cells.push({ at: [1, 4], id: 'rot-top', puzzle: prefixed('rotation-2', 'rot-') });
-  top.cells.push({ at: [3, 0], id: 'col-top', puzzle: prefixed('colour-1', 'col-') });
+  top.blocked = LAYOUT.blocked;
+  top.cells = Object.keys(tiles).map((id) => tile(LAYOUT.at[id][0], LAYOUT.at[id][1], id, tiles[id]));
 })(window.Circuit);
