@@ -25,7 +25,7 @@ check('the new tiles are there: Gyre (rotate), Prism (colour), Crossroads (swap)
 
 // Locks: five tiles start locked. Solving layer-3 (where the game starts) and then any open
 // tile, one at a time, always leaves at least two open unsolved tiles until the last one.
-const locks = Object.fromEntries(top.cells.filter((c) => c.lock).map((c) => [c.id, c.lock]));
+const locks = Object.fromEntries(top.cells.filter((c) => c.lock).sort((a, b) => a.lock - b.lock).map((c) => [c.id, c.lock]));
 check('the locks: Two Ways 2, Rotation 3, Gyre 4, Colours 5, Prism 6', locks, { 'two-ways': 2, 'rot-top': 3, gyre: 4, 'col-top': 5, prism: 6 });
 // Play it through: `solved` is what the player has done; open = not locked at that count.
 const solved = new Set(['layer-3']);

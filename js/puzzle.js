@@ -183,13 +183,14 @@ window.Circuit = window.Circuit || {};
   // Notes every tile that is solved right now, then opens every lock that has its count
   // (opening one can count towards the next, so it repeats). Returns the tiles that opened.
   C.updateLocks = function (puzzle) {
-    puzzle.pieces.forEach((p) => {
-      if (p.puzzle && !C.isLocked(p) && C.tileState(p) === 'powered') p.solvedOnce = true;
-    });
     const opened = [];
     let again = true;
     while (again) {
       again = false;
+      // Inside the loop, so a tile that has just opened and is already solved counts too.
+      puzzle.pieces.forEach((p) => {
+        if (p.puzzle && !C.isLocked(p) && C.tileState(p) === 'powered') p.solvedOnce = true;
+      });
       puzzle.pieces.forEach((p) => {
         if (C.isLocked(p) && C.lockRemaining(puzzle, p) === 0) {
           p.opened = true;

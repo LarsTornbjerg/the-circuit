@@ -38,11 +38,9 @@ check('a locked tile shows how many tiles are still needed', [C.lockRemaining(to
 check('a locked tile cannot move, swap or turn', [C.isMovable(l2), C.canRotate(top, l2)], [false, false]);
 
 C.updateLocks(top);
-check('two solved tiles open the lock of 2, not of 3', [C.isLocked(l2), C.isLocked(l3)], [false, true]);
-check('an unsolved tile does not count', C.lockRemaining(top, l3), 1); // s1, s2 solved; l2 solved but only now opened
-
-C.updateLocks(top);
-check('an opened tile that is solved counts towards the next lock (a chain)', C.isLocked(l3), false);
+// s1 and s2 open the lock of 2; l2 is solved, so it counts at once and makes 3: that opens l3.
+check('an opened tile that is solved counts towards the next lock (a chain)', [C.isLocked(l2), C.isLocked(l3)], [false, false]);
+check('an unsolved tile does not count', top.pieces.filter((p) => p.solvedOnce).map((p) => p.tileId).sort(), ['l2', 'l3', 's1', 's2']);
 
 // "At some point": a tile that breaks again still counts, and an opened lock stays open.
 const broken = loaded.root.pieces.find((p) => p === s1);
