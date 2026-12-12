@@ -1512,3 +1512,14 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
   box-shadow: none;
 }
 #menu .menu-note { color: rgba(var(--fg-rgb), 0.45); }
+
+/* The title logo: letters on tiles with one thread through them (index.html) */
+#menu .menu-title { margin: 0 0 16px; line-height: 0; }
+.menu-logo { display: block; width: min(86vw, 420px); height: auto; overflow: visible; }
+.logo-tile { fill: none; stroke: var(--menu-edge); stroke-width: 3; }
+.logo-cut { stroke: #f4efe6; stroke-width: 16; stroke-linecap: butt; fill: none; }
+.logo-thread { stroke: var(--menu-edge); stroke-width: 6; stroke-linecap: round; fill: none; }
+.logo-node { fill: #f4efe6; stroke: var(--menu-edge); stroke-width: 4; }
+.logo-letter { fill: rgba(var(--fg-rgb), 0.75); font: 500 30px system-ui, sans-serif; text-anchor: middle; }
+/* The thread runs behind the letters: a cream halo around each letter cuts it. */
+.logo-letter { paint-order: stroke; stroke: #f4efe6; stroke-width: 10px; stroke-linejoin: round; font-size: 32px; }
