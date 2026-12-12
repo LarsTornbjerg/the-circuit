@@ -1,9 +1,8 @@
-// The main menu: the game opens here. It shows the title and one button per
-// level set (from C.menuItems in js/flow.js):
-//   - (Play, the 5x5 levels, is off the menu for now.)
-//   - Mini: the 3x3 levels (milestone 13).
-//   - Rotation: a small level to try rotation tiles and pieces (milestone 17).
-// Once started, a button reads Continue. The game itself (js/main.js) is only
+// The main menu: the game opens here. It has two buttons (C.mainMenuItems in
+// js/flow.js): Play, which starts the game, and Prototypes, which opens a second
+// screen with one button per other level set (C.menuItems): Mini, Rotation, ...
+// The Back button on that screen returns to the main menu (so does Esc).
+// Once started, a level button reads Continue. The game itself (js/main.js) is only
 // hidden while the menu is open, and it remembers each set's level, so going
 // back to the menu and pressing Continue carries on exactly where the player
 // left that set (until the page is reloaded).
@@ -16,25 +15,40 @@ window.Circuit = window.Circuit || {};
   const buttons = document.getElementById('menu-buttons');
   const gameScreen = document.getElementById('game');
   const menuIcon = document.getElementById('to-menu');
+  const backButton = document.getElementById('menu-back');
   const started = new Set(); // the level sets the player has opened
+  let page = 'main'; // which menu screen shows: 'main' or 'prototypes'
 
   // (Re)draws the menu's buttons, so "Play" becomes "Continue" once started.
   function drawButtons() {
     buttons.innerHTML = '';
-    C.menuItems(started).forEach((item) => {
+    const items = page === 'prototypes' ? C.menuItems(started) : C.mainMenuItems(started);
+    backButton.hidden = page === 'main';
+    items.forEach((item) => {
       const button = document.createElement('button');
       button.className = 'menu-button';
       const label = document.createElement('span');
       label.className = 'menu-label';
       label.textContent = item.label;
-      const note = document.createElement('span');
-      note.className = 'menu-note';
-      note.textContent = item.note;
-      button.append(label, note);
+      button.append(label);
+      if (item.note) { // the main menu's buttons have no sub text
+        const note = document.createElement('span');
+        note.className = 'menu-note';
+        note.textContent = item.note;
+        button.append(note);
+      }
       // 'click' fires for mouse, touch and the keyboard (Enter or Space).
-      button.addEventListener('click', () => openSet(item.set));
+      button.addEventListener('click', () => (item.page ? showPage(item.page) : openSet(item.set)));
       buttons.appendChild(button);
     });
+  }
+
+  // Switches between the main menu and the Prototypes screen.
+  function showPage(name) {
+    page = name;
+    drawButtons();
+    C.replay(menu, 'fade-in');
+    buttons.querySelector('button').focus({ preventScroll: true });
   }
 
   // Shows the menu over the game. Ignored while a zoom or an auto-return is
@@ -62,6 +76,11 @@ window.Circuit = window.Circuit || {};
     menuIcon.blur(); // so a later Enter or Space doesn't press it by accident
   }
 
+  backButton.addEventListener('click', () => showPage('main'));
+  // Esc on the Prototypes screen goes back too.
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && game.inMenu && page === 'prototypes') showPage('main');
+  });
   menuIcon.addEventListener('click', showMenu);
   drawButtons();
 })(window.Circuit);

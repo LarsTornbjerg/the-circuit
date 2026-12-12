@@ -95,17 +95,19 @@ check('pinching together to below 75% zooms out', C.pinchZoom(100, 74), 'out');
 check('spreading apart to above 133% zooms in', C.pinchZoom(100, 134), 'in');
 check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinchZoom(75, 100)], [null, null]);
 
-// Main menu: one button per level set.
+// Main menu: Play and Prototypes; the Prototypes screen has one button per other level set.
 {
-  const sets = ['3x3', 'flow-juice', 'rotation', 'colour', 'meta', 'focus'];
+  const main = C.mainMenuItems(new Set());
+  check('the main menu has Play and Prototypes', main.map((b) => b.label), ['Play', 'Prototypes']);
+  check('Play starts the Flow look level, Prototypes opens a page', [main[0].set, main[1].page], ['flow-juice', 'prototypes']);
+  check('after starting, Play reads Continue', C.mainMenuItems(new Set(['flow-juice'])).map((b) => b.label), ['Continue', 'Prototypes']);
+  const sets = ['3x3', 'rotation', 'colour', 'meta', 'focus'];
   const fresh = C.menuItems(new Set());
-  check('the menu has these level sets (no Play button)', fresh.map((b) => b.set), sets);
-  check('before starting, the buttons are named', fresh.map((b) => b.label), ['Mini', 'New look', 'Rotation', 'Colours', 'Meta', 'Focus']);
+  check('the Prototypes screen has these level sets', fresh.map((b) => b.set), sets);
+  check('before starting, the buttons are named', fresh.map((b) => b.label), ['Mini', 'Rotation', 'Colours', 'Meta', 'Focus']);
   check('after starting Mini, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'New look', 'Rotation', 'Colours', 'Meta', 'Focus']);
-  check('after starting the New look level, only that button reads Continue',
-    C.menuItems(new Set(['flow-juice'])).map((b) => b.label), ['Mini', 'Continue', 'Rotation', 'Colours', 'Meta', 'Focus']);
-  check('after starting all of them, all read Continue', C.menuItems(new Set(sets)).map((b) => b.label), Array(6).fill('Continue'));
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'Rotation', 'Colours', 'Meta', 'Focus']);
+  check('after starting all of them, all read Continue', C.menuItems(new Set(sets)).map((b) => b.label), Array(5).fill('Continue'));
 }
 
 // What a tap does (C.tapAction): rotation happens by dragging, never by tapping.
@@ -147,7 +149,7 @@ check('a full circle is no turn', C.snapAngle(362), { turns: 0, offset: 2 });
 {
   require('../js/levels.js');
   const sets = C.LEVELS.map((l) => l.set);
-  C.menuItems(new Set()).forEach((b) => check('the "' + b.set + '" button has a level', sets.includes(b.set), true));
+  C.mainMenuItems(new Set()).concat(C.menuItems(new Set())).filter((b) => b.set).forEach((b) => check('the "' + b.set + '" button has a level', sets.includes(b.set), true));
 }
 check('the menu opens when nothing is moving', C.canOpenMenu(false), true);
 check('the menu does not open during a zoom or an auto-return pause', C.canOpenMenu(true), false);

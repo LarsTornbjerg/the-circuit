@@ -133,13 +133,21 @@ window.Circuit = window.Circuit || {};
   // reloaded, since progress isn't saved yet). Each set keeps its own place.
   //   started - a Set of the level sets the player has opened, e.g. {'3x3'}
   // Each button: { set, label, note }.
+  // The main menu: Play (the Flow look level, milestone 20) and a Prototypes button
+  // that opens the second screen, C.menuItems. A `page` item opens a screen, a `set`
+  // item starts a level set. Only levels with a `look` are drawn in the Flow look.
+  C.mainMenuItems = function (started) {
+    return [
+      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'Play' },
+      { page: 'prototypes', label: 'Prototypes' },
+    ];
+  };
+
+  // The Prototypes screen: one button per level set. (The Flow look level,
+  // 'flow-juice', is the Play button on the main menu, so it isn't repeated here.)
   C.menuItems = function (started) {
     return [
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels' },
-      // Milestone 20 prototype: the Flow look (with its feel pass) on a copy of the 3x3 level.
-      // The look is only drawn for levels with a `look`, so the buttons above keep today's art.
-      // (The earlier 'flow-light' level is still in js/levels.js, without a menu button.)
-      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'New look', note: 'Flow look (prototype)' },
       // The Rotation level, drawn in the new look.
       { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look' },
       // Tiles that change type: connect one colour or the other inside a tile (level colour-1).
