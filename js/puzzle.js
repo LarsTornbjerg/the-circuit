@@ -96,7 +96,12 @@ window.Circuit = window.Circuit || {};
           throw new Error(where + ': tile "' + entry.id + '" has a type, but a tile takes its type from the points its puzzle joins');
         }
         const inner = C.createPuzzle(entry.puzzle, 'puzzle "' + entry.id + '"');
-        piece = { id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, turns: 0, row, col };
+        // `lock: n` (optional): the tile is locked until n other tiles of this puzzle have been
+        // solved (see C.updateLocks). `solvedOnce` remembers that this tile has been solved.
+        if (entry.lock !== undefined && !(Number.isInteger(entry.lock) && entry.lock > 0)) {
+          throw new Error(where + ': tile "' + entry.id + '" has a lock that is not a whole number above 0');
+        }
+        piece = { id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, turns: 0, row, col, lock: entry.lock || 0, opened: false, solvedOnce: false };
       } else {
         if (!C.SHAPES[entry.piece]) throw new Error(where + ': unknown piece "' + entry.piece + '" at ' + key(row, col));
         const type = entry.type === undefined ? 'slide' : entry.type;
@@ -155,8 +160,45 @@ window.Circuit = window.Circuit || {};
   // unvisited and unpowered tiles act like blocked cells.
   // A linked box never moves.
   C.isMovable = function (piece) {
-    if (piece.box) return false;
+    if (piece.box || C.isLocked(piece)) return false;
     return !piece.puzzle || C.tileState(piece) === 'powered';
+  };
+
+  // ---------------------------------------------------------------------------
+  // Locks: a tile with `lock: n` can't be entered, moved, swapped or turned until n tiles
+  // in the same puzzle have been solved. "Solved" means it was solved at some point (it
+  // stays counted if it breaks again), and a tile that is itself still locked never counts.
+  // ---------------------------------------------------------------------------
+  C.isLocked = function (piece) {
+    return !!piece.lock && !piece.opened;
+  };
+
+  // How many more tiles must be solved before this locked tile opens (0 once it has).
+  C.lockRemaining = function (puzzle, tile) {
+    if (!C.isLocked(tile)) return 0;
+    const solved = puzzle.pieces.filter((p) => p !== tile && p.puzzle && p.solvedOnce && !C.isLocked(p)).length;
+    return Math.max(0, tile.lock - solved);
+  };
+
+  // Notes every tile that is solved right now, then opens every lock that has its count
+  // (opening one can count towards the next, so it repeats). Returns the tiles that opened.
+  C.updateLocks = function (puzzle) {
+    puzzle.pieces.forEach((p) => {
+      if (p.puzzle && !C.isLocked(p) && C.tileState(p) === 'powered') p.solvedOnce = true;
+    });
+    const opened = [];
+    let again = true;
+    while (again) {
+      again = false;
+      puzzle.pieces.forEach((p) => {
+        if (C.isLocked(p) && C.lockRemaining(puzzle, p) === 0) {
+          p.opened = true;
+          opened.push(p);
+          again = true;
+        }
+      });
+    }
+    return opened;
   };
 
   // How a piece or tile moves right now: 'slide', 'swap' or 'rotate'.

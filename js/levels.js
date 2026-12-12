@@ -3734,5 +3734,14 @@ window.Circuit.LEVELS.push({
   };
   top.points = ['left', 'top', 'right', 'bottom'];
   top.blocked = LAYOUT.blocked;
-  top.cells = Object.keys(tiles).map((id) => tile(LAYOUT.at[id][0], LAYOUT.at[id][1], id, tiles[id]));
+  // Locks: a tile with a number stays locked (shaking when touched) until that many other tiles
+  // have been solved. Five tiles are free, and they are the ones the player already knows:
+  // sliding and swapping, plus the Rotation level. Colours opens after two tiles, the new
+  // rotation tile Gyre after three, and Prism (the hardest, it builds on Colours) after four.
+  const LOCKS = { 'col-top': 2, gyre: 3, prism: 4 };
+  top.cells = Object.keys(tiles).map((id) => {
+    const cell = tile(LAYOUT.at[id][0], LAYOUT.at[id][1], id, tiles[id]);
+    if (LOCKS[id]) cell.lock = LOCKS[id];
+    return cell;
+  });
 })(window.Circuit);

@@ -95,6 +95,7 @@
       snapshots.delete(puzzle); // used once
       game.view = C.createView(svg, puzzle, before ? { before, cueTile } : undefined);
       C.setCamera(svg, C.boxOf(puzzle));
+      C.updateLocks(puzzle); // tiles solved while the player was away may open locks (drawn on the update below)
       seen.add(puzzle);
       showNames(puzzle);
       showBackground(puzzle);
@@ -111,6 +112,10 @@
     // own tiles still unvisited.
     enter(tile) {
       if (game.busy) return;
+      if (C.isLocked(tile)) { // a locked tile can't be entered: it shakes
+        game.view.lockedShake(tile);
+        return;
+      }
       const target = tile.puzzle;
       tile.visited = true; // it loses its "?"
       snapshots.set(game.puzzle, game.view.snapshot());

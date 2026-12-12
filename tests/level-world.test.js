@@ -23,6 +23,14 @@ check('every tile holds three layers', top.cells.map((c) => depth(c.puzzle)), to
 check('the new tiles are there: Gyre (rotate), Prism (colour), Crossroads (swap)',
   ['gyre', 'prism', 'two-ways'].every((id) => top.cells.some((c) => c.id === id)), true);
 
+// Locks: three tiles start locked, and enough tiles are free to open every one of them.
+const locks = Object.fromEntries(top.cells.filter((c) => c.lock).map((c) => [c.id, c.lock]));
+check('three tiles are locked: Colours 2, Gyre 3, Prism 4', locks, { 'col-top': 2, gyre: 3, prism: 4 });
+check('enough tiles are free to open the highest lock', top.cells.filter((c) => !c.lock).length >= Math.max(...Object.values(locks)), true);
+const lockedAtStart = C.loadLevel(DATA);
+check('the locked tiles start locked, the others free',
+  lockedAtStart.root.pieces.filter((p) => C.isLocked(p)).map((p) => p.tileId).sort(), ['col-top', 'gyre', 'prism']);
+
 // Pressing C solves the whole level, and the top is not solved at the start.
 const level = C.loadLevel(DATA);
 check('the top starts unsolved', C.getConnections(level.root).solved, false);
@@ -39,6 +47,7 @@ fresh.root.pieces.forEach((p) => {
   C.debugSolve(fresh, p.puzzle, s2);
   p.visited = true;
 });
+C.updateLocks(fresh.root); // every tile is solved, so every lock is open
 const found = search(fresh.root, { maxMoves: 6 });
 const shapes = Object.keys(found).filter((k) => k !== 'nothing joined' && found[k].moves > 0);
 check('two different pairs of points can be connected in 6 moves or fewer', shapes.length >= 2, true);

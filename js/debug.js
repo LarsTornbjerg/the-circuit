@@ -479,6 +479,8 @@ window.Circuit = window.Circuit || {};
       C.debugSolve(level, p.puzzle, starts);
       p.visited = true;
     });
+    // Every tile is solved now, so every lock opens (the C key ignores the order the player needs).
+    C.updateLocks(puzzle);
     const moves = solutions[colour ? id + '@' + colour : id];
     if (!moves) throw new Error('debug: no stored solution for puzzle "' + id + '"');
     moves.forEach((move, n) => {
