@@ -36,8 +36,11 @@ const { check, finish } = require('./check');
 {
   const mini = LEVELS.find((l) => l.id === 'mini-basics');
   const juice = LEVELS.find((l) => l.id === 'flow-juice');
-  const strip = (l) => JSON.stringify(l.puzzle);
-  check('juice: the same puzzles as the 3x3 level', strip(juice), strip(mini));
+  // Play has two more tiles on its top (the Rotation and Colours levels) and a point on every side.
+  const strip = (l) => JSON.stringify(l.puzzle.cells.filter((c) => c.id !== 'rot-top' && c.id !== 'col-top'));
+  check('juice: the same puzzles as the 3x3 level, plus the Rotation and Colours tiles',
+    [strip(juice), juice.puzzle.cells.length - mini.puzzle.cells.length], [strip(mini), 2]);
+  check('juice: the top has a point on every side', juice.puzzle.points, ['left', 'top', 'right', 'bottom']);
   check('juice: its own set', juice.set, 'flow-juice');
 }
 

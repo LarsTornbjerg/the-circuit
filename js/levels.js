@@ -3606,3 +3606,31 @@ window.Circuit.LEVELS.push({
     ],
   },
 });
+
+// The Play level (`flow-juice`) grows (2026-12-12): its top, Mini World, now has
+// points on all four sides, and two extra tiles on its 5x5 grid: the whole
+// Rotation level (`rot-top`, a left + right green tile) and the whole Colours
+// level (`col-top`, a right + bottom tile that takes whatever colour is joined
+// inside it). They are copies, so the Rotation and Colours menu buttons stay as
+// they are. Every puzzle id in a copy gets a prefix (`rot-` / `col-`) because ids
+// must be unique in a level (both levels use `a1`, `a`, ...). The debug solutions
+// get the same prefix in js/debug.js. How the new tiles are used by the top is not
+// designed yet: they are just placed on free cells for now.
+(function (C) {
+  function prefixed(levelId, prefix) {
+    const copy = JSON.parse(JSON.stringify(C.LEVELS.find((l) => l.id === levelId).puzzle));
+    (function walk(puzzle) {
+      puzzle.cells.forEach((cell) => {
+        if (!cell.puzzle) return;
+        cell.id = prefix + cell.id;
+        walk(cell.puzzle);
+      });
+    })(copy);
+    return copy;
+  }
+
+  const top = C.LEVELS.find((l) => l.id === 'flow-juice').puzzle;
+  top.points = ['left', 'top', 'right', 'bottom'];
+  top.cells.push({ at: [1, 4], id: 'rot-top', puzzle: prefixed('rotation-2', 'rot-') });
+  top.cells.push({ at: [3, 0], id: 'col-top', puzzle: prefixed('colour-1', 'col-') });
+})(window.Circuit);

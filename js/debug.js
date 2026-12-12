@@ -275,7 +275,16 @@ window.Circuit = window.Circuit || {};
   };
   // The Flow look levels (milestone 20): copies of the Rotation level and of the 3x3 level.
   C.DEBUG_SOLUTIONS['flow-light'] = C.DEBUG_SOLUTIONS['rotation-1'];
-  C.DEBUG_SOLUTIONS['flow-juice'] = C.DEBUG_SOLUTIONS['mini-basics']; // a copy of the 3x3 level
+  // flow-juice: the 3x3 level plus the Rotation and Colours levels as tiles on its top.
+  // Their puzzle ids carry a prefix there (see the end of js/levels.js), so their
+  // solutions do too: `a1` -> `rot-a1`, `top` -> `rot-top`, `hue-2@slide` -> `col-hue-2@slide`.
+  C.DEBUG_SOLUTIONS['flow-juice'] = Object.assign({}, C.DEBUG_SOLUTIONS['mini-basics']);
+  [['rotation-2', 'rot-'], ['colour-1', 'col-']].forEach(([from, prefix]) => {
+    Object.entries(C.DEBUG_SOLUTIONS[from]).forEach(([key, moves]) => {
+      C.DEBUG_SOLUTIONS['flow-juice'][prefix + key] = moves.map((move) =>
+        move[0] === 'resolve' ? ['resolve', prefix + move[1], move[2]] : move);
+    });
+  });
 
   // Remembers where every piece in the level starts (call once, before any
   // move), so a puzzle can be put back before its solution is played.
