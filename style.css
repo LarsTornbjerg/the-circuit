@@ -1523,14 +1523,3 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 .logo-letter { fill: rgba(var(--fg-rgb), 0.75); font: 500 30px system-ui, sans-serif; text-anchor: middle; }
 /* The thread runs behind the letters: a cream halo around each letter cuts it. */
 .logo-letter { paint-order: stroke; stroke: #f4efe6; stroke-width: 10px; stroke-linejoin: round; font-size: 32px; }
-
-/* While the menu and the game zoom into each other (js/menu.js) they lie over
-   each other, 16px in from the window like the body's padding. */
-.screen-zoom {
-  position: fixed;
-  inset: 16px;
-  width: auto;
-  height: auto;
-  pointer-events: none;
-  will-change: transform, opacity;
-}
