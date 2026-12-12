@@ -30,10 +30,13 @@ window.Circuit = window.Circuit || {};
       const label = document.createElement('span');
       label.className = 'menu-label';
       label.textContent = item.label;
-      const note = document.createElement('span');
-      note.className = 'menu-note';
-      note.textContent = item.note;
-      button.append(label, note);
+      button.append(label);
+      if (item.note) { // the main menu's buttons have no sub text
+        const note = document.createElement('span');
+        note.className = 'menu-note';
+        note.textContent = item.note;
+        button.append(note);
+      }
       // 'click' fires for mouse, touch and the keyboard (Enter or Space).
       button.addEventListener('click', () => (item.page ? showPage(item.page) : openSet(item.set)));
       buttons.appendChild(button);

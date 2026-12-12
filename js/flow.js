@@ -138,8 +138,8 @@ window.Circuit = window.Circuit || {};
   // item starts a level set. Only levels with a `look` are drawn in the Flow look.
   C.mainMenuItems = function (started) {
     return [
-      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'Play', note: 'Start the game' },
-      { page: 'prototypes', label: 'Prototypes', note: 'Older levels and experiments' },
+      { set: 'flow-juice', label: started.has('flow-juice') ? 'Continue' : 'Play' },
+      { page: 'prototypes', label: 'Prototypes' },
     ];
   };
 

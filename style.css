@@ -1480,3 +1480,35 @@ body[data-look] {
   #inventory .slot.pop > .piece { animation: none; }
   #inventory.fade-slots .slot { animation: none; }
 }
+
+/* ===========================================================================
+   The menu in the Flow look: cream background, hollow rounded buttons with a
+   thin outline (like the layer 1 tiles), and the title mark as a thick rounded
+   beige line between two round end nodes. Scoped to #menu, so the game's own
+   look is untouched. (Prototypes screen included: same buttons.)
+   =========================================================================== */
+body:has(#menu:not([hidden])) { background: #f4efe6; }
+#menu {
+  --fg-rgb: 43, 47, 54;
+  --slide: #3f7fd0;
+  --slide-rgb: 63, 127, 208;
+  --menu-edge: #c7bfae; /* the same beige as the lines on pieces */
+  color: #2b2f36;
+}
+#menu .menu-title { color: rgba(var(--fg-rgb), 0.75); font-weight: 500; }
+#menu .menu-mark-trace { stroke: var(--menu-edge); stroke-width: 10; stroke-linecap: round; filter: none; }
+#menu .menu-mark-pad { fill: #f4efe6; stroke: var(--menu-edge); stroke-width: 5; }
+#menu .menu-button {
+  background: transparent;
+  border: 3px solid var(--menu-edge);
+  border-radius: 22px;
+  color: rgba(var(--fg-rgb), 0.8);
+  transition: border-color 200ms ease, background 200ms ease;
+}
+#menu .menu-button:hover,
+#menu .menu-button:focus-visible {
+  border-color: var(--slide);
+  background: rgba(var(--slide-rgb), 0.07);
+  box-shadow: none;
+}
+#menu .menu-note { color: rgba(var(--fg-rgb), 0.45); }
