@@ -54,6 +54,7 @@ puzzle.pieces.forEach((p) => {
   }
 });
 
+C.updateLocks(puzzle); // every tile is solved, so every lock is open
 const fewest = search(puzzle, { maxMoves });
 console.log('Puzzle "' + id + '", points: ' + puzzle.points.join(', ') + ' (searched up to ' + maxMoves + ' moves)');
 Object.entries(fewest).forEach(([shape, r]) => {

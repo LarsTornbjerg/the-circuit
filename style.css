@@ -471,6 +471,7 @@ body {
 :is(#parent-bg, #parent-bg-far) .tile-wires,
 :is(#parent-bg, #parent-bg-far) .tile-point-stubs,
 :is(#parent-bg, #parent-bg-far) .tile-mark,
+:is(#parent-bg, #parent-bg-far) .tile-lock,
 :is(#parent-bg, #parent-bg-far) .tile-frame,
 :is(#parent-bg, #parent-bg-far) .traces,
 :is(#parent-bg, #parent-bg-far) .node,
@@ -1523,3 +1524,15 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 .logo-letter { fill: rgba(var(--fg-rgb), 0.75); font: 500 30px system-ui, sans-serif; text-anchor: middle; }
 /* The thread runs behind the letters: a cream halo around each letter cuts it. */
 .logo-letter { paint-order: stroke; stroke: #f4efe6; stroke-width: 10px; stroke-linejoin: round; font-size: 32px; }
+
+/* ---- Locked tiles (Mini World): a padlock and the number of tiles still to solve ---- */
+.tile-lock { pointer-events: none; opacity: 1; transition: opacity 0.5s ease; }
+.tile-lock.open { opacity: 0; }
+.tile-lock .lock-shackle { fill: none; stroke: #a89b82; stroke-width: 4.5; stroke-linecap: round; }
+.tile-lock .lock-body { fill: #a89b82; }
+.tile-lock .lock-count {
+  fill: #f3efe7; font-size: 16px; font-weight: 700; text-anchor: middle; dominant-baseline: central;
+  font-family: inherit; user-select: none;
+}
+.tile.locked .tile-base, .tile.locked .tile-mini { opacity: 0.55; }
+@media (prefers-reduced-motion: reduce) { .tile-lock { transition: none; } }

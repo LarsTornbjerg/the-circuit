@@ -275,7 +275,47 @@ window.Circuit = window.Circuit || {};
   };
   // The Flow look levels (milestone 20): copies of the Rotation level and of the 3x3 level.
   C.DEBUG_SOLUTIONS['flow-light'] = C.DEBUG_SOLUTIONS['rotation-1'];
-  C.DEBUG_SOLUTIONS['flow-juice'] = C.DEBUG_SOLUTIONS['mini-basics']; // a copy of the 3x3 level
+  // flow-juice: the 3x3 level plus the Rotation and Colours levels as tiles on its top.
+  // Their puzzle ids carry a prefix there (see the end of js/levels.js), so their
+  // solutions do too: `a1` -> `rot-a1`, `top` -> `rot-top`, `hue-2@slide` -> `col-hue-2@slide`.
+  C.DEBUG_SOLUTIONS['flow-juice'] = Object.assign({}, C.DEBUG_SOLUTIONS['mini-basics']);
+  [['rotation-2', 'rot-'], ['colour-1', 'col-']].forEach(([from, prefix]) => {
+    Object.entries(C.DEBUG_SOLUTIONS[from]).forEach(([key, moves]) => {
+      C.DEBUG_SOLUTIONS['flow-juice'][prefix + key] = moves.map((move) =>
+        move[0] === 'resolve' ? ['resolve', prefix + move[1], move[2]] : move);
+    });
+  });
+
+  // The new tiles on the top of flow-juice (see the end of js/levels.js).
+  Object.assign(C.DEBUG_SOLUTIONS['flow-juice'], {
+    // Two Ways got a third layer: the old tile is `two-ways-in`, Crossroads (`two-ways`) swaps
+    // it into the middle row.
+    'two-ways-in': C.DEBUG_SOLUTIONS['mini-basics']['two-ways'],
+    'two-ways': [[2, 2, 1, 1], [0, 2, 1, 2]],
+    // Gyre, a rotation tile: turns only (one 'turn' is a quarter).
+    'gy-e1': [[1, 0, 'turn'], [1, 1, 'turn'], [1, 1, 'turn'], [0, 1, 'turn']],
+    'gy-e2': [[0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn']],
+    'gy-s1': [[0, 1, 'turn'], [0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn']],
+    'gy-s2': [[1, 0, 'turn'], [1, 0, 'turn'], [2, 0, 'turn'], [2, 0, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+    'gy-eddy': [[1, 0, 'turn'], [1, 0, 'turn'], [1, 0, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+    'gy-swirl': [[1, 1, 'turn'], [1, 1, 'turn'], [1, 2, 'turn']],
+    gyre: [[1, 2, 'turn'], [1, 2, 'turn']],
+    // Prism, a colour tile. The first solution of each puzzle is the colour its tile starts
+    // in (green for the corners, blue for the bars); `@slide` / `@rotate` is the other one.
+    'pr-q': [[1, 2, 'turn'], [2, 1, 'turn']],
+    'pr-q@slide': [[2, 0, 'up'], [0, 2, 'left'], [1, 1, 'turn'], [1, 1, 'turn']],
+    'pr-b': [[0, 0, 'down'], [2, 2, 'up'], [1, 1, 'turn']],
+    'pr-b@rotate': [[0, 1, 'turn'], [2, 1, 'turn']],
+    'pr-hub1': [[1, 2, 'turn'], [2, 1, 'turn']],
+    'pr-hub1@slide': [['resolve', 'pr-q', 'slide'], [2, 0, 'up'], [0, 2, 'left']],
+    'pr-hub2': [[0, 0, 'down'], [2, 2, 'up']],
+    'pr-hub2@rotate': [['resolve', 'pr-b', 'rotate'], [0, 1, 'turn'], [2, 1, 'turn']],
+    prism: [[1, 2, 'turn'], [2, 1, 'turn']],
+    'prism@slide': [['resolve', 'pr-hub1', 'slide'], [2, 0, 'up'], [0, 2, 'left']],
+    // Mini World, the top: one of several ways (the fewest moves). Turn the rotation tile, then
+    // three swaps line the straights up round the swap tile in the middle.
+    top: [[0, 2, 'turn'], [2, 2, 2, 0], [2, 0, 1, 2], [2, 3, 2, 1]],
+  });
 
   // Remembers where every piece in the level starts (call once, before any
   // move), so a puzzle can be put back before its solution is played.
@@ -439,6 +479,8 @@ window.Circuit = window.Circuit || {};
       C.debugSolve(level, p.puzzle, starts);
       p.visited = true;
     });
+    // Every tile is solved now, so every lock opens (the C key ignores the order the player needs).
+    C.updateLocks(puzzle);
     const moves = solutions[colour ? id + '@' + colour : id];
     if (!moves) throw new Error('debug: no stored solution for puzzle "' + id + '"');
     moves.forEach((move, n) => {

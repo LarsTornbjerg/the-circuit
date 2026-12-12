@@ -411,7 +411,18 @@ window.Circuit = window.Circuit || {};
     const mark = el('text', { class: 'tile-mark', x: MID, y: MID + 2 }, inner); // the "?" never turns
     mark.textContent = '?';
     const wires = el('g', { class: 'tile-wires' }, turn);
-    return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, fxState: newFxState() };
+    // A padlock with the number of tiles that still have to be solved (see C.lockRemaining).
+    // Only a tile that is locked right now gets one (drawing it on every tile and hiding it
+    // afterwards made it flash during zooms). It fades away when the lock opens, and never turns.
+    let lock = null;
+    let lockCount = null;
+    if (C.isLocked(piece)) {
+      lock = el('g', { class: 'tile-lock' }, inner);
+      el('path', { class: 'lock-shackle', d: 'M 41 44 V 37 a 9 9 0 0 1 18 0 V 44' }, lock);
+      el('rect', { class: 'lock-body', x: 34, y: 44, width: 32, height: 24, rx: 5 }, lock);
+      lockCount = el('text', { class: 'lock-count', x: MID, y: 56 }, lock);
+    }
+    return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, lock, lockCount, fxState: newFxState() };
   }
 
   // Flow look: where a puzzle goes inside a tile whose cell starts at (x, y), as
@@ -949,6 +960,12 @@ window.Circuit = window.Circuit || {};
       node.outer.classList.toggle('unpowered', state === 'unpowered');
       node.outer.classList.toggle('lit', state === 'powered');
       node.outer.classList.toggle('swap', isSwap(tile));
+      // The padlock: its count goes down as tiles are solved, and it fades out when it opens.
+      node.outer.classList.toggle('locked', C.isLocked(tile));
+      if (node.lock) {
+        node.lock.classList.toggle('open', !C.isLocked(tile));
+        node.lockCount.textContent = C.lockRemaining(puzzle, tile);
+      }
       // Old art: unvisited tiles keep their "?" and show no miniature (see style.css).
       if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
       node.wires.innerHTML = '';

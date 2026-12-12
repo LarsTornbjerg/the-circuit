@@ -36,8 +36,13 @@ const { check, finish } = require('./check');
 {
   const mini = LEVELS.find((l) => l.id === 'mini-basics');
   const juice = LEVELS.find((l) => l.id === 'flow-juice');
-  const strip = (l) => JSON.stringify(l.puzzle);
-  check('juice: the same puzzles as the 3x3 level', strip(juice), strip(mini));
+  // Play's top is Mini World, rebuilt (tests/level-world.test.js): only tiles, a point on every side.
+  // The tiles from the 3x3 level are still inside it, unchanged.
+  const inside = (id) => JSON.stringify(juice.puzzle.cells.find((c) => c.id === id).puzzle);
+  const was = (id) => JSON.stringify(mini.puzzle.cells.find((c) => c.id === id).puzzle);
+  check('juice: blockade, layer-3 and swap-3 come from the 3x3 level',
+    ['blockade', 'layer-3', 'swap-3'].map(inside), ['blockade', 'layer-3', 'swap-3'].map(was));
+  check('juice: the top has a point on every side', juice.puzzle.points, ['left', 'top', 'right', 'bottom']);
   check('juice: its own set', juice.set, 'flow-juice');
 }
 
