@@ -181,7 +181,11 @@ body {
   letter-spacing: 0.06em;
 }
 
-/* Six buttons: tighten the menu unless the screen is tall. */
+/* The Back button on the Prototypes screen (display:flex above would beat [hidden]) */
+.menu-button[hidden] { display: none; }
+#menu-back { width: min(100%, 280px); }
+
+/* Five buttons: tighten the menu unless the screen is tall. */
 @media (max-height: 900px) {
   #menu { gap: 10px; }
   .menu-title { margin-bottom: 4px; }
