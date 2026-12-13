@@ -64,6 +64,8 @@ window.Circuit = window.Circuit || {};
     const all = [root, ...Object.values(found.puzzles)];
     const layers = 1 + Math.max(...all.map(depthOf));
     const layerOf = new Map(all.map((p) => [p, layers - depthOf(p)]));
+    // A top with a point on all four sides holds the level's end goal: the six trophies.
+    root.goal = root.points.length === 4;
 
     // The game starts inside `first`, so it and all the tiles around it are visited.
     for (let p = first; found.tileOf.has(p); p = found.parentOf.get(p)) {

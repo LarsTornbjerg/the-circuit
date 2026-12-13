@@ -510,6 +510,12 @@ window.Circuit = window.Circuit || {};
     const now = C.getConnections(puzzle).valid;
     return now.length && !now.some((n) => n.type === colour) ? colour : undefined;
   }
+  // The T key, on the goal layer: awards the next trophy, to see the animations.
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 't' && e.key !== 'T') return;
+    if (game.busy || game.inMenu || e.ctrlKey || e.metaKey || e.altKey) return;
+    game.debugTrophy();
+  });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'c' && e.key !== 'C') return;
     if (game.busy || game.inMenu || e.ctrlKey || e.metaKey || e.altKey) return;

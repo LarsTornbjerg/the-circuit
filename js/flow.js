@@ -38,6 +38,19 @@ window.Circuit = window.Circuit || {};
     return hasParent && parentSeen;
   };
 
+  // Trophies: the end goal. A top layer with a point on all four sides can be
+  // connected in 6 shapes (2 straights and 4 corners), one per pair of points.
+  // Each shape made there earns its trophy, for good. In the order shown:
+  C.TROPHY_SHAPES = ['left-right', 'top-bottom', 'top-right', 'right-bottom', 'bottom-left', 'top-left'];
+
+  // The shapes of these valid networks (from C.getConnections) that aren't
+  // earned yet. Two separate connections made at once give two.
+  //   earned - Set of shape names
+  C.newTrophies = function (earned, networks) {
+    const made = networks.map((n) => C.TROPHY_SHAPES.find((shape) => shape.split('-').every((side) => n.points.includes(side))));
+    return C.TROPHY_SHAPES.filter((shape) => made.includes(shape) && !earned.has(shape));
+  };
+
   // How many layers the layer indicator shows: only the layers the player has
   // seen, so it doesn't give away a reveal. That is the highest layer of any
   // puzzle that has been on screen.

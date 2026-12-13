@@ -200,9 +200,9 @@ window.Circuit = window.Circuit || {};
   //                 connection point, the point's own type)
   //   move-<type> - how a tile moves (its outline); none while it has no type
   // setType swaps one of these classes on a node: prefix 'net' or 'move',
-  // type a type name or null (no class).
+  // type a type name or null (no class). 'goal' is the top layer's violet.
   function setType(node, prefix, type) {
-    C.TYPES.forEach((t) => node.classList.toggle(prefix + '-' + t, t === type));
+    [...C.TYPES, 'goal'].forEach((t) => node.classList.toggle(prefix + '-' + t, t === type));
   }
 
   function pieceClass(piece, extra) {
@@ -763,6 +763,49 @@ window.Circuit = window.Circuit || {};
     }
   };
 
+  // The trophies below the board (see C.newTrophies): a small board for each
+  // shape, grey until earned. The six are drawn once and then only change class.
+  //   earned - Set of shape names
+  //   fresh  - optional: the shapes earned just now, which animate
+  //   enter  - true the very first time: the row arrives before the award
+  C.drawTrophies = function (container, earned, fresh = [], enter = false) {
+    if (!container.children.length) {
+      C.TROPHY_SHAPES.forEach((shape) => {
+        const [a, b] = shape.split('-').map((side) => EDGE_100[side]);
+        const svg = el('svg', { class: 'trophy', viewBox: '-14 -14 128 128', 'data-shape': shape }, container);
+        const art = el('g', { class: 'trophy-art' }, svg);
+        el('rect', { class: 'trophy-frame', x: 0, y: 0, width: 100, height: 100, rx: 24 }, art);
+        // A corner bends round the middle; a straight runs through it.
+        const d = 'M ' + a + ' Q 50 50 ' + b;
+        el('path', { class: 'trophy-line', d }, art);
+        el('path', { class: 'trophy-lit', d, pathLength: 1 }, art);
+        [a, b].forEach(([x, y]) => {
+          const flat = y === 0 || y === 100; // on the top or bottom edge
+          el('rect', { class: 'trophy-pad', x: x - (flat ? 16 : 7), y: y - (flat ? 7 : 16), width: flat ? 32 : 14, height: flat ? 14 : 32 }, art);
+        });
+        el('circle', { class: 'trophy-ring', cx: 50, cy: 50, r: 50 }, svg);
+      });
+    }
+    container.setAttribute('aria-label', 'Trophies: ' + earned.size + ' of ' + C.TROPHY_SHAPES.length);
+    [...container.children].forEach((svg, i) => {
+      const shape = svg.dataset.shape;
+      svg.classList.toggle('earned', earned.has(shape));
+      if (enter) {
+        svg.style.setProperty('--enter-delay', i * 70 + 'ms');
+        C.replay(svg, 'enter');
+        setTimeout(() => svg.classList.remove('enter'), 900);
+      }
+      const n = fresh.indexOf(shape);
+      if (n < 0) return;
+      const delay = (enter ? 800 : 0) + n * 350;
+      svg.style.setProperty('--award-delay', delay + 'ms');
+      C.replay(svg, 'award');
+      setTimeout(() => svg.classList.remove('award'), delay + 1200);
+    });
+  };
+  // Where each side's middle is on a trophy's 100 x 100 board.
+  const EDGE_100 = { top: [50, 0], right: [100, 50], bottom: [50, 100], left: [0, 50] };
+
   // Restarts a CSS animation class on an element (used for the quick slide-in
   // when the name or the layer text changes).
   C.replay = function (node, className) {
@@ -841,6 +884,9 @@ window.Circuit = window.Circuit || {};
   //     holdOutline - Flow look, the layer shown while zooming out: leave the board's
   //               outline neutral, so the draw-on animation can run once the camera is there
   C.createView = function (svg, puzzle, options) {
+    // The goal layer (see C.newTrophies) shows its connectors and connections in
+    // one colour of their own (violet), whatever their type. Only a look.
+    const shownType = (type) => (puzzle.goal && type ? 'goal' : type);
     const span = puzzle.size * CELL;
     const root = el('g', { class: 'layer' }, svg);
 
@@ -897,7 +943,7 @@ window.Circuit = window.Circuit || {};
     const pointLayer = el('g', { class: 'points' }, root);
     pointLayer.gapMask = gapMask;
     const pointNodes = new Map();
-    puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, puzzle.pointTypes[side], puzzle.size, pointLayer)));
+    puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, shownType(puzzle.pointTypes[side]), puzzle.size, pointLayer)));
 
     const pieceLayer = el('g', { class: 'pieces' }, root);
     const nodes = new Map();
@@ -972,7 +1018,7 @@ window.Circuit = window.Circuit || {};
       C.wiringOf(tile).forEach((sides, group) => {
         const wire = drawWire(tile, group, sides, node.wires, node.melted);
         const type = live.get(tile.id + ':' + group);
-        setType(wire, 'net', type);
+        setType(wire, 'net', shownType(type));
         const delay = delays.get('w:' + tile.id + ':' + group);
         if (type && delay !== undefined) {
           wire.classList.remove('powered');
@@ -1183,7 +1229,7 @@ window.Circuit = window.Circuit || {};
           if (types.length) {
             // A tile can carry two connections (one per wire group); its glow
             // takes the colour of the first one.
-            setType(outer, 'net', types[0]);
+            setType(outer, 'net', shownType(types[0]));
             if (!wasLit && litDelays.length) {
               outer.classList.remove('powered');
               later(Math.min(...litDelays), () => { outer.classList.add('powered'); flash(outer, 'pop', 300); });
@@ -1315,7 +1361,7 @@ window.Circuit = window.Circuit || {};
             root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
           }
         }
-        if (connections.solved && connections.valid[0]) setType(root, 'net', connections.valid[0].type); // the board outline takes its colour (Flow look)
+        if (connections.solved && connections.valid[0]) setType(root, 'net', shownType(connections.valid[0].type)); // the board outline takes its colour (Flow look)
         if (!boardShown) {
           root.getBoundingClientRect(); // makes the browser apply the colour before the fade is switched back on
           root.classList.remove('instant');
@@ -1332,7 +1378,7 @@ window.Circuit = window.Circuit || {};
       // colour and the pieces seat with a tiny settle. `big` is for a reveal.
       solveMoment(big) {
         const first = C.getConnections(puzzle).valid[0];
-        setType(root, 'net', first ? first.type : 'slide');
+        setType(root, 'net', shownType(first ? first.type : 'slide'));
         flash(root, 'bloom', big ? 900 : 600);
         flash(root, 'edge-flash', big ? 900 : 600);
         puzzle.pieces.forEach((p) => {

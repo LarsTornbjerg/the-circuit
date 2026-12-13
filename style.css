@@ -42,6 +42,8 @@
 .move-swap { --move-rgb: var(--swap-rgb); }
 .move-rotate { --move-rgb: var(--rotate-rgb); }
 .net-meta { --net: var(--meta); --net-rgb: var(--meta-rgb); }
+.net-goal { --net: var(--goal); --net-rgb: var(--goal-rgb); } /* the top layer: the trophies' violet */
+:root { --goal: #9346c4; --goal-rgb: 147, 70, 196; }
 .move-meta { --move-rgb: var(--meta-rgb); }
 :root { --rose: #ff6f91; --rose-rgb: 255, 111, 145; } /* focus swap: a colour for linking only */
 .net-rose { --net: var(--rose); --net-rgb: var(--rose-rgb); }
@@ -1536,3 +1538,51 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 }
 .tile.locked .tile-base, .tile.locked .tile-mini { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .tile-lock { transition: none; } }
+
+/* ===========================================================================
+   Trophies: one small board per shape, below the game board. Grey until the
+   shape has been made on the top layer, then violet (C.drawTrophies).
+   =========================================================================== */
+#game.with-trophies #board {
+  width: min(100%, 640px, calc(100vh - 32px - 2 * (var(--bar) + 12px) - 64px));
+}
+#trophies {
+  display: flex;
+  gap: 10px;
+  height: 52px;
+  flex: none;
+  transition: opacity 400ms ease, visibility 400ms;
+}
+/* Hidden until the first trophy, and on lower layers (it keeps its room). */
+#trophies.waiting { opacity: 0; visibility: hidden; }
+
+.trophy { width: 52px; height: 52px; overflow: visible; }
+.trophy-art { transform-origin: 50px 50px; }
+.trophy-frame { fill: none; stroke: var(--cell-line); stroke-width: 6; }
+.trophy-line, .trophy-lit { fill: none; stroke: var(--cell-line); stroke-width: 12; }
+.trophy-lit { stroke: var(--goal); opacity: 0; stroke-dasharray: 1; }
+.trophy-pad { fill: var(--cell-line); }
+.trophy-ring { fill: none; stroke: var(--goal); stroke-width: 6; opacity: 0; transform-origin: 50px 50px; }
+.trophy.earned .trophy-frame { stroke: var(--goal); }
+.trophy.earned .trophy-pad { fill: var(--goal); }
+.trophy.earned .trophy-lit { opacity: 1; }
+
+/* The first time: the grey row arrives, one after the other. */
+.trophy.enter { animation: trophy-in 420ms ease-out var(--enter-delay) backwards; }
+/* Being earned: it grows, its line draws itself in violet and a ring goes out. */
+.trophy.award .trophy-art { animation: trophy-pop 700ms ease-out var(--award-delay) backwards; }
+.trophy.award .trophy-lit { animation: trophy-draw 500ms ease-in-out var(--award-delay) backwards; }
+.trophy.award .trophy-frame { animation: trophy-stroke 500ms ease var(--award-delay) backwards; }
+.trophy.award .trophy-pad { animation: trophy-fill 500ms ease var(--award-delay) backwards; }
+.trophy.award .trophy-ring { animation: trophy-ring 800ms ease-out calc(var(--award-delay) + 300ms); }
+
+@keyframes trophy-in { from { opacity: 0; transform: translateY(14px); } }
+@keyframes trophy-pop { 45% { transform: scale(1.45); } 70% { transform: scale(0.92); } }
+@keyframes trophy-draw { from { stroke-dashoffset: 1; } }
+@keyframes trophy-stroke { from { stroke: var(--cell-line); } }
+@keyframes trophy-fill { from { fill: var(--cell-line); } }
+@keyframes trophy-ring { from { opacity: 0.9; transform: scale(0.7); } to { opacity: 0; transform: scale(1.7); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .trophy.enter, .trophy.award * { animation: none !important; }
+}
