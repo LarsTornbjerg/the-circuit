@@ -1398,6 +1398,8 @@ window.Circuit = window.Circuit || {};
           });
         }
         api.rippleMs = delays.size ? rippleEnd + RIPPLE_SETTLE_MS : 0;
+        // Something has just connected: a chime climbs along with the light.
+        if ([...nowLive].some((key) => !before.has(key))) C.music.chime(base / 1000, (rippleEnd - base) / 1000);
 
         // Drain: parts that were lit and are not any more keep their light
         // for a moment, flicker, and go out, the nearer to the break the
@@ -1678,6 +1680,7 @@ window.Circuit = window.Circuit || {};
       // cells, one below) so they never cross on top of each other, and each
       // flashes amber where it lands.
       swapAnimation(a, b) {
+        C.music.effect('swap');
         const before = [a, b].map((p) => ({ x: p.col * CELL, y: p.row * CELL }));
         return () => {
           [a, b].forEach((piece, i) => {
@@ -1792,6 +1795,7 @@ window.Circuit = window.Circuit || {};
       // wall and springs back with a small wobble.
       //   dir - the direction it was pushed
       nudge(piece, dir) {
+        C.music.effect('bump');
         const node = nodes.get(piece.id);
         const s = node.fxState;
         const d = C.DIRS[dir];
@@ -1810,6 +1814,7 @@ window.Circuit = window.Circuit || {};
       // lands.
       //   dir - the direction it moved
       slideAnimation(piece, dir) {
+        C.music.effect('slide');
         const node = nodes.get(piece.id);
         node.outer.classList.add('no-glide'); // this animation moves it, not the CSS glide
         const s = node.fxState;
@@ -1862,6 +1867,7 @@ window.Circuit = window.Circuit || {};
       // view updated: it lands from a little bigger (as it was while held) with
       // a small overshoot, like a landing slide.
       settle(piece) {
+        C.music.effect('slide');
         const node = nodes.get(piece.id);
         if (!node) return;
         const s = node.fxState;
@@ -1885,6 +1891,7 @@ window.Circuit = window.Circuit || {};
       },
 
       lockedShake(piece) {
+        C.music.effect('bump');
         const node = nodes.get(piece.id);
         const s = node.fxState;
         tweenFx(node, SHAKE_MS, (t) => {

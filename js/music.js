@@ -5,7 +5,7 @@
 // The beat never changes: drums, bass and the piano's rhythm are the same on
 // every layer and never restart. The notes and the melody instrument change:
 // layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
-// further low on a jazz guitar. A new layer's notes
+// further low on a soft marimba. A new layer's notes
 // start on the next beat, and zooming plays a soft chord that slides from
 // the old notes to the new ones.
 //
@@ -70,7 +70,7 @@ window.Circuit = window.Circuit || {};
   const barsOf = (layer) => LAYERS[Math.min(Math.max(layer, 1), LAYERS.length) - 1];
 
   // Who plays the melody on each layer (the chords are always electric piano).
-  const INSTRUMENTS = ['vibes', 'piano', 'guitar'];
+  const INSTRUMENTS = ['vibes', 'piano', 'marimba'];
   const instrumentOf = (layer) => INSTRUMENTS[Math.min(Math.max(layer, 1), INSTRUMENTS.length) - 1];
 
   C.MUSIC_LAYERS = LAYERS.length;
@@ -120,6 +120,25 @@ window.Circuit = window.Circuit || {};
     return to.map((note, i) => ({ voice: 'glide', from: from[i], to: note, semitones, gain: 0.03 }));
   };
 
+  // The notes that ring when something connects: the chord of one bar of the
+  // layer on screen, an octave up, climbing.
+  C.chimeNotes = function (layer, bar) {
+    const bars = barsOf(layer);
+    return bars[bar % bars.length][1]
+      .map((note) => note.replace(/\d$/, (d) => Number(d) + 1))
+      .sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+  };
+
+  // The sounds of handling tiles: soft knocks on wood. Each knock comes `at`
+  // seconds after the move, drops from `pitch` hertz, and may have a small
+  // `click` on top.
+  C.EFFECTS = {
+    slide: [{ at: 0.1, pitch: 420, gain: 0.16, click: true }], // as the piece lands
+    swap: [{ at: 0.02, pitch: 360, gain: 0.12, click: true }, { at: 0.24, pitch: 470, gain: 0.14, click: true }],
+    turn: [{ at: 0, pitch: 620, gain: 0.08, click: true }, { at: 0.11, pitch: 500, gain: 0.12, click: true }],
+    bump: [{ at: 0.05, pitch: 170, gain: 0.2, click: false }], // blocked or locked: dull
+  };
+
   // A note name's pitch in hertz: 'A4' is 440. A '#' raises a note one
   // semitone and a 'b' lowers it: 'F#3', 'Bb2'.
   C.noteFrequency = function (name) {
@@ -157,7 +176,7 @@ window.Circuit = window.Circuit || {};
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    return { master, bus, noise, strings: new Map() };
+    return { master, bus, noise };
   };
 
   // A volume that rises to `gain` and dies away over `length` seconds.
@@ -215,6 +234,30 @@ window.Circuit = window.Circuit || {};
     volume.connect(out.bus);
   }
 
+  // Plays one knock from C.EFFECTS, `time` being when the move was made.
+  C.musicKnock = function (ctx, out, { at, pitch, gain, click }, time) {
+    const start = time + at;
+    const length = 0.11;
+    const body = oscillator(ctx, 'sine', pitch, start, length);
+    body.frequency.exponentialRampToValueAtTime(pitch * 0.6, start + length);
+    const volume = envelope(ctx, gain, start, 0.004, length);
+    body.connect(volume);
+    volume.connect(out.master);
+    if (!click) return;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = out.noise;
+    const colour = ctx.createBiquadFilter();
+    colour.type = 'bandpass';
+    colour.frequency.value = pitch * 5;
+    colour.Q.value = 2;
+    const tick = envelope(ctx, gain * 0.5, start, 0.002, 0.025);
+    hiss.connect(colour);
+    colour.connect(tick);
+    tick.connect(out.master);
+    hiss.start(start, Math.random() * 0.5);
+    hiss.stop(start + 0.025);
+  };
+
   // Plays one sound from C.musicStep at `time` (in the audio context's seconds).
   //   seconds - only for a 'glide': how long the slide takes
   C.musicNote = function (ctx, out, sound, time, seconds) {
@@ -243,7 +286,7 @@ window.Circuit = window.Circuit || {};
       return;
     }
 
-    const play = { vibes, piano, guitar }[voice === 'lead' ? sound.instrument : 'piano'];
+    const play = { vibes, piano, marimba }[voice === 'lead' ? sound.instrument : 'piano'];
     play(ctx, out, frequency, gain, time, voice);
   };
 
@@ -281,42 +324,15 @@ window.Circuit = window.Circuit || {};
     pulse.connect(out.bus);
   }
 
-  // Jazz guitar: a plucked string. It starts as a burst of noise that goes
-  // round and round a loop one wave long, getting smoother and quieter each
-  // time, which is very much what a real string does.
-  function guitar(ctx, out, frequency, gain, time) {
-    const string = ctx.createBufferSource();
-    string.buffer = pluckedString(ctx, out, frequency);
-    const warm = ctx.createBiquadFilter(); // the mellow tone of a jazz guitar
-    warm.type = 'lowpass';
-    warm.frequency.value = 1600;
-    const volume = ctx.createGain();
-    volume.gain.value = gain * 1.7;
-    string.connect(warm);
-    warm.connect(volume);
+  // Marimba: a short, woody mallet note, kept quiet so it stays in the back.
+  function marimba(ctx, out, frequency, gain, time) {
+    const length = 0.5;
+    const volume = envelope(ctx, gain * 0.8, time, 0.008, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const knock = envelope(ctx, 0.15, time, 0.003, 0.07); // the mallet hitting the wood
+    oscillator(ctx, 'sine', frequency * 4, time, 0.07).connect(knock);
+    knock.connect(volume);
     volume.connect(out.bus);
-    string.start(time);
-  }
-
-  // Works out the sound of one string, once for each pitch.
-  function pluckedString(ctx, out, frequency) {
-    if (out.strings.has(frequency)) return out.strings.get(frequency);
-    const seconds = 1.2;
-    const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
-    const samples = buffer.getChannelData(0);
-    const wave = Math.round(ctx.sampleRate / frequency - 0.5);
-    let soft = 0; // a soft pick: the first burst is already a little smoothed
-    for (let i = 0; i <= wave; i++) {
-      soft = (soft + Math.random() * 2 - 1) / 2;
-      samples[i] = soft * 1.6;
-    }
-    for (let i = wave + 1; i < samples.length; i++) {
-      samples[i] = 0.498 * (samples[i - wave] + samples[i - wave - 1]);
-    }
-    const fade = Math.round(ctx.sampleRate * 0.1); // no click at the end
-    for (let i = 0; i < fade; i++) samples[samples.length - 1 - i] *= i / fade;
-    out.strings.set(frequency, buffer);
-    return buffer;
   }
 
   // ---- The player ----
@@ -402,6 +418,22 @@ window.Circuit = window.Circuit || {};
       const bar = Math.floor(step / STEPS_PER_BAR);
       C.zoomGlide(toLayer, direction, bar)
         .forEach((voice) => C.musicNote(ctx, out, voice, ctx.currentTime + 0.02, ms / 1000));
+    },
+
+    // A move: 'slide', 'swap', 'turn' or 'bump'. Silent when the sound is off.
+    effect(name) {
+      if (!timer) return;
+      C.EFFECTS[name].forEach((knock) => C.musicKnock(ctx, out, knock, ctx.currentTime + 0.01));
+    },
+
+    // Something connected: the chime climbs over `spread` seconds, as the light
+    // spreads along the line, starting after `delay` seconds.
+    chime(delay, spread) {
+      if (!timer) return;
+      const notes = C.chimeNotes(wanted, Math.floor(step / STEPS_PER_BAR));
+      const gap = Math.min(0.14, Math.max(0.07, spread / notes.length));
+      notes.forEach((note, i) => C.musicNote(ctx, out,
+        { voice: 'lead', instrument: 'vibes', note, gain: 0.08 }, ctx.currentTime + 0.01 + delay + i * gap));
     },
 
     muted: () => muted,

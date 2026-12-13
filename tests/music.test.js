@@ -54,6 +54,13 @@ check('between layers that sound alike it still moves',
 const instruments = (layer) => [...new Set(loop(layer).flat()
   .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
 check('each layer has its own melody instrument',
-  [1, 2, 3, 4].map(instruments), [['vibes'], ['piano'], ['guitar'], ['guitar']]);
+  [1, 2, 3, 4].map(instruments), [['vibes'], ['piano'], ['marimba'], ['marimba']]);
+
+[1, 2, 3].forEach((layer) => {
+  const chime = C.chimeNotes(layer, 0).map(pitch);
+  check('layer ' + layer + ': the connection chime climbs',
+    chime.every((f, i) => i === 0 || f > chime[i - 1]), true);
+});
+check('there is a sound for each kind of move', Object.keys(C.EFFECTS), ['slide', 'swap', 'turn', 'bump']);
 
 finish();
