@@ -3,10 +3,11 @@
 // swung.
 //
 // The beat never changes: drums, bass and the piano's rhythm are the same on
-// every layer and never restart. Only the notes change: layers 1, 2 and 3 each
-// have their own, lower the further out the player is. A new layer's notes
-// start on the next beat, and zooming plays a quick piano run into them:
-// rising on the way in, falling on the way out.
+// every layer and never restart. The notes and the melody instrument change:
+// layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
+// further low on a muted horn. A new layer's notes
+// start on the next beat, and zooming plays a cymbal swell and a short
+// lick into them: climbing on the way in, falling on the way out.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
 // which layer is on screen.
@@ -68,6 +69,10 @@ window.Circuit = window.Circuit || {};
   const LOOP_STEPS = LAYERS[0].length * STEPS_PER_BAR;
   const barsOf = (layer) => LAYERS[Math.min(Math.max(layer, 1), LAYERS.length) - 1];
 
+  // Who plays the melody on each layer (the chords are always electric piano).
+  const INSTRUMENTS = ['vibes', 'piano', 'horn'];
+  const instrumentOf = (layer) => INSTRUMENTS[Math.min(Math.max(layer, 1), INSTRUMENTS.length) - 1];
+
   C.MUSIC_LAYERS = LAYERS.length;
   C.MUSIC_LOOP_STEPS = LOOP_STEPS;
 
@@ -77,7 +82,7 @@ window.Circuit = window.Circuit || {};
   };
 
   // The sounds that start on one step of the loop, on one layer:
-  // [{ voice, note, gain }]. voice is 'bass', 'chord', 'lead', or one of the
+  // [{ voice, note, gain }], a 'lead' with its instrument too. voice is 'bass', 'chord', 'lead', or one of the
   // drums, 'tick' and 'brush', which have no note.
   C.musicStep = function (layer, step) {
     const bars = barsOf(layer);
@@ -91,25 +96,25 @@ window.Circuit = window.Circuit || {};
       chord.forEach((note) => sounds.push({ voice: 'chord', note, gain: inBar === 0 ? 0.04 : 0.03 }));
     }
     const hit = LEAD_STEPS[barIndex % 2].indexOf(inBar);
-    if (hit >= 0) sounds.push({ voice: 'lead', note: lead[hit], gain: 0.09 });
+    if (hit >= 0) sounds.push({ voice: 'lead', instrument: instrumentOf(layer), note: lead[hit], gain: 0.11 });
     if (TICK_STEPS.includes(inBar)) sounds.push({ voice: 'tick', gain: inBar % 2 ? 0.025 : 0.04 });
     if (BRUSH_STEPS.includes(inBar)) sounds.push({ voice: 'brush', gain: 0.07 });
     return sounds;
   };
 
-  // The piano run of a zoom, one note after the other: the chord of one bar of
-  // the layer being arrived at, rising when zooming 'in'. Zooming 'out' falls
-  // and lands on the bar's low bass note.
+  // The sound of a zoom, in playing order: a cymbal swell, then a short jazz
+  // lick on the instrument and chord (of one bar) of the layer being arrived at.
+  // Zooming 'in' climbs the chord and slips up into a high last note. Zooming
+  // 'out' falls down it and lands on a bass note that slides down into place.
   C.zoomRun = function (layer, direction, bar) {
     const bars = barsOf(layer);
     const [bass, chord] = bars[bar % bars.length];
-    const higher = (note) => note.replace(/\d$/, (d) => Number(d) + 1);
-    const notes = [...chord, higher(chord[0]), higher(chord[1])]
-      .sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
-    if (direction === 'out') notes.reverse();
-    const run = notes.map((note) => ({ voice: 'lead', note, gain: 0.07 }));
-    if (direction === 'out') run.push({ voice: 'bass', note: bass[0], gain: 0.26 });
-    return run;
+    const top = chord[2].replace(/\d$/, (d) => Number(d) + 1); // above the chord
+    const lead = (note, semitones) => ({ voice: 'lead', instrument: instrumentOf(layer), note, semitones, gain: 0.11 });
+    const lick = direction === 'in'
+      ? [...chord.map((n) => lead(n)), lead(top, -1), lead(top)]
+      : [lead(top), ...[...chord].reverse().map((n) => lead(n)), { voice: 'bass', note: bass[0], slide: 7, gain: 0.28 }];
+    return [{ voice: 'swell', gain: 0.06 }, ...lick];
   };
 
   // A note name's pitch in hertz: 'A4' is 440. A '#' raises a note one
@@ -188,6 +193,22 @@ window.Circuit = window.Circuit || {};
     hiss.stop(time + length);
   }
 
+  // The cymbal swell that opens a zoom: hiss that grows, then stops short.
+  function swell(ctx, out, gain, time) {
+    const length = 0.4;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = out.noise;
+    const colour = ctx.createBiquadFilter();
+    colour.type = 'highpass';
+    colour.frequency.value = 5000;
+    const volume = envelope(ctx, gain, time, length * 0.8, length);
+    hiss.connect(colour);
+    colour.connect(volume);
+    volume.connect(out.master);
+    hiss.start(time);
+    hiss.stop(time + length);
+  }
+
   // Plays one sound from C.musicStep at `time` (in the audio context's seconds).
   C.musicNote = function (ctx, out, sound, time) {
     const { voice, note, gain } = sound;
@@ -195,13 +216,24 @@ window.Circuit = window.Circuit || {};
       drum(ctx, out, sound, time);
       return;
     }
-    const frequency = C.noteFrequency(note);
+    if (voice === 'swell') {
+      swell(ctx, out, gain, time);
+      return;
+    }
+    const frequency = C.noteFrequency(note) * Math.pow(2, (sound.semitones || 0) / 12);
 
     if (voice === 'bass') { // a plucked double bass: short, so the beat is clear
       const length = 0.6;
       const volume = envelope(ctx, gain, time, 0.012, length);
       const tone = oscillator(ctx, 'sine', frequency, time, length);
       const edge = oscillator(ctx, 'triangle', frequency * 2, time, length); // so small speakers carry it
+      if (sound.slide) { // starts higher and slides down onto the note
+        const above = Math.pow(2, sound.slide / 12);
+        [[tone, 1], [edge, 2]].forEach(([part, times]) => {
+          part.frequency.setValueAtTime(frequency * times * above, time);
+          part.frequency.exponentialRampToValueAtTime(frequency * times, time + 0.25);
+        });
+      }
       const faint = ctx.createGain();
       faint.gain.value = 0.3;
       tone.connect(volume);
@@ -211,10 +243,16 @@ window.Circuit = window.Circuit || {};
       return;
     }
 
-    // Electric piano: a second tone wobbles the first one's pitch very fast,
-    // strongly at the strike and then less, which gives the bell-like attack.
+    const play = { vibes, piano, horn }[voice === 'lead' ? sound.instrument : 'piano'];
+    play(ctx, out, frequency, gain, time, voice);
+  };
+
+  // Electric piano: a second tone wobbles the first one's pitch very fast,
+  // strongly at the strike and then less, which gives the bell-like attack.
+  function piano(ctx, out, frequency, gain, time, voice) {
     const length = voice === 'chord' ? 1.1 : 0.9;
-    const volume = envelope(ctx, gain, time, 0.008, length);
+    // The melody is turned up a little to match the other two instruments.
+    const volume = envelope(ctx, voice === 'lead' ? gain * 1.35 : gain, time, 0.008, length);
     const tone = oscillator(ctx, 'sine', frequency, time, length);
     const wobble = oscillator(ctx, 'sine', frequency, time, length);
     const depth = ctx.createGain();
@@ -224,7 +262,48 @@ window.Circuit = window.Circuit || {};
     depth.connect(tone.frequency);
     tone.connect(volume);
     volume.connect(out.bus);
-  };
+  }
+
+  // Vibraphone: a clear, long ring with a high glint, pulsing gently.
+  function vibes(ctx, out, frequency, gain, time) {
+    const length = 1.6;
+    const volume = envelope(ctx, gain, time, 0.005, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const glint = envelope(ctx, 0.25, time, 0.004, 0.25);
+    oscillator(ctx, 'sine', frequency * 4, time, 0.25).connect(glint);
+    glint.connect(volume);
+    const pulse = ctx.createGain(); // the vibraphone's turning fans
+    const fans = ctx.createGain();
+    fans.gain.value = 0.35;
+    oscillator(ctx, 'sine', 5.5, time, length).connect(fans);
+    fans.connect(pulse.gain);
+    volume.connect(pulse);
+    pulse.connect(out.bus);
+  }
+
+  // Muted horn: a buzzy tone with its highs held back, which swells in, is held
+  // and wavers a little.
+  function horn(ctx, out, frequency, gain, time) {
+    const length = 0.7;
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.exponentialRampToValueAtTime(gain * 0.7, time + 0.07);
+    volume.gain.setValueAtTime(gain * 0.7, time + length * 0.6);
+    volume.gain.exponentialRampToValueAtTime(0.0001, time + length);
+    const tone = oscillator(ctx, 'sawtooth', frequency, time, length);
+    const waver = ctx.createGain();
+    waver.gain.value = frequency * 0.008;
+    oscillator(ctx, 'sine', 5, time, length).connect(waver);
+    waver.connect(tone.frequency);
+    const mute = ctx.createBiquadFilter();
+    mute.type = 'lowpass';
+    mute.Q.value = 4;
+    mute.frequency.setValueAtTime(frequency * 1.5, time);
+    mute.frequency.linearRampToValueAtTime(frequency * 3.5, time + 0.15); // "wah"
+    tone.connect(mute);
+    mute.connect(volume);
+    volume.connect(out.bus);
+  }
 
   // ---- The player ----
   const MUTE_KEY = 'thread.muted'; // remembered after a reload
@@ -303,13 +382,15 @@ window.Circuit = window.Circuit || {};
     },
 
     // A zoom 'in' or 'out' to a layer has started, taking `ms` milliseconds:
-    // the piano run is spread over most of it. Silent when the music is off.
+    // the lick is spread over most of it. Silent when the music is off.
     zoom(direction, toLayer, ms) {
       if (!timer) return;
       const bar = Math.floor(step / STEPS_PER_BAR);
       const run = C.zoomRun(toLayer, direction, bar);
-      const gap = (ms / 1000) * 0.8 / run.length;
-      run.forEach((n, i) => C.musicNote(ctx, out, n, ctx.currentTime + 0.02 + i * gap));
+      const gap = Math.min(0.11, (ms / 1000) / run.length);
+      const start = ctx.currentTime + 0.02;
+      // The swell first, then the notes with a little swing to them.
+      run.forEach((n, i) => C.musicNote(ctx, out, n, start + (i ? gap * (i + (i % 2 ? 0 : 0.3)) : 0)));
     },
 
     muted: () => muted,

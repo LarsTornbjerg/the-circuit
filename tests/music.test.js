@@ -41,13 +41,20 @@ check('the beat is swung: the off-beat comes two thirds into the beat',
 check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
 
-const up = C.zoomRun(1, 'in', 0).map((n) => C.noteFrequency(n.note));
-const down = C.zoomRun(1, 'out', 0).map((n) => C.noteFrequency(n.note));
-check('zooming in rises', up.every((f, i) => i === 0 || f > up[i - 1]), true);
-check('zooming out falls', down.every((f, i) => i === 0 || f < down[i - 1]), true);
-check('the two are different sounds', JSON.stringify(up) === JSON.stringify(down), false);
-check('a run uses the notes of the layer it arrives at',
-  C.zoomRun(2, 'in', 0).map((n) => n.note), ['F3', 'C4', 'E4', 'F4', 'A4', 'C5']);
-check('layer 4 runs like layer 3', C.zoomRun(4, 'out', 2), C.zoomRun(3, 'out', 2));
+const lick = (layer, direction) => C.zoomRun(layer, direction, 0).filter((n) => n.voice === 'lead');
+const heights = (layer, direction) => lick(layer, direction).map((n) => 12 * Math.log2(C.noteFrequency(n.note)) + (n.semitones || 0));
+[1, 2, 3].forEach((layer) => {
+  check('layer ' + layer + ': zooming in climbs',
+    heights(layer, 'in').every((h, i, all) => i === 0 || h > all[i - 1]), true);
+  check('layer ' + layer + ': zooming out falls',
+    heights(layer, 'out').every((h, i, all) => i === 0 || h < all[i - 1]), true);
+});
+check('a zoom opens with a swell', C.zoomRun(1, 'in', 0)[0].voice, 'swell');
+check('zooming out ends on a sliding bass note', C.zoomRun(1, 'out', 0).pop().voice, 'bass');
+const instruments = (layer) => [...new Set([...loop(layer).flat(), ...C.zoomRun(layer, 'in', 0)]
+  .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
+check('each layer has its own melody instrument',
+  [1, 2, 3, 4].map(instruments), [['vibes'], ['piano'], ['horn'], ['horn']]);
+check('layer 4 zooms like layer 3', C.zoomRun(4, 'out', 2), C.zoomRun(3, 'out', 2));
 
 finish();
