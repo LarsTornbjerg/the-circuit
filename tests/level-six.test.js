@@ -32,7 +32,18 @@ check('every overview is 5x5, with 7 or 8 tiles and no plain pieces',
   overviews.every(([, p]) => p.size === 5 && p.pieces.every((x) => x.puzzle) && (p.pieces.length === 7 || p.pieces.length === 8)), true);
 check('every small puzzle is 3x3', leaves.every(([, p]) => p.size === 3), true);
 check('straights and corners only', all.every(([, p]) => p.pieces.every((x) => x.puzzle || C.SHAPES[x.shape].length === 2)), true);
-check('no locks', all.every(([, p]) => p.pieces.every((x) => !x.lock)), true);
+// Locks: only on the top. Junction and Lower Road are open; each solved tile opens one more.
+const locks = Object.fromEntries(tiles(level.root).filter((x) => x.lock).map((x) => [x.tileId, x.lock]));
+check('the locks on the top', Object.fromEntries(Object.entries(locks).sort((a, b) => a[1] - b[1])), { 'trade-winds': 1, whirl: 2, 'amber-yard': 3, turntable: 4, gearworks: 5, spectrum: 6 });
+check('no locks below the top', all.filter(([id]) => id !== 'top').every(([, p]) => p.pieces.every((x) => !x.lock)), true);
+check('the game starts in a tile that is open', level.tileOf.get(level.parentOf.get(level.first)).lock, 0);
+
+// Three boards are one type all the way down: every piece and every point inside them.
+[['junction', 'slide'], ['trade-winds', 'swap'], ['whirl', 'rotate']].forEach(([id, type]) => {
+  const odd = [level.puzzles[id], ...tiles(level.puzzles[id]).map((t) => t.puzzle)].filter((p) =>
+    p.pieces.some((x) => !x.puzzle && x.type !== type) || Object.values(p.pointTypes).some((t) => t !== type));
+  check(id + ' and everything in it is ' + type + ' only', odd.map((p) => p.name), []);
+});
 
 // The tile a puzzle makes: what it joins, and in which colour, e.g. 'top+left slide'.
 const made = (puzzle) => C.getConnections(puzzle).valid.map((n) => n.points.join('+') + ' ' + n.type).join(', ');
