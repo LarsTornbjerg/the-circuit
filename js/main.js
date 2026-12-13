@@ -401,6 +401,7 @@
     // the layer changed: drop any capture still on its way
     gameEl.querySelectorAll('.capture').forEach((n) => n.remove());
     flying.clear();
+    trophyRow.classList.remove('greys-hidden');
     const on = !!puzzle.goal && trophies.size > 0;
     trophyRow.classList.toggle('waiting', !on);
     if (on) C.drawTrophies(trophyRow, trophies, flying);
@@ -433,19 +434,31 @@
     });
     setTimeout(() => {
       if (level !== playing || game.puzzle !== puzzle || game.busy) return;
+      // the very first time the grey ones stay away until the copy has landed
+      if (first && !calm) trophyRow.classList.add('greys-hidden');
       trophyRow.classList.remove('waiting');
-      C.drawTrophies(trophyRow, trophies, flying, first);
+      C.drawTrophies(trophyRow, trophies, flying);
       if (calm) return;
       fresh.forEach((shape, i) => {
         const slot = trophyRow.querySelector('[data-shape="' + shape + '"]');
-        captures[i].fly(slot, (first ? 750 : 0) + i * 450, () => {
+        captures[i].fly(slot, i * 450, () => {
           flying.delete(shape);
           C.drawTrophies(trophyRow, trophies, flying);
           C.replay(slot, 'landed');
           C.burstTrophy(trophyRow, slot);
+          if (!flying.size && trophyRow.classList.contains('greys-hidden')) revealGreys(playing);
         });
       });
     }, wait);
+  }
+
+  // The last beat of the first trophy: the grey ones arrive, showing what is left.
+  function revealGreys(playing) {
+    setTimeout(() => {
+      if (level !== playing || !trophyRow.classList.contains('greys-hidden')) return; // the player moved on
+      trophyRow.classList.remove('greys-hidden');
+      C.drawTrophies(trophyRow, trophies, flying, true);
+    }, 650); // after the burst
   }
 
   // Auto-return: if the puzzle on screen has just been solved (its joined

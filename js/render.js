@@ -863,7 +863,7 @@ window.Circuit = window.Circuit || {};
   //   earned - Map(shape -> { route, span }): route from C.routeOf (null: the
   //            plain shape), span the board's width in its own units
   //   flying - Set of earned shapes whose capture hasn't landed yet (still grey)
-  //   enter  - true the very first time: the row arrives before the capture
+  //   enter  - true the very first time: the grey ones arrive, after the landing
   C.drawTrophies = function (container, earned, flying, enter) {
     if (!container.children.length) C.TROPHY_SHAPES.forEach((shape) => drawTrophy(shape, container));
     [...container.children].forEach((svg, i) => {
@@ -880,7 +880,7 @@ window.Circuit = window.Circuit || {};
         });
       }
       svg.classList.toggle('own-route', !!(made && made.route));
-      if (enter) {
+      if (enter && !on) {
         svg.style.setProperty('--enter-delay', i * 60 + 'ms');
         C.replay(svg, 'enter');
         setTimeout(() => svg.classList.remove('enter'), 900);
@@ -915,17 +915,16 @@ window.Circuit = window.Circuit || {};
   // Where each side's middle is on a trophy's 100 x 100 board.
   const EDGE_100 = { top: [50, 0], right: [100, 50], bottom: [50, 100], left: [0, 50] };
 
-  // A "photo" of the puzzle as it looks right now, to fly down to a trophy.
+  // A copy of the puzzle as it looks right now, to glide down to a trophy.
   // Take it at once (the player may move on), then call fly() when it's time.
-  //   fly(slot, delay, landed) - adds it over the board, flashes it, and shrinks
-  //   it onto the trophy `slot`; landed() is called as it arrives
+  //   fly(slot, delay, landed) - adds it over the board and shrinks it onto the
+  //   trophy `slot`; landed() is called as it arrives
   C.createCapture = function (puzzle, container, board) {
     const photo = el('svg', { class: 'capture' });
     C.setCamera(photo, C.boxOf(puzzle));
     C.createView(photo, puzzle).update();
     const span = puzzle.size * CELL;
-    const flashRect = el('rect', { class: 'capture-flash', x: 0, y: 0, width: span, height: span, rx: 17.5 }, photo);
-    const FLASH_MS = 320, FLY_MS = 800;
+    const FLY_MS = 900;
     return {
       fly(slot, delay, landed) {
         const from = board.getBoundingClientRect();
@@ -936,17 +935,15 @@ window.Circuit = window.Circuit || {};
         const scale = (to.width * 100 / 118) / (from.width * span / C.boxOf(puzzle).w);
         const dx = to.left + to.width / 2 - (from.left + from.width / 2);
         const dy = to.top + to.height / 2 - (from.top + from.height / 2);
-        const total = FLASH_MS + FLY_MS;
         photo.style.opacity = '0';
-        flashRect.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: FLASH_MS, delay, fill: 'both' });
         photo.animate([
-          { opacity: 1, transform: 'none', offset: 0 },
-          { opacity: 1, transform: 'scale(1.04)', offset: FLASH_MS / total, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
-          { opacity: 1, transform: 'translate(' + dx * 0.85 + 'px, ' + dy * 0.85 + 'px) scale(' + (scale + (1 - scale) * 0.15) + ')', offset: 0.82 },
+          { opacity: 0, transform: 'none', offset: 0, easing: 'cubic-bezier(0.55, 0, 0.25, 1)' },
+          { opacity: 1, offset: 0.12 },
+          { opacity: 1, offset: 0.8 },
           { opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(' + scale + ')', offset: 1 },
-        ], { duration: total, delay, fill: 'forwards' });
-        setTimeout(() => { if (photo.isConnected) landed(); }, delay + FLASH_MS + FLY_MS * 0.7);
-        setTimeout(() => photo.remove(), delay + total + 50);
+        ], { duration: FLY_MS, delay, fill: 'forwards' });
+        setTimeout(() => { if (photo.isConnected) landed(); }, delay + FLY_MS * 0.85);
+        setTimeout(() => photo.remove(), delay + FLY_MS + 50);
       },
     };
   };
@@ -1252,7 +1249,7 @@ window.Circuit = window.Circuit || {};
 
     // The purple fill (goal layer). A connection that is new pours in from both
     // its connectors and meets in the middle; the tiles on the way pop, the rest
-    // of the board steps back and the board eases in. One that was there before
+    // of the board steps back. One that was there before
     // is simply full; one that broke fades out.
     //   before - Set of routes shown before, or null: no animation at all
     //   wait   - ms before pouring (the connection lights up and the outline draws first)
@@ -1284,11 +1281,6 @@ window.Circuit = window.Circuit || {};
         others.forEach((node) => fill.effects.push(node.animate(
           [{ opacity: 1 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.2, offset: 0.85 }, { opacity: 1 }],
           { duration: FILL_MS + 300, delay: wait })));
-        // the held breath: in slowly while it pours, out as the photo is taken
-        const board = root.ownerSVGElement;
-        fill.effects.push(board.animate(
-          [{ transform: 'none' }, { transform: 'scale(1.035)', offset: 0.9, easing: 'ease-out' }, { transform: 'none' }],
-          { duration: wait + FILL_MS + 300, easing: 'ease-in-out' }));
         const popped = new Set();
         C.animate(wait + FILL_MS, (t) => {
           if (fills.get(d) !== fill) return; // broken meanwhile

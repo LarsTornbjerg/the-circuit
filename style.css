@@ -1568,14 +1568,16 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 .trophy.earned .trophy-line { stroke: var(--goal); }
 .trophy.own-route .trophy-plain { display: none; }
 
-/* The first time: the grey row arrives, one after the other. */
+/* The first time: the grey ones are away until the copy has landed, then
+   arrive one after the other. */
+#trophies.greys-hidden .trophy:not(.earned) { opacity: 0; }
 .trophy.enter { animation: trophy-in 420ms ease-out var(--enter-delay) backwards; }
 /* The capture arrives: the trophy gives a little under it. */
 .trophy.landed { animation: trophy-land 420ms ease-out; }
 @keyframes trophy-in { from { opacity: 0; transform: translateY(14px); } }
 @keyframes trophy-land { 30% { transform: scale(1.18); } 65% { transform: scale(0.95); } }
 
-/* The photo of the board on its way down to a trophy (C.createCapture). */
+/* The copy of the board on its way down to a trophy (C.createCapture). */
 .capture {
   position: fixed;
   z-index: 10;
@@ -1583,7 +1585,6 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
   overflow: visible;
 }
 .capture .board-fill { filter: drop-shadow(0 6px 14px rgba(var(--fg-rgb), 0.3)); }
-.capture-flash { fill: #ffffff; opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .trophy.enter, .trophy.landed { animation: none; }
