@@ -141,6 +141,7 @@ window.Circuit = window.Circuit || {};
   //   'rotation'   - the Rotation level, in the Flow look
   //   'meta'       - the meta tile prototype
   //   'focus'      - the focus swap prototype (level focus-3)
+  //   'six'        - Six Ways, the level made for the six trophies
   // Once the player has started a set, its button reads "Continue": going
   // back to the menu keeps that set's level as it was (until the page is
   // reloaded, since progress isn't saved yet). Each set keeps its own place.
@@ -160,6 +161,8 @@ window.Circuit = window.Circuit || {};
   // 'flow-juice', is the Play button on the main menu, so it isn't repeated here.)
   C.menuItems = function (started) {
     return [
+      // Six Ways: three layers (5x5, 5x5, 3x3) built for the six trophies.
+      { set: 'six', label: started.has('six') ? 'Continue' : 'Trophies', note: 'Three layers, six shapes' },
       { set: '3x3', label: started.has('3x3') ? 'Continue' : 'Mini', note: '3×3 levels' },
       // The Rotation level, drawn in the new look.
       { set: 'rotation', label: started.has('rotation') ? 'Continue' : 'Rotation', note: 'Turning, in the new look' },

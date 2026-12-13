@@ -101,13 +101,13 @@ check('exactly at the edges nothing happens yet', [C.pinchZoom(100, 75), C.pinch
   check('the main menu has Play and Prototypes', main.map((b) => b.label), ['Play', 'Prototypes']);
   check('Play starts the Flow look level, Prototypes opens a page', [main[0].set, main[1].page], ['flow-juice', 'prototypes']);
   check('after starting, Play reads Continue', C.mainMenuItems(new Set(['flow-juice'])).map((b) => b.label), ['Continue', 'Prototypes']);
-  const sets = ['3x3', 'rotation', 'colour', 'meta', 'focus'];
+  const sets = ['six', '3x3', 'rotation', 'colour', 'meta', 'focus'];
   const fresh = C.menuItems(new Set());
   check('the Prototypes screen has these level sets', fresh.map((b) => b.set), sets);
-  check('before starting, the buttons are named', fresh.map((b) => b.label), ['Mini', 'Rotation', 'Colours', 'Meta', 'Focus']);
+  check('before starting, the buttons are named', fresh.map((b) => b.label), ['Trophies', 'Mini', 'Rotation', 'Colours', 'Meta', 'Focus']);
   check('after starting Mini, only that button reads Continue',
-    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Continue', 'Rotation', 'Colours', 'Meta', 'Focus']);
-  check('after starting all of them, all read Continue', C.menuItems(new Set(sets)).map((b) => b.label), Array(5).fill('Continue'));
+    C.menuItems(new Set(['3x3'])).map((b) => b.label), ['Trophies', 'Continue', 'Rotation', 'Colours', 'Meta', 'Focus']);
+  check('after starting all of them, all read Continue', C.menuItems(new Set(sets)).map((b) => b.label), Array(6).fill('Continue'));
 }
 
 // What a tap does (C.tapAction): rotation happens by dragging, never by tapping.
