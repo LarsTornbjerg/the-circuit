@@ -39,6 +39,95 @@ window.Circuit = window.Circuit || {};
     (location.protocol === 'file:' || LOCAL_HOSTS.includes(location.hostname));
 
   C.DEBUG_SOLUTIONS = {
+    // Six Ways (generated): `id@shape` is the second way to solve a puzzle.
+    'six-ways': {
+      'side-step': [[1, 1, 'right'], [1, 0, 'down'], [0, 1, 'down'], [0, 0, 'down']],
+      'side-step@top+left': [[1, 1, 'right'], [2, 1, 'up'], [0, 1, 'right'], [1, 1, 'up'], [1, 0, 'right'], [0, 0, 'down']],
+      'long-way': [[0, 2, 'left'], [2, 1, 'left'], [2, 2, 'left']],
+      'long-way@bottom+left': [[0, 0, 'down'], [2, 1, 'left'], [1, 1, 'down'], [1, 0, 'right'], [2, 0, 'up']],
+      'under-pass': [[0, 1, 'down'], [1, 1, 'down'], [1, 2, 'left'], [1, 1, 'up'], [1, 0, 'right'], [0, 2, 'down']],
+      'under-pass@bottom+left': [[1, 0, 'down'], [0, 1, 'down'], [1, 1, 'down'], [1, 2, 'left'], [0, 0, 'down']],
+      'up-or-over': [[0, 1, 'left'], [0, 2, 'left']],
+      'up-or-over@right+left': [[2, 0, 'up'], [2, 1, 'left'], [1, 1, 'down'], [0, 1, 'down']],
+      junction: [[0, 2, 'down'], [1, 1, 'left'], [1, 2, 'left'], [2, 2, 'up'], [2, 3, 'right'], [3, 3, 'up'], [3, 2, 'up'], ['resolve', 'up-or-over', 'right+left'], ['resolve', 'long-way', 'bottom+left']],
+      'junction@top+left': [[2, 2, 'up'], [1, 1, 'left'], [1, 2, 'left'], [1, 1, 'up'], [2, 3, 'left'], [2, 2, 'up'], [1, 2, 'left'], [0, 2, 'down'], [0, 1, 'right'], ['resolve', 'side-step', 'top+left'], ['resolve', 'up-or-over', 'right+left']],
+      'low-road': [[2, 1, 'up'], [2, 2, 'up']],
+      'low-road@top+left': [[0, 1, 'down'], [0, 0, 'right'], [1, 1, 'right'], [2, 1, 'up']],
+      'cross-check': [[0, 2, 'down'], [2, 1, 'up']],
+      'cross-check@top+bottom': [[0, 1, 'down'], [0, 0, 'right'], [2, 1, 'left'], [2, 2, 'left']],
+      'either-way': [[2, 0, 1, 1], [2, 0, 'up']],
+      'either-way@right+bottom': [[0, 1, 2, 1], [1, 1, 'right'], [0, 1, 'down']],
+      'second-colour': [[1, 0, 0, 1], [2, 2, 'left'], [2, 1, 'up']],
+      'second-colour@right+bottom': [[0, 1, 1, 2], [0, 1, 'down'], [2, 2, 'left'], [1, 0, 2, 1]],
+      'lower-road': [[3, 3, 4, 2], [2, 2, 'right'], ['resolve', 'second-colour', 'right+bottom'], [2, 3, 0, 2], [0, 2, 2, 1], ['resolve', 'second-colour'], [2, 1, 'right'], ['resolve', 'second-colour', 'right+bottom'], [2, 2, 1, 1], ['resolve', 'cross-check', 'top+bottom'], ['resolve', 'low-road', 'top+left'], ['resolve', 'either-way', 'right+bottom']],
+      'lower-road@right+bottom': [[3, 3, 1, 2], [2, 2, 'right'], ['resolve', 'either-way', 'right+bottom'], [1, 2, 'down'], [2, 3, 'right'], [2, 2, 'right'], ['resolve', 'second-colour', 'right+bottom'], [2, 4, 4, 2], ['resolve', 'low-road', 'top+left']],
+      'amber-bend': [[0, 2, 1, 2], [1, 2, 2, 1], [0, 0, 2, 2], [0, 0, 'down'], [1, 2, 1, 0]],
+      'amber-bend@top+left': [[0, 2, 2, 2], [0, 2, 'left'], [1, 2, 0, 1], [1, 1, 1, 2], [1, 1, 'left'], [0, 0, 1, 0]],
+      'amber-drop': [[0, 2, 1, 0], [1, 0, 0, 1], [2, 0, 0, 2], [2, 0, 'right'], [1, 1, 2, 1]],
+      'amber-drop@right+bottom': [[0, 2, 1, 0], [1, 2, 'down'], [0, 2, 'down'], [2, 0, 1, 2], [2, 0, 'right'], [1, 2, 0, 1]],
+      'two-roads': [[2, 0, 1, 1], [2, 0, 'right']],
+      'two-roads@top+left': [[2, 0, 1, 2], [2, 0, 'up'], [0, 1, 1, 1]],
+      mirror: [[2, 1, 'left'], [1, 1, 2, 0], [1, 1, 'left'], [2, 2, 1, 0], [2, 2, 'left'], [2, 0, 2, 1]],
+      'mirror@top+right': [[1, 1, 2, 1], [1, 1, 'up'], [1, 2, 'up'], [2, 2, 0, 2], [2, 2, 'up']],
+      'amber-yard': [[0, 1, 2, 0], ['resolve', 'mirror', 'top+right'], [2, 1, 2, 4], [2, 2, 'up'], ['resolve', 'two-roads', 'top+left'], [3, 2, 'up'], [0, 1, 'right'], [4, 1, 0, 2]],
+      'amber-yard@right+bottom': [[0, 1, 4, 1], [0, 1, 3, 2], [0, 1, 2, 1], [2, 2, 'right'], [4, 1, 2, 3], ['resolve', 'two-roads', 'top+left'], [2, 1, 'right'], [4, 1, 'right'], ['resolve', 'two-roads']],
+      'trade-places': [[2, 2, 1, 1], [0, 0, 'down'], [0, 2, 1, 0], [0, 2, 'left'], [2, 0, 0, 1]],
+      'trade-places@bottom+left': [[2, 2, 0, 0], [2, 2, 'left'], [2, 0, 2, 1], [2, 0, 'up'], [1, 1, 1, 0]],
+      switchyard: [[0, 0, 2, 0], [2, 0, 1, 2], [1, 0, 2, 1], [0, 1, 1, 0], [0, 1, 'down'], [1, 0, 1, 1]],
+      'switchyard@top+right': [[1, 0, 2, 0], [2, 1, 'up'], [0, 0, 1, 1], [1, 0, 0, 1], [1, 0, 1, 2]],
+      'cross-trade': [[2, 2, 1, 2], [2, 0, 'right'], [1, 0, 2, 1], [1, 0, 'down'], [0, 0, 'down'], [2, 2, 2, 0]],
+      'cross-trade@top+bottom': [[2, 2, 0, 0], [1, 0, 2, 0], [2, 0, 1, 2], [2, 2, 'left'], [0, 1, 1, 0]],
+      'low-trade': [[1, 0, 0, 0], [1, 2, 'left'], [2, 2, 2, 1], [0, 2, 1, 1], [0, 2, 'left'], [2, 2, 0, 1]],
+      'low-trade@right+bottom': [[0, 0, 'right'], [1, 0, 0, 1], [1, 0, 'right'], [2, 2, 1, 1], [0, 2, 2, 1]],
+      'trade-winds': [[4, 1, 2, 1], [2, 1, 2, 2], [2, 1, 0, 1], [0, 1, 4, 2], [0, 1, 'right'], ['resolve', 'cross-trade', 'top+bottom'], ['resolve', 'switchyard', 'top+right']],
+      'trade-winds@bottom+left': [[4, 1, 2, 1], [2, 1, 0, 1], [2, 2, 4, 2], [2, 1, 'left'], [1, 2, 2, 0], [2, 2, 'left'], [0, 1, 2, 1], ['resolve', 'switchyard', 'top+right'], ['resolve', 'trade-places', 'bottom+left']],
+      'spin-bend': [[1, 2, 'up'], [1, 0, 'turn'], [2, 2, 'up'], [0, 0, 'right'], [0, 1, 'down']],
+      'spin-bend@top+left': [[2, 0, 'right'], [2, 1, 'up'], [1, 1, 'up'], [1, 2, 'left'], [1, 0, 'turn']],
+      weathervane: [[1, 1, 'turn'], [2, 1, 'left'], [2, 2, 'left'], [1, 0, 'up'], [0, 1, 'right'], [0, 0, 'right']],
+      'weathervane@right+left': [[2, 1, 'left'], [1, 0, 'up'], [2, 0, 'up'], [0, 1, 'right'], [0, 2, 'down']],
+      'quick-spin': [[1, 0, 'turn']],
+      'quick-spin@top+right': [[0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn']],
+      'turn-or-slide': [[0, 2, 'left'], [1, 2, 'turn']],
+      'turn-or-slide@bottom+left': [[2, 0, 'up'], [1, 1, 'turn'], [1, 1, 'turn']],
+      turntable: [[1, 3, 2, 4], [2, 4, 4, 2], [4, 2, 2, 0], [4, 2, 'up'], [3, 2, 'left'], [3, 1, 'up'], [2, 3, 'turn'], ['resolve', 'spin-bend', 'top+left'], ['resolve', 'turn-or-slide', 'bottom+left'], ['resolve', 'weathervane', 'right+left']],
+      'turntable@top+bottom': [[1, 3, 2, 4], [2, 4, 2, 2], [2, 2, 1, 2], [1, 2, 2, 3], [2, 3, 2, 4], [4, 2, 'turn'], [2, 0, 'right'], [2, 1, 'down'], [3, 1, 'right'], [1, 2, 'turn'], ['resolve', 'spin-bend', 'top+left'], ['resolve', 'turn-or-slide', 'bottom+left']],
+      'spin-drop': [[0, 1, 'turn'], [0, 1, 'turn'], [2, 2, 'up'], [1, 1, 'turn'], [1, 1, 'turn'], [0, 2, 'turn']],
+      'spin-drop@bottom+left': [[1, 0, 'turn'], [1, 1, 'turn'], [1, 1, 'turn'], [1, 1, 'turn']],
+      'spin-corner': [[0, 1, 'turn'], [0, 1, 'turn'], [0, 1, 'turn'], [1, 2, 'turn'], [1, 2, 'turn'], [1, 2, 'turn']],
+      'spin-corner@right+bottom': [[2, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+      'spin-cross': [[2, 2, 'left'], [0, 0, 'down'], [0, 2, 'down'], [1, 2, 'down'], [0, 1, 'right'], [0, 2, 'down']],
+      'spin-cross@top+bottom': [[2, 2, 'left'], [0, 0, 'down'], [0, 1, 'left'], [0, 2, 'left'], [1, 1, 'turn']],
+      'long-spin': [[1, 0, 'turn'], [1, 0, 'turn'], [1, 0, 'turn']],
+      'long-spin@top+bottom': [[0, 1, 'turn'], [0, 2, 'turn'], [0, 2, 'turn'], [1, 2, 'turn'], [2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn'], [2, 1, 'turn'], [2, 1, 'turn']],
+      whirl: [[2, 2, 'turn'], [2, 1, 'turn'], [2, 0, 'turn'], ['resolve', 'spin-cross', 'top+bottom'], ['resolve', 'spin-corner', 'right+bottom'], ['resolve', 'long-spin', 'top+bottom']],
+      'whirl@top+left': [[2, 2, 'turn'], [2, 2, 'turn'], [2, 1, 'turn'], [0, 2, 'turn'], [2, 0, 'turn'], [1, 2, 'turn'], ['resolve', 'spin-corner', 'right+bottom'], ['resolve', 'long-spin', 'top+bottom']],
+      gearbox: [[1, 0, 0, 1], [1, 2, 2, 1], [1, 2, 'turn']],
+      'gearbox@top+bottom': [[1, 0, 1, 1], [1, 2, 0, 1]],
+      pivot: [[1, 1, 'turn'], [2, 1, 0, 1], [0, 1, 1, 1], [1, 1, 1, 2], [1, 2, 1, 0]],
+      'pivot@right+bottom': [[1, 0, 'turn'], [1, 1, 'turn'], [2, 1, 1, 1], [1, 1, 1, 0], [1, 0, 1, 2]],
+      crossroad: [[2, 2, 2, 1], [1, 0, 'right'], [0, 2, 'left']],
+      'crossroad@right+left': [[2, 0, 1, 0], [2, 1, 'up'], [2, 2, 0, 0], [2, 2, 'up']],
+      bar: [[0, 1, 'turn'], [2, 1, 'turn']],
+      'bar@right+left': [[1, 1, 'turn'], [0, 0, 'down'], [2, 2, 'up']],
+      gearworks: [[2, 0, 4, 3], [1, 2, 'down'], [2, 2, 'left'], [0, 2, 2, 1], [0, 2, 'down'], [1, 2, 'down'], [2, 4, 'turn'], [2, 0, 'turn'], ['resolve', 'bar', 'right+left'], ['resolve', 'crossroad', 'right+left']],
+      'gearworks@top+bottom': [['resolve', 'bar', 'right+left'], [2, 3, 'left'], ['resolve', 'crossroad', 'right+left'], [1, 2, 4, 3], ['resolve', 'crossroad'], [4, 3, 'left'], [2, 2, 'down'], [2, 0, 0, 1], [2, 0, 'right'], [2, 1, 'right'], ['resolve', 'gearbox', 'top+bottom'], ['resolve', 'bar']],
+      'still-water': [[0, 0, 'down'], [0, 2, 1, 2], [0, 1, 1, 0], [0, 1, 'down'], [2, 1, 1, 1]],
+      'still-water@top+bottom': [[0, 0, 'down'], [1, 0, 'right'], [0, 1, 1, 2], [2, 1, 2, 0]],
+      'bend-both': [[0, 2, 'down'], [0, 1, 'turn']],
+      'bend-both@bottom+left': [[2, 1, 'turn'], [1, 1, 'turn'], [1, 1, 'turn']],
+      'far-corner': [[1, 0, 'turn'], [0, 1, 'left'], [0, 2, 'left']],
+      'far-corner@right+bottom': [[2, 1, 'up'], [2, 2, 'left'], [1, 1, 'right'], [0, 1, 'down']],
+      'corner-pair': [[1, 2, 'turn'], [2, 1, 'turn']],
+      'corner-pair@top+left': [[1, 1, 'turn'], [1, 1, 'turn'], [2, 0, 'up'], [0, 2, 'left']],
+      spectrum: [[3, 3, 'up'], [2, 3, 'right'], ['resolve', 'corner-pair', 'top+left'], [2, 2, 'right'], [4, 2, 'up'], [3, 2, 'up'], [1, 2, 'right'], [2, 2, 'up'], [3, 1, 2, 4], ['resolve', 'corner-pair'], [2, 3, 'turn'], ['resolve', 'far-corner', 'right+bottom'], [1, 2, 'turn'], ['resolve', 'still-water', 'top+bottom'], ['resolve', 'far-corner'], ['resolve', 'bend-both', 'bottom+left'], ['resolve', 'corner-pair', 'top+left']],
+      'spectrum@bottom+left': [[3, 1, 2, 1], ['resolve', 'still-water', 'top+bottom'], [0, 2, 4, 2], [3, 3, 'left'], [2, 1, 3, 2], [3, 2, 3, 1], [2, 1, 'left'], [3, 1, 2, 0], [3, 1, 'up'], [2, 2, 'turn']],
+      top: [[1, 1, 2, 0], ['resolve', 'amber-yard', 'right+bottom'], [2, 3, 3, 2], [3, 2, 3, 3], ['resolve', 'spectrum', 'bottom+left'], [1, 2, 1, 3], [1, 3, 1, 1], ['resolve', 'turntable', 'top+bottom'], [1, 3, 'right'], [1, 4, 'down'], ['resolve', 'spectrum'], [1, 1, 'down'], [2, 0, 2, 1], [3, 1, 2, 0], ['resolve', 'turntable'], ['resolve', 'lower-road', 'right+bottom'], ['resolve', 'amber-yard'], ['resolve', 'trade-winds', 'bottom+left']],
+      'top@top+bottom': [['resolve', 'amber-yard', 'right+bottom'], [2, 3, 3, 1], [3, 2, 'down'], ['resolve', 'amber-yard'], [3, 1, 'right'], [1, 1, 1, 3], [1, 2, 'up'], ['resolve', 'spectrum', 'bottom+left'], [0, 2, 1, 1], ['resolve', 'spectrum'], [1, 1, 'right'], [1, 3, 0, 2], ['resolve', 'gearworks', 'top+bottom'], ['resolve', 'junction', 'top+left'], ['resolve', 'amber-yard', 'right+bottom']],
+      'top@top+right': [['resolve', 'amber-yard', 'right+bottom'], [2, 3, 3, 3], [2, 3, 'right'], ['resolve', 'amber-yard'], [3, 3, 'up'], ['resolve', 'amber-yard', 'right+bottom'], [2, 3, 3, 1], ['resolve', 'amber-yard'], [3, 1, 'left'], [2, 3, 1, 3], [1, 2, 'up'], [1, 3, 0, 2], [1, 1, 1, 3], [1, 1, 'right'], [2, 3, 'turn'], ['resolve', 'gearworks', 'top+bottom'], ['resolve', 'trade-winds', 'bottom+left'], ['resolve', 'whirl', 'top+left']],
+      'top@right+bottom': [['resolve', 'spectrum', 'bottom+left'], [1, 2, 1, 3], [1, 3, 2, 0], ['resolve', 'turntable', 'top+bottom'], [1, 3, 'right'], [1, 4, 'down'], [3, 1, 2, 4], [3, 1, 'down'], [4, 1, 'right'], ['resolve', 'amber-yard', 'right+bottom'], ['resolve', 'junction', 'top+left'], ['resolve', 'lower-road', 'right+bottom']],
+      'top@bottom+left': [['resolve', 'spectrum', 'bottom+left'], [1, 2, 3, 2], ['resolve', 'spectrum'], [3, 2, 'down'], ['resolve', 'spectrum', 'bottom+left'], [4, 2, 1, 3], [1, 1, 1, 3], ['resolve', 'spectrum'], [1, 1, 'down'], [3, 3, 'left'], [1, 3, 3, 2], [3, 1, 4, 2], [3, 1, 'turn'], ['resolve', 'gearworks', 'top+bottom'], ['resolve', 'trade-winds', 'bottom+left'], ['resolve', 'whirl', 'top+left'], ['resolve', 'spectrum', 'bottom+left']],
+      'top@top+left': [['resolve', 'spectrum', 'bottom+left'], [1, 2, 1, 3], [1, 1, 3, 2], [1, 3, 3, 3], [3, 1, 1, 3], [1, 3, 2, 0], [3, 1, 'up'], ['resolve', 'gearworks', 'top+bottom'], [2, 0, 'turn'], ['resolve', 'turntable', 'top+bottom'], [1, 3, 'up'], [0, 3, 'left'], ['resolve', 'whirl', 'top+left'], ['resolve', 'lower-road', 'right+bottom'], ['resolve', 'junction', 'top+left']],
+    },
     'level-1': {
       // Overview 1 needs `a` as a left + bottom corner, not its easier straight.
       a: [[1, 1, 'down'], [3, 1, 'right'], [3, 2, 'up'], [3, 3, 'left'], [4, 3, 'left']],
@@ -459,7 +548,7 @@ window.Circuit = window.Circuit || {};
   // Throws an error naming the puzzle if a stored solution doesn't work.
   //   level  - from C.loadLevel
   //   starts - from C.recordStarts
-  //   colour - optional: play the second solution `id@colour` instead
+  //   colour - optional: play the other solution `id@colour` (or `id@shape`) instead
   C.debugSolve = function (level, puzzle, starts, colour) {
     const solutions = C.DEBUG_SOLUTIONS[level.id] || {};
     const id = puzzle === level.root ? 'top' : level.tileOf.get(puzzle).tileId;
@@ -500,15 +589,17 @@ window.Circuit = window.Circuit || {};
     original(set);
     if (!startsOf.has(game.level)) startsOf.set(game.level, C.recordStarts(game.level));
   };
-  // The colour of the second solution, if the puzzle is solved right now but not
-  // in that colour: pressing C then re-solves it, as a player would.
-  function otherColour(level, puzzle) {
+  // Which stored solution the C key plays next. A puzzle can have more than one:
+  // `id@colour` or `id@shape` (e.g. `top@top+left`). If the puzzle is solved right now,
+  // pressing C goes on to the next way (and round again), as a player would re-solve it.
+  function nextSolution(level, puzzle) {
     const id = puzzle === level.root ? 'top' : level.tileOf.get(puzzle).tileId;
-    const second = Object.keys(C.DEBUG_SOLUTIONS[level.id] || {}).find((k) => k.startsWith(id + '@'));
-    if (!second) return undefined;
-    const colour = second.split('@')[1];
+    const others = Object.keys(C.DEBUG_SOLUTIONS[level.id] || {}).filter((k) => k.startsWith(id + '@')).map((k) => k.slice(id.length + 1));
     const now = C.getConnections(puzzle).valid;
-    return now.length && !now.some((n) => n.type === colour) ? colour : undefined;
+    if (!others.length || !now.length) return undefined;
+    const isNow = (other) => now.some((n) => n.type === other || n.points.join('+') === other);
+    const order = [undefined, ...others];
+    return order[(others.findIndex(isNow) + 2) % order.length];
   }
   // The T key, on the goal layer: awards the next trophy, to see the animations.
   document.addEventListener('keydown', (e) => {
@@ -520,7 +611,7 @@ window.Circuit = window.Circuit || {};
     if (e.key !== 'c' && e.key !== 'C') return;
     if (game.busy || game.inMenu || e.ctrlKey || e.metaKey || e.altKey) return;
     try {
-      C.debugSolve(game.level, game.puzzle, startsOf.get(game.level), otherColour(game.level, game.puzzle));
+      C.debugSolve(game.level, game.puzzle, startsOf.get(game.level), nextSolution(game.level, game.puzzle));
     } catch (err) {
       console.error(err.message);
     }
