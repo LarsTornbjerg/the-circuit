@@ -6,7 +6,9 @@
 // hidden while the menu is open, and it remembers each set's level, so going
 // back to the menu and pressing Continue carries on exactly where the player
 // left that set (until the page is reloaded).
-// The small icon in the top-left corner of the game goes back to the menu.
+// The small icon in the top-left corner of the game goes back to the menu, and
+// the speaker in the top-right corner turns the music off and on. The music
+// (js/music.js) only plays inside a puzzle.
 window.Circuit = window.Circuit || {};
 
 (function (C) {
@@ -16,6 +18,7 @@ window.Circuit = window.Circuit || {};
   const gameScreen = document.getElementById('game');
   const menuIcon = document.getElementById('to-menu');
   const backButton = document.getElementById('menu-back');
+  const soundIcon = document.getElementById('sound');
   const started = new Set(); // the level sets the player has opened
   let page = 'main'; // which menu screen shows: 'main' or 'prototypes'
 
@@ -56,6 +59,7 @@ window.Circuit = window.Circuit || {};
   function showMenu() {
     if (!C.canOpenMenu(game.busy)) return;
     game.inMenu = true;
+    C.music.inPuzzle(false);
     document.body.removeAttribute('data-look'); // the menu always keeps today's look
     drawButtons();
     gameScreen.hidden = true;
@@ -72,8 +76,18 @@ window.Circuit = window.Circuit || {};
     menu.hidden = true;
     gameScreen.hidden = false; // shown first, so the board has its size when drawn
     game.play(set);
+    C.music.inPuzzle(true); // inside the click, so the browser allows sound
     C.replay(gameScreen, 'fade-in');
     menuIcon.blur(); // so a later Enter or Space doesn't press it by accident
+  }
+
+  // The speaker shows whether the music is on.
+  function drawSound() {
+    const muted = C.music.muted();
+    const label = muted ? 'Turn music on' : 'Turn music off';
+    soundIcon.classList.toggle('muted', muted);
+    soundIcon.setAttribute('aria-label', label);
+    soundIcon.title = label;
   }
 
   backButton.addEventListener('click', () => showPage('main'));
@@ -82,5 +96,11 @@ window.Circuit = window.Circuit || {};
     if (e.key === 'Escape' && game.inMenu && page === 'prototypes') showPage('main');
   });
   menuIcon.addEventListener('click', showMenu);
+  soundIcon.addEventListener('click', () => {
+    C.music.setMuted(!C.music.muted());
+    drawSound();
+    soundIcon.blur();
+  });
+  drawSound();
   drawButtons();
 })(window.Circuit);

@@ -1,0 +1,31 @@
+// Checks the background music: the same rhythm on every layer, different notes.
+// Run from the project folder: node tests/music.test.js
+global.window = {};
+require('../js/music.js');
+const C = window.Circuit;
+
+const { check, finish } = require('./check');
+
+// Every note of the loop on one layer.
+const loop = (layer) => Array.from({ length: C.MUSIC_LOOP_STEPS }, (_, step) => C.musicStep(layer, step));
+const layers = Array.from({ length: C.MUSIC_LAYERS }, (_, i) => loop(i + 1));
+const rhythm = (notes) => JSON.stringify(notes.map((step) => step.map((n) => [n.voice, n.gain])));
+const pitches = (notes) => JSON.stringify(notes.map((step) => step.map((n) => n.note)));
+
+check('A4 is 440 Hz', C.noteFrequency('A4'), 440);
+check('an octave down halves it', C.noteFrequency('A3'), 220);
+check('middle C', Math.round(C.noteFrequency('C4') * 100) / 100, 261.63);
+
+check('at least five layers have their own notes', C.MUSIC_LAYERS >= 5, true);
+check('the loop is 8 bars of 8 steps', C.MUSIC_LOOP_STEPS, 64);
+check('every layer has the same rhythm', layers.every((l) => rhythm(l) === rhythm(layers[0])), true);
+check('no two layers have the same notes', new Set(layers.map(pitches)).size, C.MUSIC_LAYERS);
+check('every note has a pitch',
+  layers.every((l) => l.flat().every((n) => Number.isFinite(C.noteFrequency(n.note)))), true);
+check('every bar has 2 bass notes and 3 melody notes',
+  layers.every((l) => l.flat().filter((n) => n.voice === 'bass').length === 16
+    && l.flat().filter((n) => n.voice === 'pluck').length === 24), true);
+check('a deeper stack than the songs keeps the last notes',
+  pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
+
+finish();

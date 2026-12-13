@@ -392,6 +392,7 @@
     C.drawLayers(document.getElementById('layer-rings'), document.getElementById('layer-label'),
       level.layerOf.get(puzzle), shown);
     layerBar.classList.toggle('waiting', !C.showIndicator(shown));
+    C.music.setLayer(level.layerOf.get(puzzle)); // each layer has its own notes
   }
 
   // The trophy row shows only on the goal layer, once the first one is earned.
