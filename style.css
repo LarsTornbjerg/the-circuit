@@ -1565,7 +1565,7 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 .trophy-line { fill: none; stroke: var(--cell-line); stroke-width: 3px; stroke-linejoin: round; }
 .trophy.earned .trophy-frame { stroke: var(--goal); }
 .trophy.earned .trophy-pad { fill: var(--goal); }
-.trophy.earned .trophy-line { stroke: var(--wire); }
+.trophy.earned .trophy-line { stroke: var(--goal); }
 .trophy.own-route .trophy-plain { display: none; }
 
 /* The first time: the grey row arrives, one after the other. */
@@ -1588,3 +1588,14 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 @media (prefers-reduced-motion: reduce) {
   .trophy.enter, .trophy.landed { animation: none; }
 }
+
+/* The goal layer: a connection fills with violet, over the pieces' lines
+   (same width and corners). */
+body[data-look] .goal-line { fill: none; stroke: var(--goal); stroke-width: 10; stroke-linejoin: round; pointer-events: none; }
+/* A tile the violet reaches gives a pop, its outline violet for a moment. */
+.goal-pop .piece-pop { transform-box: fill-box; transform-origin: center; animation: goal-pop 450ms ease-out; }
+body[data-look] .tile.goal-pop .piece-ring { stroke: var(--goal); }
+@keyframes goal-pop { 40% { transform: scale(1.1); } 70% { transform: scale(0.98); } }
+/* The squares that burst from a trophy as its photo lands. */
+.spark { position: fixed; z-index: 11; border-radius: 2px; background: var(--goal); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .goal-pop .piece-pop { animation: none; } }

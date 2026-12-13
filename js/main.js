@@ -39,6 +39,7 @@
   // One record per level set the player has opened:
   //   set -> { level, seen, joinedOf, trophies, puzzle }
   //   trophies - Map(shape -> { route, span }) of the shapes made on the goal layer
+  //   connected - the shapes connected there right now, to spot one made again
   //   seen     - every puzzle of that level that has been on screen
   //   joinedOf - puzzle -> its joined points when last checked, to spot changes
   //   puzzle   - the puzzle that was on screen when the player left
@@ -52,6 +53,7 @@
   let seen = null;
   let joinedOf = null;
   let trophies = null;
+  let connected = null;
 
   const game = {
     level: null,
@@ -71,13 +73,14 @@
         const data = C.LEVELS.find((l) => l.set === set);
         if (!data) throw new Error('No level for the level set "' + set + '"');
         const loaded = C.loadLevel(data);
-        sets.set(set, { level: loaded, seen: new Set(), joinedOf: new Map(), trophies: new Map(), puzzle: loaded.first });
+        sets.set(set, { level: loaded, seen: new Set(), joinedOf: new Map(), trophies: new Map(), connected: new Set(), puzzle: loaded.first });
       }
       const record = sets.get(set);
       level = game.level = record.level;
       seen = record.seen;
       joinedOf = record.joinedOf;
       trophies = record.trophies;
+      connected = record.connected;
       trophyRow.innerHTML = '';
       trophyRow.hidden = !level.root.goal;
       gameEl.classList.toggle('with-trophies', !!level.root.goal);
@@ -403,6 +406,15 @@
     if (on) C.drawTrophies(trophyRow, trophies, flying);
   }
 
+  // These shapes, already earned, have just been made again.
+  function bounce(shapes, wait) {
+    const playing = level;
+    setTimeout(() => {
+      if (level !== playing || !game.puzzle.goal || game.busy) return;
+      shapes.forEach((shape) => C.bounceTrophy(trophyRow.querySelector('[data-shape="' + shape + '"]')));
+    }, wait);
+  }
+
   // Earns these shapes. A photo of the board is taken for each at once, and
   // after `wait` ms flies down to its trophy (if the player is still on the
   // goal layer then; if not, they show as earned next time).
@@ -430,6 +442,7 @@
           flying.delete(shape);
           C.drawTrophies(trophyRow, trophies, flying);
           C.replay(slot, 'landed');
+          C.burstTrophy(trophyRow, slot);
         });
       });
     }, wait);
@@ -444,7 +457,16 @@
     const parent = level.parentOf.get(puzzle);
     // The goal layer: any new shape connected here earns its trophy, after the
     // outline has drawn itself (or the connection has lit up).
-    if (puzzle.goal) award(C.newTrophies(trophies, connections.valid), connections.valid, game.view.sweepMs || game.view.rippleMs);
+    // One made again (broken, then connected anew) bounces its trophy.
+    if (puzzle.goal) {
+      const wait = game.view.sweepMs || game.view.rippleMs;
+      const now = C.newTrophies(new Map(), connections.valid);
+      const again = now.filter((shape) => trophies.has(shape) && !connected.has(shape));
+      connected.clear();
+      now.forEach((shape) => connected.add(shape));
+      award(C.newTrophies(trophies, connections.valid), connections.valid, wait);
+      if (again.length) bounce(again, wait);
+    }
     // Focus swap: a move can change the puzzles waiting below (linked boxes).
     if (level.focus && level.focus.unlocked) showInventory();
     // A puzzle we have no record of (first time on screen) counts as unchanged.

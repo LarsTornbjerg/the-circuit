@@ -774,6 +774,89 @@ window.Circuit = window.Circuit || {};
     }));
   };
 
+  // The route across a puzzle as points in board units, starting at the edge by
+  // the connection point `from`. A tile's part is the path inside its puzzle,
+  // shrunk onto the tile. Like realLine it goes only one layer deep (a tile inside
+  // that tile is a plain bend), so it lies exactly on the line the board shows.
+  //   spans  - optional: gets { piece, a, b } per piece: its first and last point
+  //   inside - true while walking a tile's own puzzle
+  function routePoints(puzzle, network, from, spans, inside) {
+    const points = [];
+    C.routeSteps(puzzle, network, from).forEach(({ piece, group, entry, exit }) => {
+      const x = piece.col * CELL;
+      const y = piece.row * CELL;
+      const at = ([px, py]) => [x + px, y + py];
+      const a = points.length;
+      points.push(at(EDGE[entry]));
+      if (piece.puzzle && !inside) {
+        const fit = flowTileFit(piece.puzzle, 0, 0);
+        routePoints(piece.puzzle, C.getConnections(piece.puzzle).valid[group], entry, null, true)
+          .forEach(([px, py]) => points.push(at([fit.dx + px * fit.scale, fit.dy + py * fit.scale])));
+      } else {
+        points.push(at([MID, MID]));
+      }
+      points.push(at(EDGE[exit]));
+      if (spans) spans.push({ piece, a, b: points.length - 1 });
+    });
+    return points;
+  }
+
+  // The goal layer's purple fill for one connection: the line it follows, and
+  // for each piece on it the moment (0 - 0.5) the fill reaches it from either end.
+  function goalRoute(puzzle, network) {
+    const spans = [];
+    const points = routePoints(puzzle, network, network.points[0], spans);
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    }
+    const total = lengths[lengths.length - 1];
+    return {
+      d: 'M ' + points.map((p) => p.map((v) => +v.toFixed(2)).join(' ')).join(' L '),
+      stops: spans.map(({ piece, a, b }) => ({ piece, at: Math.min(lengths[a] / total, 1 - lengths[b] / total) })),
+    };
+  }
+
+  // A trophy that was made again: a slight bounce.
+  C.bounceTrophy = function (slot) {
+    if (reducedMotion()) return;
+    slot.animate([
+      { transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)', offset: 0.3 },
+      { transform: 'scale(1.08, 0.92)', offset: 0.55 }, { transform: 'translateY(-5px)', offset: 0.75 },
+      { transform: 'none' },
+    ], { duration: 600, easing: 'ease-out' });
+  };
+
+  // A photo has just landed on a trophy: small violet squares burst from it and
+  // the other trophies get nudged away.
+  C.burstTrophy = function (container, slot) {
+    if (reducedMotion()) return;
+    const box = slot.getBoundingClientRect();
+    const slots = [...container.querySelectorAll('.trophy')];
+    const own = slots.indexOf(slot);
+    slots.forEach((other, i) => {
+      if (i === own) return;
+      const push = 9 / (i - own); // away from it, less the further off
+      other.animate([{ transform: 'none' }, { transform: 'translateX(' + push + 'px)', offset: 0.25 }, { transform: 'none' }],
+        { duration: 450, easing: 'ease-out' });
+    });
+    const COUNT = 16;
+    for (let i = 0; i < COUNT; i++) {
+      const spark = document.createElement('div');
+      spark.className = 'spark';
+      const size = i % 2 ? 5 : 8;
+      Object.assign(spark.style, { width: size + 'px', height: size + 'px', left: box.left + box.width / 2 - size / 2 + 'px', top: box.top + box.height / 2 - size / 2 + 'px' });
+      container.parentNode.appendChild(spark);
+      const angle = (i / COUNT) * 2 * Math.PI + 0.2;
+      const far = box.width * (i % 2 ? 1.25 : 0.95);
+      spark.animate([
+        { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+        { transform: 'translate(' + Math.cos(angle) * far + 'px, ' + Math.sin(angle) * far + 'px) rotate(' + (i % 2 ? 180 : -120) + 'deg)', opacity: 0 },
+      ], { duration: 650, easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)', fill: 'forwards' });
+      setTimeout(() => spark.remove(), 700);
+    }
+  };
+
   // The trophies below the board (see C.newTrophies): each is a small copy of
   // the board, with its outline, connectors and line. Grey until earned, then
   // violet with the route the player made. The six frames are drawn once.
@@ -1013,6 +1096,11 @@ window.Circuit = window.Circuit || {};
       nodes.set(piece.id, piece.puzzle ? drawTile(piece, pieceLayer) : drawPiece(piece, pieceLayer));
     });
 
+    // The goal layer: the purple that fills a connection, over the pieces' lines.
+    const goalLayer = puzzle.goal && flow() ? el('g', { class: 'goal-fill' }, root) : null;
+    const fills = new Map(); // route (path d) -> { path, effects }
+    const FILL_MS = 1300;
+
     // Flow look: the connectors lie inside the outline, so they go above the pieces.
     if (flow()) root.appendChild(pointLayer);
 
@@ -1162,6 +1250,61 @@ window.Circuit = window.Circuit || {};
       });
     }
 
+    // The purple fill (goal layer). A connection that is new pours in from both
+    // its connectors and meets in the middle; the tiles on the way pop, the rest
+    // of the board steps back and the board eases in. One that was there before
+    // is simply full; one that broke fades out.
+    //   before - Set of routes shown before, or null: no animation at all
+    //   wait   - ms before pouring (the connection lights up first)
+    // Returns when the last pour ends (0: nothing pours).
+    function updateFill(connections, before, wait, sweep) {
+      if (!goalLayer) return 0;
+      const held = options && options.holdOutline; // zooming out: pours once the camera is there
+      const routes = held ? [] : connections.valid.map((network) => goalRoute(puzzle, network));
+      const keep = new Set(routes.map((r) => r.d));
+      fills.forEach((fill, d) => {
+        if (keep.has(d)) return;
+        fills.delete(d);
+        fill.effects.forEach((e) => e.cancel());
+        fill.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
+        setTimeout(() => fill.path.remove(), 260);
+      });
+      let ends = 0;
+      routes.forEach(({ d, stops }) => {
+        if (fills.has(d)) return;
+        const path = el('path', { class: 'goal-line', d, pathLength: 1 }, goalLayer);
+        const fill = { path, effects: [] };
+        fills.set(d, fill);
+        if (!before || before.has(d) || reducedMotion()) return;
+        ends = wait + FILL_MS;
+        path.setAttribute('stroke-dasharray', '0 1');
+        const onRoute = new Set(stops.map((s) => s.piece));
+        const others = puzzle.pieces.filter((p) => !onRoute.has(p)).map((p) => nodes.get(p.id).outer)
+          .concat([...root.querySelectorAll('.cell.blocked')]);
+        others.forEach((node) => fill.effects.push(node.animate(
+          [{ opacity: 1 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.2, offset: 0.85 }, { opacity: 1 }],
+          { duration: FILL_MS + sweep, delay: wait })));
+        // the held breath: in slowly while it pours, out as the photo is taken
+        const board = root.ownerSVGElement;
+        fill.effects.push(board.animate(
+          [{ transform: 'none' }, { transform: 'scale(1.035)', offset: 0.9, easing: 'ease-out' }, { transform: 'none' }],
+          { duration: wait + FILL_MS + sweep, easing: 'ease-in-out' }));
+        const popped = new Set();
+        C.animate(wait + FILL_MS, (t) => {
+          if (fills.get(d) !== fill) return; // broken meanwhile
+          const k = Math.max(0, (t * (wait + FILL_MS) - wait) / FILL_MS);
+          const len = C.ease(Math.min(1, k)) / 2; // from each end
+          path.setAttribute('stroke-dasharray', len >= 0.5 ? 'none' : len + ' ' + (1 - 2 * len) + ' ' + len);
+          stops.forEach((s) => {
+            if (popped.has(s) || k <= 0 || len < s.at) return;
+            popped.add(s);
+            flash(nodes.get(s.piece.id).outer, 'goal-pop', 450);
+          });
+        });
+      });
+      return ends;
+    }
+
     let boardShown = false; // has update() drawn the board's outline colour yet?
     let lastLive = options && options.before ? options.before.live : null;
     let cueTile = options && options.cueTile ? options.cueTile : null; // see tileCue
@@ -1204,7 +1347,7 @@ window.Circuit = window.Circuit || {};
       snapshot() {
         const signs = new Map();
         puzzle.pieces.forEach((p) => { if (p.puzzle) signs.set(p.id, signOf(p)); });
-        return { live: lastLive || new Set(), signs, solved: root.classList.contains('solved') };
+        return { live: lastLive || new Set(), signs, solved: root.classList.contains('solved'), fills: new Set(fills.keys()) };
       },
 
       // Redraws piece positions, tile shapes and powered networks.
@@ -1409,18 +1552,23 @@ window.Circuit = window.Circuit || {};
         if (!boardShown) root.classList.add('instant');
         root.classList.toggle('solved', connections.solved);
         api.sweepMs = 0;
+        // the goal layer: a new connection fills with purple before the outline draws
+        const lit = Math.max(0, ...delays.values());
+        const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
+        const shownBefore = boardShown ? new Set(fills.keys()) : beforeView ? beforeView.fills || new Set() : null;
+        const poured = updateFill(connections, shownBefore, lit, sweepMsFor(sides));
         if (flow()) {
           if (!connections.solved || (options && options.holdOutline)) {
             root.classList.remove('outlined');
             sweepRun++; // a sweep that is still running stops
             if (sweepEl) { sweepEl.remove(); sweepEl = null; }
           } else if (!wasSolved) {
-            const wait = Math.max(0, ...delays.values()); // after the connection has rippled through
-            const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
+            const wait = Math.max(lit, poured); // after the connection has rippled (or poured) through
             api.sweepMs = wait + sweepMsFor(sides); // when the lines meet (the game zooms out then)
             later(wait, () => sweepOutline(sides));
-          } else if (!boardShown || !sweepEl) {
-            root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
+          } else {
+            if (!boardShown || !sweepEl) root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
+            api.sweepMs = poured; // another shape, already solved: just the pour
           }
         }
         if (connections.solved && connections.valid[0]) setType(root, 'net', shownType(connections.valid[0].type)); // the board outline takes its colour (Flow look)

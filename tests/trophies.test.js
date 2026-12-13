@@ -32,4 +32,9 @@ const top = C.createPuzzle({
 }, 'test');
 check('a connected puzzle earns its shape', C.newTrophies(new Set(), C.getConnections(top).valid), ['left-right']);
 
+// The route is walked in order, from either end.
+const walk = (from) => C.routeSteps(top, C.getConnections(top).valid[0], from).map((s) => s.piece.col + s.entry[0] + s.exit[0]);
+check('route from the left', walk('left'), ['0lr', '1lr', '2lr']);
+check('route from the right', walk('right'), ['2rl', '1rl', '0rl']);
+
 finish();
