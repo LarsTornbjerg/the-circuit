@@ -543,6 +543,7 @@
   function zoom(parent, tile, direction, ms, innerPuzzle, reveal) {
     game.busy = true;
     showNames(direction === 'in' ? innerPuzzle : parent, reveal ? ms * 0.45 : undefined); // where we are going
+    C.music.zoom(direction, level.layerOf.get(direction === 'in' ? innerPuzzle : parent), ms);
     showTrophies(direction === 'in' ? innerPuzzle : parent);
     svg.innerHTML = '';
     // Zooming out to a puzzle that was not solved when the player left it: its outline stays

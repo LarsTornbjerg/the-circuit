@@ -2,8 +2,9 @@
 // audio files). Soft plucked notes over a quiet bass.
 //
 // The rhythm is the same on every layer and never restarts. Only the notes
-// change: each layer has its own, lower in the bass and wider the further out
-// the player is. A new layer's notes start on the next beat.
+// change: layers 1, 2 and 3 each have their own, lower the further out the
+// player is. A new layer's notes start on the next beat, and zooming plays a
+// quick harp run into them: rising on the way in, falling on the way out.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
 // which layer is on screen.
@@ -22,9 +23,8 @@ window.Circuit = window.Circuit || {};
 
   // The notes, one list per layer (layer 1 first), one line per bar:
   // the bass note, then the bar's three melody notes.
-  // Each layer has its own key and its own height, so that changing layers is
-  // easy to hear: high and bright close in, lower and moodier further out, then
-  // wide open (very low and very high at once) on the last one.
+  // Only three versions, each with its own key and height, so that changing
+  // layers is easy to hear. Layers further out than 3 keep layer 3's notes.
   const LAYERS = [
     [ // layer 1: C major, high and bright
       'C3 G5 E5 C6', 'C3 D5 E5 G5', 'F3 A5 F5 C6', 'F3 E5 F5 A5',
@@ -34,17 +34,9 @@ window.Circuit = window.Circuit || {};
       'D3 A4 F4 D5', 'D3 E4 F4 A4', 'Bb2 F4 D5 Bb4', 'Bb2 C5 D5 F4',
       'G2 Bb4 G4 D5', 'G2 A4 Bb4 D4', 'A2 E5 C#5 A4', 'A2 C#5 D5 E4',
     ],
-    [ // layer 3: E flat major, lower and warm
-      'Eb2 Eb4 Bb3 G4', 'Eb2 F4 G4 Bb3', 'C3 G4 Eb4 C4', 'C3 D4 C4 G3',
-      'Ab2 C4 Ab3 Eb4', 'Ab2 G4 Ab4 C4', 'Bb2 D4 Bb3 F4', 'Bb2 F4 G4 Bb3',
-    ],
-    [ // layer 4: F sharp minor, the darkest
+    [ // layer 3 and further: F sharp minor, low and dark
       'F#2 C#3 A3 F#3', 'F#2 G#3 A3 C#3', 'D2 A3 F#3 D3', 'D2 E3 F#3 A3',
       'B2 D3 F#3 B3', 'B2 C#3 D3 F#3', 'E2 B3 G#3 E3', 'E2 F#3 G#3 B3',
-    ],
-    [ // layer 5 and further: D major, wide open, the whole world
-      'D2 F#5 A4 D6', 'D2 E5 F#5 A5', 'G2 B5 G5 D6', 'G2 A4 B4 D5',
-      'B2 F#5 D5 B5', 'B2 C#5 D5 F#5', 'A2 E5 C#6 A5', 'A2 C#5 E5 A5',
     ],
   ].map((bars) => bars.map((bar) => bar.split(' ')));
 
@@ -66,6 +58,21 @@ window.Circuit = window.Circuit || {};
     const hit = MELODY_STEPS[barIndex % 2].indexOf(inBar);
     if (hit >= 0) notes.push({ voice: 'pluck', note: melody[hit], gain: hit === 0 ? 0.16 : 0.12 });
     return notes;
+  };
+
+  // The harp run of a zoom, one note after the other: the notes of one bar of
+  // the layer being arrived at, rising when zooming 'in'. Zooming 'out' falls
+  // and lands on a low bass note.
+  C.zoomRun = function (layer, direction, bar) {
+    const bars = LAYERS[Math.min(Math.max(layer, 1), LAYERS.length) - 1];
+    const [bass, ...melody] = bars[bar % bars.length];
+    const octaves = (n) => bass.replace(/\d$/, (d) => Number(d) + n);
+    const notes = [...new Set([octaves(1), octaves(2), ...melody])]
+      .sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+    if (direction === 'out') notes.reverse();
+    const run = notes.map((note) => ({ voice: 'pluck', note, gain: 0.11 }));
+    if (direction === 'out') run.push({ voice: 'bass', note: bass, gain: 0.22 });
+    return run;
   };
 
   // A note name's pitch in hertz: 'A4' is 440. A '#' raises a note one
@@ -212,6 +219,16 @@ window.Circuit = window.Circuit || {};
     // The layer on screen: 1 is the deepest.
     setLayer(n) {
       wanted = n;
+    },
+
+    // A zoom 'in' or 'out' to a layer has started, taking `ms` milliseconds:
+    // the harp run is spread over most of it. Silent when the music is off.
+    zoom(direction, toLayer, ms) {
+      if (!timer) return;
+      const bar = Math.floor(step / STEPS_PER_BAR);
+      const run = C.zoomRun(toLayer, direction, bar);
+      const gap = (ms / 1000) * 0.8 / run.length;
+      run.forEach((n, i) => C.musicNote(ctx, out.bus, n, ctx.currentTime + 0.02 + i * gap));
     },
 
     muted: () => muted,

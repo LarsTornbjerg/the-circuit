@@ -27,7 +27,7 @@ const height = (notes) => {
 check('each layer sits clearly higher or lower than the one before',
   layers.slice(1).every((l, i) => Math.abs(height(l) - height(layers[i])) >= 5), true);
 
-check('at least five layers have their own notes', C.MUSIC_LAYERS >= 5, true);
+check('three layers have their own notes', C.MUSIC_LAYERS, 3);
 check('the loop is 8 bars of 8 steps', C.MUSIC_LOOP_STEPS, 64);
 check('every layer has the same rhythm', layers.every((l) => rhythm(l) === rhythm(layers[0])), true);
 check('no two layers have the same notes', new Set(layers.map(pitches)).size, C.MUSIC_LAYERS);
@@ -38,5 +38,14 @@ check('every bar has 2 bass notes and 3 melody notes',
     && l.flat().filter((n) => n.voice === 'pluck').length === 24), true);
 check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
+
+const up = C.zoomRun(1, 'in', 0).map((n) => C.noteFrequency(n.note));
+const down = C.zoomRun(1, 'out', 0).map((n) => C.noteFrequency(n.note));
+check('zooming in rises', up.every((f, i) => i === 0 || f > up[i - 1]), true);
+check('zooming out falls', down.every((f, i) => i === 0 || f < down[i - 1]), true);
+check('the two are different sounds', JSON.stringify(up) === JSON.stringify(down), false);
+check('a run uses the notes of the layer it arrives at',
+  C.zoomRun(2, 'in', 0).map((n) => n.note), ['D4', 'F4', 'A4', 'D5']);
+check('layer 4 runs like layer 3', C.zoomRun(4, 'out', 2), C.zoomRun(3, 'out', 2));
 
 finish();
