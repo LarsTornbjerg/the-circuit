@@ -413,6 +413,7 @@
     setTimeout(() => {
       if (level !== playing || !game.puzzle.goal || game.busy) return;
       shapes.forEach((shape) => C.bounceTrophy(trophyRow.querySelector('[data-shape="' + shape + '"]')));
+      game.view.fadeFill(); // as it bounces
     }, wait);
   }
 
@@ -447,6 +448,7 @@
           C.replay(slot, 'landed');
           C.burstTrophy(trophyRow, slot);
           if (!flying.size && trophyRow.classList.contains('greys-hidden')) revealGreys(playing);
+          else if (!first) game.view.fadeFill(); // as it lands
         });
       });
     }, wait);
@@ -458,6 +460,7 @@
       if (level !== playing || !trophyRow.classList.contains('greys-hidden')) return; // the player moved on
       trophyRow.classList.remove('greys-hidden');
       C.drawTrophies(trophyRow, trophies, flying, true);
+      game.view.fadeFill(); // as the grey ones arrive
     }, 650); // after the burst
   }
 
@@ -477,8 +480,12 @@
       const again = now.filter((shape) => trophies.has(shape) && !connected.has(shape));
       connected.clear();
       now.forEach((shape) => connected.add(shape));
-      award(C.newTrophies(trophies, connections.valid), connections.valid, wait);
+      const fresh = C.newTrophies(trophies, connections.valid);
+      award(fresh, connections.valid, wait);
       if (again.length) bounce(again, wait);
+      // Nothing to celebrate (the route changed, the shape didn't): the purple just fades.
+      const view = game.view;
+      if (!fresh.length && !again.length) setTimeout(() => view.fadeFill(), wait);
     }
     // Focus swap: a move can change the puzzles waiting below (linked boxes).
     if (level.focus && level.focus.unlocked) showInventory();

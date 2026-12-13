@@ -922,7 +922,7 @@ window.Circuit = window.Circuit || {};
   C.createCapture = function (puzzle, container, board) {
     const photo = el('svg', { class: 'capture' });
     C.setCamera(photo, C.boxOf(puzzle));
-    C.createView(photo, puzzle).update();
+    C.createView(photo, puzzle, { filled: true }).update();
     const span = puzzle.size * CELL;
     const FLY_MS = 900;
     return {
@@ -1097,6 +1097,7 @@ window.Circuit = window.Circuit || {};
     const goalLayer = puzzle.goal && flow() ? el('g', { class: 'goal-fill' }, root) : null;
     const fills = new Map(); // route (path d) -> { path, effects }
     const FILL_MS = 1300;
+    const FADE_MS = 1000; // the purple going back to the line's own colour (see fadeFill)
 
     // Flow look: the connectors lie inside the outline, so they go above the pieces.
     if (flow()) root.appendChild(pointLayer);
@@ -1249,8 +1250,8 @@ window.Circuit = window.Circuit || {};
 
     // The purple fill (goal layer). A connection that is new pours in from both
     // its connectors and meets in the middle; the tiles on the way pop, the rest
-    // of the board steps back. One that was there before
-    // is simply full; one that broke fades out.
+    // of the board steps back. The purple stays until the game calls fadeFill;
+    // one that was there before shows no purple; one that broke fades out.
     //   before - Set of routes shown before, or null: no animation at all
     //   wait   - ms before pouring (the connection lights up and the outline draws first)
     // Returns when the last pour ends (0: nothing pours).
@@ -1263,6 +1264,7 @@ window.Circuit = window.Circuit || {};
         if (keep.has(d)) return;
         fills.delete(d);
         fill.effects.forEach((e) => e.cancel());
+        if (fill.faded) { fill.path.remove(); return; }
         fill.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
         setTimeout(() => fill.path.remove(), 260);
       });
@@ -1272,8 +1274,16 @@ window.Circuit = window.Circuit || {};
         const path = el('path', { class: 'goal-line', d, pathLength: 1 }, goalLayer);
         const fill = { path, effects: [] };
         fills.set(d, fill);
-        if (!before || before.has(d) || reducedMotion()) return;
+        if (!before || before.has(d) || reducedMotion()) {
+          // nothing pours: the line keeps its own colour (options.filled: the trophy's copy of the board)
+          if (!(options && options.filled)) {
+            fill.faded = true;
+            path.style.opacity = '0';
+          }
+          return;
+        }
         ends = wait + FILL_MS;
+        fill.endsAt = performance.now() + ends;
         path.setAttribute('stroke-dasharray', '0 1');
         const onRoute = new Set(stops.map((s) => s.piece));
         const others = puzzle.pieces.filter((p) => !onRoute.has(p)).map((p) => nodes.get(p.id).outer)
@@ -1340,6 +1350,16 @@ window.Circuit = window.Circuit || {};
         const signs = new Map();
         puzzle.pieces.forEach((p) => { if (p.puzzle) signs.set(p.id, signOf(p)); });
         return { live: lastLive || new Set(), signs, solved: root.classList.contains('solved'), fills: new Set(fills.keys()) };
+      },
+
+      // Goal layer: the poured purple fades back to the line's own colour (one
+      // that is still pouring is left alone).
+      fadeFill() {
+        fills.forEach((fill) => {
+          if (fill.faded || performance.now() < fill.endsAt - 100) return;
+          fill.faded = true;
+          fill.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in-out', fill: 'forwards' });
+        });
       },
 
       // Redraws piece positions, tile shapes and powered networks.
