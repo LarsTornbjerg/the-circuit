@@ -261,6 +261,7 @@ window.Circuit = window.Circuit || {};
       const piece = gesture.piece;
       const { turns, offset } = C.snapAngle(gesture.angle);
       const view = endDial();
+      if (turns) C.music.effect('turn');
       for (let i = 0; i < turns; i++) C.rotatePiece(game.puzzle, piece);
       if (turns && piece.puzzle) game.turned(piece);
       if (turns) redraw(true, { breaks: [{ row: piece.row, col: piece.col }] });

@@ -392,6 +392,7 @@
     C.drawLayers(document.getElementById('layer-rings'), document.getElementById('layer-label'),
       level.layerOf.get(puzzle), shown);
     layerBar.classList.toggle('waiting', !C.showIndicator(shown));
+    C.music.setLayer(level.layerOf.get(puzzle)); // each layer has its own notes
   }
 
   // The trophy row shows only on the goal layer, once the first one is earned.
@@ -542,6 +543,7 @@
   function zoom(parent, tile, direction, ms, innerPuzzle, reveal) {
     game.busy = true;
     showNames(direction === 'in' ? innerPuzzle : parent, reveal ? ms * 0.45 : undefined); // where we are going
+    C.music.zoom(direction, ms);
     showTrophies(direction === 'in' ? innerPuzzle : parent);
     svg.innerHTML = '';
     // Zooming out to a puzzle that was not solved when the player left it: its outline stays

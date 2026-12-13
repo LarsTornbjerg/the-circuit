@@ -1,0 +1,495 @@
+// The background music: a late-night lounge tune, made in the browser with Web
+// Audio (no audio files). Electric piano, a walking bass and brushed drums,
+// swung.
+//
+// The beat never changes: drums, bass and the piano's rhythm are the same on
+// every layer and never restart. The notes and the melody instrument change:
+// layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
+// further low on a soft marimba. A new layer's notes
+// start on the next beat, and zooming sounds like a breath of air. When a
+// board's outline draws itself, two tones rise with it and meet in a chord.
+//
+// menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
+// which layer is on screen.
+window.Circuit = window.Circuit || {};
+
+(function (C) {
+  // ---- The song ----
+  const BPM = 90; // beats per minute
+  const BEAT = 60 / BPM; // seconds
+  const STEPS_PER_BAR = 8; // two steps to a beat
+
+  // Swing: the step on the beat lasts two thirds of it, the one after it a third.
+  const stepLength = (step) => (step % 2 === 0 ? (BEAT * 2) / 3 : BEAT / 3);
+
+  // The rhythm, the same on every layer: on which steps of a bar each part plays.
+  const BASS_STEPS = [0, 2, 4, 6]; // walking: a note on every beat
+  const CHORD_STEPS = [0, 3]; // the piano's chords: on 1, and just after 2
+  const LEAD_STEPS = [[2, 5, 6], [4, 5, 7]]; // the melody takes turns between two shapes
+  const TICK_STEPS = [0, 2, 3, 4, 6, 7]; // the ride: "ding, ding-a-ding"
+  const BRUSH_STEPS = [2, 6]; // a brushed swish on 2 and 4
+
+  // The notes, one list per layer (layer 1 first), one line per bar:
+  // four bass notes | the chord | three melody notes.
+  // Three versions, each with its own key and height, so that changing layers
+  // is easy to hear. Layers further out than 3 keep layer 3's notes.
+  const LAYERS = [
+    [ // layer 1: C major, high and bright
+      'D2 E2 F2 A2 | F4 A4 C5 E5 | A5 C6 A5',
+      'G2 B2 D3 B2 | F4 A4 B4 E5 | D6 B5 G5',
+      'C3 B2 A2 G2 | E4 G4 B4 D5 | G5 B5 C6',
+      'A2 C#3 E3 C#3 | G4 Bb4 C#5 E5 | Bb5 A5 G5',
+      'D2 F2 A2 C3 | F4 A4 C5 E5 | E5 G5 A5',
+      'G2 F2 D2 B2 | F4 A4 B4 E5 | B5 A5 G5',
+      'C2 E2 G2 B2 | E4 G4 B4 D5 | E5 G5 B5',
+      'C3 A2 G2 E2 | E4 G4 A4 D5 | C6 A5 G5',
+    ],
+    [ // layer 2: D minor, in the middle, wistful
+      'D2 E2 F2 A2 | F3 C4 E4 A4 | A4 C5 E5',
+      'G2 A2 Bb2 D3 | F3 Bb3 D4 A4 | D5 Bb4 A4',
+      'E2 G2 Bb2 D3 | G3 Bb3 D4 E4 | Bb4 D5 E5',
+      'A2 G2 E2 C#2 | G3 Bb3 C#4 E4 | C#5 Bb4 A4',
+      'D2 A2 F2 E2 | F3 C4 E4 A4 | F4 A4 C5',
+      'Bb2 D3 F3 D3 | A3 D4 F4 A4 | D5 C5 A4',
+      'E2 F2 G2 Bb2 | G3 Bb3 D4 E4 | G4 Bb4 D5',
+      'A2 C#2 E2 G2 | G3 Bb3 C#4 F4 | E5 C#5 A4',
+    ],
+    [ // layer 3 and further: F sharp minor, low and dark
+      'F#2 G#2 A2 C#3 | E3 G#3 A3 C#4 | C#4 E4 G#4',
+      'B2 A2 F#2 D2 | D3 F#3 A3 C#4 | D4 C#4 A3',
+      'G#2 B2 D3 F#3 | D3 F#3 G#3 B3 | B3 D4 F#4',
+      'C#2 F2 G#2 B2 | F3 G#3 B3 D4 | F4 D4 C#4',
+      'F#2 E2 D2 C#2 | E3 G#3 A3 C#4 | A3 C#4 E4',
+      'D2 F#2 A2 C#3 | C#3 F#3 A3 E4 | F#4 E4 C#4',
+      'G#2 A2 B2 D3 | D3 F#3 G#3 B3 | G#3 B3 D4',
+      'C#3 B2 G#2 F2 | F3 G#3 B3 E4 | G#4 F4 C#4',
+    ],
+  ].map((bars) => bars.map((bar) => bar.split(' | ').map((part) => part.split(' '))));
+
+  const LOOP_STEPS = LAYERS[0].length * STEPS_PER_BAR;
+  const barsOf = (layer) => LAYERS[Math.min(Math.max(layer, 1), LAYERS.length) - 1];
+
+  // Who plays the melody on each layer (the chords are always electric piano).
+  const INSTRUMENTS = ['vibes', 'piano', 'marimba'];
+  const instrumentOf = (layer) => INSTRUMENTS[Math.min(Math.max(layer, 1), INSTRUMENTS.length) - 1];
+
+  C.MUSIC_LAYERS = LAYERS.length;
+  C.MUSIC_LOOP_STEPS = LOOP_STEPS;
+
+  // When a step of the loop sounds, in seconds from the loop's start.
+  C.musicTime = function (step) {
+    return Math.floor(step / 2) * BEAT + (step % 2 ? stepLength(0) : 0);
+  };
+
+  // The sounds that start on one step of the loop, on one layer:
+  // [{ voice, note, gain }], a 'lead' with its instrument too. voice is 'bass', 'chord', 'lead', or one of the
+  // drums, 'tick' and 'brush', which have no note.
+  C.musicStep = function (layer, step) {
+    const bars = barsOf(layer);
+    const barIndex = Math.floor(step / STEPS_PER_BAR) % bars.length;
+    const inBar = step % STEPS_PER_BAR;
+    const [bass, chord, lead] = bars[barIndex];
+    const sounds = [];
+    const walk = BASS_STEPS.indexOf(inBar);
+    if (walk >= 0) sounds.push({ voice: 'bass', note: bass[walk], gain: walk === 0 ? 0.24 : 0.19 });
+    if (CHORD_STEPS.includes(inBar)) {
+      chord.forEach((note) => sounds.push({ voice: 'chord', note, gain: inBar === 0 ? 0.04 : 0.03 }));
+    }
+    const hit = LEAD_STEPS[barIndex % 2].indexOf(inBar);
+    if (hit >= 0) sounds.push({ voice: 'lead', instrument: instrumentOf(layer), note: lead[hit], gain: 0.11 });
+    if (TICK_STEPS.includes(inBar)) sounds.push({ voice: 'tick', gain: inBar % 2 ? 0.025 : 0.04 });
+    if (BRUSH_STEPS.includes(inBar)) sounds.push({ voice: 'brush', gain: 0.07 });
+    return sounds;
+  };
+
+  // The sound of the board's outline drawing itself (Flow look): two tones, one
+  // for each line, that rise while the lines grow and arrive together on a warm
+  // chord when they meet. The notes come from the chord of one bar.
+  C.fillNotes = function (layer, bar) {
+    const bars = barsOf(layer);
+    const chord = [...bars[bar % bars.length][1]].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+    const lower = chord[0].replace(/\d$/, (d) => Number(d) - 1);
+    return {
+      tones: [{ from: lower, to: chord[1], side: -0.6 }, { from: chord[0], to: chord[3], side: 0.6 }], // left and right
+      chord,
+    };
+  };
+
+  // The sound of a zoom: a breath of air with no notes, rising on the way 'in'
+  // and falling on the way 'out'. The pitches of its hiss, in hertz.
+  C.BREATH = { in: { from: 450, to: 1900 }, out: { from: 1900, to: 450 } };
+
+  // The notes that ring when something connects: the chord of one bar of the
+  // layer on screen, an octave up, climbing.
+  C.chimeNotes = function (layer, bar) {
+    const bars = barsOf(layer);
+    return bars[bar % bars.length][1]
+      .map((note) => note.replace(/\d$/, (d) => Number(d) + 1))
+      .sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+  };
+
+  // The sounds of handling tiles: soft knocks on wood. Each knock comes `at`
+  // seconds after the move, drops from `pitch` hertz, and may have a small
+  // `click` on top.
+  C.EFFECTS = {
+    slide: [{ at: 0.1, pitch: 420, gain: 0.16, click: true }], // as the piece lands
+    swap: [{ at: 0.02, pitch: 360, gain: 0.12, click: true }, { at: 0.24, pitch: 470, gain: 0.14, click: true }],
+    turn: [{ at: 0, pitch: 620, gain: 0.08, click: true }, { at: 0.11, pitch: 500, gain: 0.12, click: true }],
+    bump: [{ at: 0.05, pitch: 170, gain: 0.2, click: false }], // blocked or locked: dull
+  };
+
+  // A note name's pitch in hertz: 'A4' is 440. A '#' raises a note one
+  // semitone and a 'b' lowers it: 'F#3', 'Bb2'.
+  C.noteFrequency = function (name) {
+    const semitones = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+    const [, letter, accidental, octave] = name.match(/^([A-G])([#b]?)(\d)$/);
+    const fromA4 = semitones[letter] + { '#': 1, b: -1, '': 0 }[accidental] + 12 * (octave - 4);
+    return 440 * Math.pow(2, fromA4 / 12);
+  };
+
+  // ---- The sound ----
+
+  // Builds the path to the speakers. The piano goes into `bus`, which is heard
+  // directly and through a short echo; bass and drums go straight to `master`,
+  // so the beat stays crisp. `master` fades the whole music in and out.
+  C.musicOutput = function (ctx) {
+    const master = ctx.createGain();
+    master.connect(ctx.destination);
+    const bus = ctx.createGain();
+    bus.connect(master);
+
+    const echo = ctx.createDelay(1);
+    echo.delayTime.value = stepLength(0);
+    const again = ctx.createGain(); // how much of the echo echoes once more
+    again.gain.value = 0.2;
+    const wet = ctx.createGain(); // how loud the echo is
+    wet.gain.value = 0.18;
+    bus.connect(echo);
+    echo.connect(again);
+    again.connect(echo);
+    echo.connect(wet);
+    wet.connect(master);
+
+    // A second of hiss, the raw sound of the drums.
+    const noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const samples = noise.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+    return { master, bus, noise };
+  };
+
+  // A volume that rises to `gain` and dies away over `length` seconds.
+  function envelope(ctx, gain, time, attack, length) {
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.exponentialRampToValueAtTime(gain, time + attack);
+    volume.gain.exponentialRampToValueAtTime(0.0001, time + length);
+    return volume;
+  }
+
+  function oscillator(ctx, type, frequency, time, length) {
+    const tone = ctx.createOscillator();
+    tone.type = type;
+    tone.frequency.value = frequency;
+    tone.start(time);
+    tone.stop(time + length);
+    return tone;
+  }
+
+  // Ride cymbal ('tick') or brush: hiss with only some of its pitches let through.
+  function drum(ctx, out, { voice, gain }, time) {
+    const brush = voice === 'brush';
+    const length = brush ? 0.28 : 0.07;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = out.noise;
+    const colour = ctx.createBiquadFilter();
+    colour.type = brush ? 'bandpass' : 'highpass';
+    colour.frequency.value = brush ? 2500 : 7000;
+    colour.Q.value = 0.7;
+    const volume = envelope(ctx, gain, time, brush ? 0.06 : 0.004, length);
+    hiss.connect(colour);
+    colour.connect(volume);
+    volume.connect(out.master);
+    hiss.start(time, Math.random() * 0.5);
+    hiss.stop(time + length);
+  }
+
+  // One of the two rising tones of C.fillNotes. It rises with the same easing
+  // as the outline is drawn, over `seconds`, and then fades into the chord.
+  function risingTone(ctx, out, { from, to, side }, time, seconds) {
+    const length = seconds + 0.5;
+    const start = C.noteFrequency(from);
+    const end = C.noteFrequency(to);
+    const curve = new Float32Array(32);
+    for (let i = 0; i < curve.length; i++) {
+      const t = i / (curve.length - 1);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      curve[i] = start * Math.pow(end / start, eased);
+    }
+    const tone = oscillator(ctx, 'triangle', start, time, length);
+    tone.frequency.setValueCurveAtTime(curve, time, seconds);
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.linearRampToValueAtTime(0.06, time + seconds);
+    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    tone.connect(volume);
+    if (ctx.createStereoPanner) {
+      const place = ctx.createStereoPanner();
+      place.pan.value = side;
+      volume.connect(place);
+      place.connect(out.bus);
+    } else {
+      volume.connect(out.bus);
+    }
+  }
+
+  // The whole outline sound, lasting as long as the drawing (`seconds`).
+  C.musicFill = function (ctx, out, { tones, chord }, time, seconds) {
+    tones.forEach((tone) => risingTone(ctx, out, tone, time, seconds));
+    chord.forEach((note) => { // the lines have met
+      const length = 1.6;
+      const volume = envelope(ctx, 0.05, time + seconds, 0.04, length);
+      oscillator(ctx, 'sine', C.noteFrequency(note), time + seconds, length).connect(volume);
+      volume.connect(out.bus);
+    });
+  };
+
+  // The breath of air of a zoom that takes `seconds`.
+  C.musicBreath = function (ctx, out, { from, to }, time, seconds) {
+    const length = seconds + 0.2;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = out.noise;
+    hiss.loop = true; // a reveal is longer than the hiss
+    const colour = ctx.createBiquadFilter();
+    colour.type = 'bandpass';
+    colour.Q.value = 1.2;
+    colour.frequency.setValueAtTime(from, time);
+    colour.frequency.exponentialRampToValueAtTime(to, time + length);
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.linearRampToValueAtTime(0.09, time + length * 0.5);
+    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    hiss.connect(colour);
+    colour.connect(volume);
+    volume.connect(out.master);
+    hiss.start(time);
+    hiss.stop(time + length);
+  };
+
+  // Plays one knock from C.EFFECTS, `time` being when the move was made.
+  C.musicKnock = function (ctx, out, { at, pitch, gain, click }, time) {
+    const start = time + at;
+    const length = 0.11;
+    const body = oscillator(ctx, 'sine', pitch, start, length);
+    body.frequency.exponentialRampToValueAtTime(pitch * 0.6, start + length);
+    const volume = envelope(ctx, gain, start, 0.004, length);
+    body.connect(volume);
+    volume.connect(out.master);
+    if (!click) return;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = out.noise;
+    const colour = ctx.createBiquadFilter();
+    colour.type = 'bandpass';
+    colour.frequency.value = pitch * 5;
+    colour.Q.value = 2;
+    const tick = envelope(ctx, gain * 0.5, start, 0.002, 0.025);
+    hiss.connect(colour);
+    colour.connect(tick);
+    tick.connect(out.master);
+    hiss.start(start, Math.random() * 0.5);
+    hiss.stop(start + 0.025);
+  };
+
+  // Plays one sound from C.musicStep at `time` (in the audio context's seconds).
+  C.musicNote = function (ctx, out, sound, time) {
+    const { voice, note, gain } = sound;
+    if (voice === 'tick' || voice === 'brush') {
+      drum(ctx, out, sound, time);
+      return;
+    }
+    const frequency = C.noteFrequency(note);
+
+    if (voice === 'bass') { // a plucked double bass: short, so the beat is clear
+      const length = 0.6;
+      const volume = envelope(ctx, gain, time, 0.012, length);
+      const tone = oscillator(ctx, 'sine', frequency, time, length);
+      const edge = oscillator(ctx, 'triangle', frequency * 2, time, length); // so small speakers carry it
+      const faint = ctx.createGain();
+      faint.gain.value = 0.3;
+      tone.connect(volume);
+      edge.connect(faint);
+      faint.connect(volume);
+      volume.connect(out.master);
+      return;
+    }
+
+    const play = { vibes, piano, marimba }[voice === 'lead' ? sound.instrument : 'piano'];
+    play(ctx, out, frequency, gain, time, voice);
+  };
+
+  // Electric piano: a second tone wobbles the first one's pitch very fast,
+  // strongly at the strike and then less, which gives the bell-like attack.
+  function piano(ctx, out, frequency, gain, time, voice) {
+    const length = voice === 'chord' ? 1.1 : 0.9;
+    // The melody is turned up a little to match the other two instruments.
+    const volume = envelope(ctx, voice === 'lead' ? gain * 1.35 : gain, time, 0.008, length);
+    const tone = oscillator(ctx, 'sine', frequency, time, length);
+    const wobble = oscillator(ctx, 'sine', frequency, time, length);
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(frequency * 1.1, time);
+    depth.gain.exponentialRampToValueAtTime(frequency * 0.15, time + 0.4);
+    wobble.connect(depth);
+    depth.connect(tone.frequency);
+    tone.connect(volume);
+    volume.connect(out.bus);
+  }
+
+  // Vibraphone: a clear, long ring with a high glint, pulsing gently.
+  function vibes(ctx, out, frequency, gain, time) {
+    const length = 1.6;
+    const volume = envelope(ctx, gain, time, 0.005, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const glint = envelope(ctx, 0.25, time, 0.004, 0.25);
+    oscillator(ctx, 'sine', frequency * 4, time, 0.25).connect(glint);
+    glint.connect(volume);
+    const pulse = ctx.createGain(); // the vibraphone's turning fans
+    const fans = ctx.createGain();
+    fans.gain.value = 0.35;
+    oscillator(ctx, 'sine', 5.5, time, length).connect(fans);
+    fans.connect(pulse.gain);
+    volume.connect(pulse);
+    pulse.connect(out.bus);
+  }
+
+  // Marimba: a short, woody mallet note, kept quiet so it stays in the back.
+  function marimba(ctx, out, frequency, gain, time) {
+    const length = 0.5;
+    const volume = envelope(ctx, gain * 0.8, time, 0.008, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const knock = envelope(ctx, 0.15, time, 0.003, 0.07); // the mallet hitting the wood
+    oscillator(ctx, 'sine', frequency * 4, time, 0.07).connect(knock);
+    knock.connect(volume);
+    volume.connect(out.bus);
+  }
+
+  // ---- The player ----
+  const MUTE_KEY = 'thread.muted'; // remembered after a reload
+  const FADE = 0.6; // seconds to fade in or out
+  const AHEAD = 0.2; // notes are booked this many seconds before they sound
+  let ctx = null; // made on the first start: browsers need a click before that
+  let out = null;
+  let timer = null; // running while the music plays
+  let rest = null; // suspends the audio once it has faded out
+  let step = 0; // where in the loop we are
+  let nextTime = 0; // when that step sounds
+  let layer = 1; // the layer whose notes are playing
+  let wanted = 1; // the layer on screen
+  let inPuzzle = false;
+  let muted = false;
+  try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* no storage: not remembered */ }
+
+  // Books the notes that are due soon. Runs many times a second.
+  function book() {
+    // After a hiccup, carry on from now instead of playing the missed notes at once.
+    if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.05;
+    while (nextTime < ctx.currentTime + AHEAD) {
+      if (step % 2 === 0) layer = wanted; // new notes start on a beat
+      C.musicStep(layer, step).forEach((n) => C.musicNote(ctx, out, n, nextTime));
+      nextTime += stepLength(step);
+      step = (step + 1) % LOOP_STEPS;
+    }
+  }
+
+  function fade(to) {
+    const level = out.master.gain;
+    level.cancelScheduledValues(ctx.currentTime);
+    level.setValueAtTime(level.value, ctx.currentTime);
+    level.linearRampToValueAtTime(to, ctx.currentTime + FADE);
+  }
+
+  // Starts or stops the music to match: in a puzzle, not muted, tab in view.
+  function update() {
+    const play = inPuzzle && !muted && !document.hidden;
+    if (play) {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return; // no sound in this browser: the game works without
+      if (!ctx) {
+        ctx = new Audio();
+        out = C.musicOutput(ctx);
+        out.master.gain.value = 0;
+      }
+      clearTimeout(rest);
+      ctx.resume();
+      if (!timer) {
+        layer = wanted;
+        step -= step % STEPS_PER_BAR; // pick up at the start of a bar
+        nextTime = ctx.currentTime + 0.05;
+        timer = setInterval(book, 40);
+        book();
+        fade(1);
+      }
+    } else if (timer) {
+      clearInterval(timer);
+      timer = null;
+      fade(0);
+      rest = setTimeout(() => ctx.suspend(), FADE * 1000 + 100);
+    }
+  }
+
+  C.music = {
+    // A puzzle is on screen (true) or the menu is (false).
+    inPuzzle(on) {
+      inPuzzle = on;
+      update();
+    },
+
+    // The layer on screen: 1 is the deepest.
+    setLayer(n) {
+      wanted = n;
+    },
+
+    // A zoom 'in' or 'out' has started, taking `ms` milliseconds. Silent when
+    // the sound is off.
+    zoom(direction, ms) {
+      if (!timer) return;
+      C.musicBreath(ctx, out, C.BREATH[direction], ctx.currentTime + 0.01, ms / 1000);
+    },
+
+    // The board's outline has started drawing itself and takes `ms` to close.
+    fill(ms) {
+      if (!timer) return;
+      C.musicFill(ctx, out, C.fillNotes(wanted, Math.floor(step / STEPS_PER_BAR)), ctx.currentTime + 0.01, ms / 1000);
+    },
+
+    // A move: 'slide', 'swap', 'turn' or 'bump'. Silent when the sound is off.
+    effect(name) {
+      if (!timer) return;
+      C.EFFECTS[name].forEach((knock) => C.musicKnock(ctx, out, knock, ctx.currentTime + 0.01));
+    },
+
+    // Something connected (the old art, without the outline): the chime climbs over `spread` seconds, as the light
+    // spreads along the line, starting after `delay` seconds.
+    chime(delay, spread) {
+      if (!timer) return;
+      const notes = C.chimeNotes(wanted, Math.floor(step / STEPS_PER_BAR));
+      const gap = Math.min(0.14, Math.max(0.07, spread / notes.length));
+      notes.forEach((note, i) => C.musicNote(ctx, out,
+        { voice: 'lead', instrument: 'vibes', note, gain: 0.08 }, ctx.currentTime + 0.01 + delay + i * gap));
+    },
+
+    muted: () => muted,
+
+    setMuted(on) {
+      muted = on;
+      try { localStorage.setItem(MUTE_KEY, on ? '1' : '0'); } catch (e) { /* not remembered */ }
+      update();
+    },
+  };
+
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    document.addEventListener('visibilitychange', update);
+    // Some phones pause audio by themselves (a call, a locked screen): the
+    // next touch starts it again.
+    document.addEventListener('pointerdown', () => { if (timer) ctx.resume(); });
+  }
+})(window.Circuit);
