@@ -41,20 +41,19 @@ check('the beat is swung: the off-beat comes two thirds into the beat',
 check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
 
-const lick = (layer, direction) => C.zoomRun(layer, direction, 0).filter((n) => n.voice === 'lead');
-const heights = (layer, direction) => lick(layer, direction).map((n) => 12 * Math.log2(C.noteFrequency(n.note)) + (n.semitones || 0));
-[1, 2, 3].forEach((layer) => {
-  check('layer ' + layer + ': zooming in climbs',
-    heights(layer, 'in').every((h, i, all) => i === 0 || h > all[i - 1]), true);
-  check('layer ' + layer + ': zooming out falls',
-    heights(layer, 'out').every((h, i, all) => i === 0 || h < all[i - 1]), true);
+const pitch = (note) => C.noteFrequency(note);
+const slide = (toLayer, direction) => C.zoomGlide(toLayer, direction, 0);
+[[1, 'in'], [2, 'in'], [2, 'out'], [3, 'out']].forEach(([toLayer, direction]) => {
+  check('zooming ' + direction + ' to layer ' + toLayer + (direction === 'in' ? ' slides up' : ' slides down'),
+    slide(toLayer, direction).every((v) => (direction === 'in' ? pitch(v.to) > pitch(v.from) : pitch(v.to) < pitch(v.from))), true);
 });
-check('a zoom opens with a swell', C.zoomRun(1, 'in', 0)[0].voice, 'swell');
-check('zooming out ends on a sliding bass note', C.zoomRun(1, 'out', 0).pop().voice, 'bass');
-const instruments = (layer) => [...new Set([...loop(layer).flat(), ...C.zoomRun(layer, 'in', 0)]
+check('the chord goes from the old layer to the new one',
+  slide(1, 'in').map((v) => [v.from, v.to]), [['F3', 'F4'], ['C4', 'A4'], ['E4', 'C5'], ['A4', 'E5']]);
+check('between layers that sound alike it still moves',
+  [slide(3, 'in')[0].semitones, slide(4, 'out')[0].semitones], [-2, 2]);
+const instruments = (layer) => [...new Set(loop(layer).flat()
   .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
 check('each layer has its own melody instrument',
-  [1, 2, 3, 4].map(instruments), [['vibes'], ['piano'], ['horn'], ['horn']]);
-check('layer 4 zooms like layer 3', C.zoomRun(4, 'out', 2), C.zoomRun(3, 'out', 2));
+  [1, 2, 3, 4].map(instruments), [['vibes'], ['piano'], ['guitar'], ['guitar']]);
 
 finish();

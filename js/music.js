@@ -5,9 +5,9 @@
 // The beat never changes: drums, bass and the piano's rhythm are the same on
 // every layer and never restart. The notes and the melody instrument change:
 // layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
-// further low on a muted horn. A new layer's notes
-// start on the next beat, and zooming plays a cymbal swell and a short
-// lick into them: climbing on the way in, falling on the way out.
+// further low on a jazz guitar. A new layer's notes
+// start on the next beat, and zooming plays a soft chord that slides from
+// the old notes to the new ones.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
 // which layer is on screen.
@@ -70,7 +70,7 @@ window.Circuit = window.Circuit || {};
   const barsOf = (layer) => LAYERS[Math.min(Math.max(layer, 1), LAYERS.length) - 1];
 
   // Who plays the melody on each layer (the chords are always electric piano).
-  const INSTRUMENTS = ['vibes', 'piano', 'horn'];
+  const INSTRUMENTS = ['vibes', 'piano', 'guitar'];
   const instrumentOf = (layer) => INSTRUMENTS[Math.min(Math.max(layer, 1), INSTRUMENTS.length) - 1];
 
   C.MUSIC_LAYERS = LAYERS.length;
@@ -102,19 +102,22 @@ window.Circuit = window.Circuit || {};
     return sounds;
   };
 
-  // The sound of a zoom, in playing order: a cymbal swell, then a short jazz
-  // lick on the instrument and chord (of one bar) of the layer being arrived at.
-  // Zooming 'in' climbs the chord and slips up into a high last note. Zooming
-  // 'out' falls down it and lands on a bass note that slides down into place.
-  C.zoomRun = function (layer, direction, bar) {
-    const bars = barsOf(layer);
-    const [bass, chord] = bars[bar % bars.length];
-    const top = chord[2].replace(/\d$/, (d) => Number(d) + 1); // above the chord
-    const lead = (note, semitones) => ({ voice: 'lead', instrument: instrumentOf(layer), note, semitones, gain: 0.11 });
-    const lick = direction === 'in'
-      ? [...chord.map((n) => lead(n)), lead(top, -1), lead(top)]
-      : [lead(top), ...[...chord].reverse().map((n) => lead(n)), { voice: 'bass', note: bass[0], slide: 7, gain: 0.28 }];
-    return [{ voice: 'swell', gain: 0.06 }, ...lick];
+  // The sound of a zoom: a soft chord that starts on the notes of the layer
+  // being left and slides into the notes of the one being arrived at (the
+  // chords of one bar). The layers are lower the further out they are, so it
+  // rises on the way 'in' and falls on the way 'out'.
+  //   [{ voice: 'glide', from, to, semitones, gain }], lowest first
+  C.zoomGlide = function (toLayer, direction, bar) {
+    const chordOf = (layer) => {
+      const bars = barsOf(layer);
+      return [...bars[bar % bars.length][1]].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+    };
+    const fromLayer = toLayer + (direction === 'in' ? 1 : -1); // a zoom is one layer
+    const from = chordOf(fromLayer);
+    const to = chordOf(toLayer);
+    // Past layer 3 both ends are the same chord: start a tone away instead.
+    const semitones = String(from) === String(to) ? (direction === 'in' ? -2 : 2) : 0;
+    return to.map((note, i) => ({ voice: 'glide', from: from[i], to: note, semitones, gain: 0.03 }));
   };
 
   // A note name's pitch in hertz: 'A4' is 440. A '#' raises a note one
@@ -154,7 +157,7 @@ window.Circuit = window.Circuit || {};
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    return { master, bus, noise };
+    return { master, bus, noise, strings: new Map() };
   };
 
   // A volume that rises to `gain` and dies away over `length` seconds.
@@ -193,47 +196,44 @@ window.Circuit = window.Circuit || {};
     hiss.stop(time + length);
   }
 
-  // The cymbal swell that opens a zoom: hiss that grows, then stops short.
-  function swell(ctx, out, gain, time) {
-    const length = 0.4;
-    const hiss = ctx.createBufferSource();
-    hiss.buffer = out.noise;
-    const colour = ctx.createBiquadFilter();
-    colour.type = 'highpass';
-    colour.frequency.value = 5000;
-    const volume = envelope(ctx, gain, time, length * 0.8, length);
-    hiss.connect(colour);
-    colour.connect(volume);
-    volume.connect(out.master);
-    hiss.start(time);
-    hiss.stop(time + length);
+  // One voice of the zoom chord: swells in, slides from one note to the other
+  // while the camera moves (`seconds`), and fades away.
+  function glide(ctx, out, { from, to, semitones, gain }, time, seconds) {
+    const length = seconds + 0.7;
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.linearRampToValueAtTime(gain, time + seconds * 0.6);
+    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    const tone = oscillator(ctx, 'triangle', C.noteFrequency(to), time, length);
+    tone.frequency.setValueAtTime(C.noteFrequency(from) * Math.pow(2, semitones / 12), time);
+    tone.frequency.exponentialRampToValueAtTime(C.noteFrequency(to), time + seconds);
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 1200;
+    tone.connect(soft);
+    soft.connect(volume);
+    volume.connect(out.bus);
   }
 
   // Plays one sound from C.musicStep at `time` (in the audio context's seconds).
-  C.musicNote = function (ctx, out, sound, time) {
+  //   seconds - only for a 'glide': how long the slide takes
+  C.musicNote = function (ctx, out, sound, time, seconds) {
     const { voice, note, gain } = sound;
     if (voice === 'tick' || voice === 'brush') {
       drum(ctx, out, sound, time);
       return;
     }
-    if (voice === 'swell') {
-      swell(ctx, out, gain, time);
+    if (voice === 'glide') {
+      glide(ctx, out, sound, time, seconds);
       return;
     }
-    const frequency = C.noteFrequency(note) * Math.pow(2, (sound.semitones || 0) / 12);
+    const frequency = C.noteFrequency(note);
 
     if (voice === 'bass') { // a plucked double bass: short, so the beat is clear
       const length = 0.6;
       const volume = envelope(ctx, gain, time, 0.012, length);
       const tone = oscillator(ctx, 'sine', frequency, time, length);
       const edge = oscillator(ctx, 'triangle', frequency * 2, time, length); // so small speakers carry it
-      if (sound.slide) { // starts higher and slides down onto the note
-        const above = Math.pow(2, sound.slide / 12);
-        [[tone, 1], [edge, 2]].forEach(([part, times]) => {
-          part.frequency.setValueAtTime(frequency * times * above, time);
-          part.frequency.exponentialRampToValueAtTime(frequency * times, time + 0.25);
-        });
-      }
       const faint = ctx.createGain();
       faint.gain.value = 0.3;
       tone.connect(volume);
@@ -243,7 +243,7 @@ window.Circuit = window.Circuit || {};
       return;
     }
 
-    const play = { vibes, piano, horn }[voice === 'lead' ? sound.instrument : 'piano'];
+    const play = { vibes, piano, guitar }[voice === 'lead' ? sound.instrument : 'piano'];
     play(ctx, out, frequency, gain, time, voice);
   };
 
@@ -281,28 +281,42 @@ window.Circuit = window.Circuit || {};
     pulse.connect(out.bus);
   }
 
-  // Muted horn: a buzzy tone with its highs held back, which swells in, is held
-  // and wavers a little.
-  function horn(ctx, out, frequency, gain, time) {
-    const length = 0.7;
+  // Jazz guitar: a plucked string. It starts as a burst of noise that goes
+  // round and round a loop one wave long, getting smoother and quieter each
+  // time, which is very much what a real string does.
+  function guitar(ctx, out, frequency, gain, time) {
+    const string = ctx.createBufferSource();
+    string.buffer = pluckedString(ctx, out, frequency);
+    const warm = ctx.createBiquadFilter(); // the mellow tone of a jazz guitar
+    warm.type = 'lowpass';
+    warm.frequency.value = 1600;
     const volume = ctx.createGain();
-    volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.exponentialRampToValueAtTime(gain * 0.7, time + 0.07);
-    volume.gain.setValueAtTime(gain * 0.7, time + length * 0.6);
-    volume.gain.exponentialRampToValueAtTime(0.0001, time + length);
-    const tone = oscillator(ctx, 'sawtooth', frequency, time, length);
-    const waver = ctx.createGain();
-    waver.gain.value = frequency * 0.008;
-    oscillator(ctx, 'sine', 5, time, length).connect(waver);
-    waver.connect(tone.frequency);
-    const mute = ctx.createBiquadFilter();
-    mute.type = 'lowpass';
-    mute.Q.value = 4;
-    mute.frequency.setValueAtTime(frequency * 1.5, time);
-    mute.frequency.linearRampToValueAtTime(frequency * 3.5, time + 0.15); // "wah"
-    tone.connect(mute);
-    mute.connect(volume);
+    volume.gain.value = gain * 1.7;
+    string.connect(warm);
+    warm.connect(volume);
     volume.connect(out.bus);
+    string.start(time);
+  }
+
+  // Works out the sound of one string, once for each pitch.
+  function pluckedString(ctx, out, frequency) {
+    if (out.strings.has(frequency)) return out.strings.get(frequency);
+    const seconds = 1.2;
+    const buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * seconds), ctx.sampleRate);
+    const samples = buffer.getChannelData(0);
+    const wave = Math.round(ctx.sampleRate / frequency - 0.5);
+    let soft = 0; // a soft pick: the first burst is already a little smoothed
+    for (let i = 0; i <= wave; i++) {
+      soft = (soft + Math.random() * 2 - 1) / 2;
+      samples[i] = soft * 1.6;
+    }
+    for (let i = wave + 1; i < samples.length; i++) {
+      samples[i] = 0.498 * (samples[i - wave] + samples[i - wave - 1]);
+    }
+    const fade = Math.round(ctx.sampleRate * 0.1); // no click at the end
+    for (let i = 0; i < fade; i++) samples[samples.length - 1 - i] *= i / fade;
+    out.strings.set(frequency, buffer);
+    return buffer;
   }
 
   // ---- The player ----
@@ -382,15 +396,12 @@ window.Circuit = window.Circuit || {};
     },
 
     // A zoom 'in' or 'out' to a layer has started, taking `ms` milliseconds:
-    // the lick is spread over most of it. Silent when the music is off.
+    // the chord slides for as long as that. Silent when the music is off.
     zoom(direction, toLayer, ms) {
       if (!timer) return;
       const bar = Math.floor(step / STEPS_PER_BAR);
-      const run = C.zoomRun(toLayer, direction, bar);
-      const gap = Math.min(0.11, (ms / 1000) / run.length);
-      const start = ctx.currentTime + 0.02;
-      // The swell first, then the notes with a little swing to them.
-      run.forEach((n, i) => C.musicNote(ctx, out, n, start + (i ? gap * (i + (i % 2 ? 0 : 0.3)) : 0)));
+      C.zoomGlide(toLayer, direction, bar)
+        .forEach((voice) => C.musicNote(ctx, out, voice, ctx.currentTime + 0.02, ms / 1000));
     },
 
     muted: () => muted,
