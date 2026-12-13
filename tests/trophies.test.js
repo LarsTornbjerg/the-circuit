@@ -20,9 +20,9 @@ check('an earned shape is not earned again', C.newTrophies(new Set(['top-left'])
 check('two corners at once earn both', C.newTrophies(new Set(), [net('left', 'top'), net('right', 'bottom')]), ['right-bottom', 'top-left']);
 check('only the new one of two', C.newTrophies(new Set(['top-left']), [net('left', 'top'), net('right', 'bottom')]), ['right-bottom']);
 
-// Only the Play level's top has a point on all four sides.
+// Only Play and Six Ways (set 'six') have a point on all four sides of the top.
 const goals = C.LEVELS.filter((l) => !l.hidden).filter((l) => C.loadLevel(l).root.goal).map((l) => l.set);
-check('only Play has a goal layer', goals, ['flow-juice']);
+check('only Play and Six Ways have a goal layer', goals, ['flow-juice', 'six']);
 
 // A real connection on the goal layer, as the game finds it.
 const top = C.createPuzzle({
