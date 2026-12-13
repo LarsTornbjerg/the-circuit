@@ -10,7 +10,7 @@ const { check, finish } = require('./check');
 const loop = (layer) => Array.from({ length: C.MUSIC_LOOP_STEPS }, (_, step) => C.musicStep(layer, step));
 const layers = Array.from({ length: C.MUSIC_LAYERS }, (_, i) => loop(i + 1));
 const rhythm = (notes) => JSON.stringify(notes.map((step) => step.map((n) => [n.voice, n.gain])));
-const pitches = (notes) => JSON.stringify(notes.map((step) => step.map((n) => n.note)));
+const pitches = (notes) => JSON.stringify(notes.map((step) => step.map((n) => n.note || n.voice)));
 
 check('A4 is 440 Hz', C.noteFrequency('A4'), 440);
 check('an octave down halves it', C.noteFrequency('A3'), 220);
@@ -21,7 +21,7 @@ check('a sharp is one semitone up, a flat one down',
 
 // The average height of a layer's melody, in semitones.
 const height = (notes) => {
-  const melody = notes.flat().filter((n) => n.voice === 'pluck');
+  const melody = notes.flat().filter((n) => n.voice === 'lead');
   return melody.reduce((sum, n) => sum + 12 * Math.log2(C.noteFrequency(n.note)), 0) / melody.length;
 };
 check('each layer sits clearly higher or lower than the one before',
@@ -32,10 +32,12 @@ check('the loop is 8 bars of 8 steps', C.MUSIC_LOOP_STEPS, 64);
 check('every layer has the same rhythm', layers.every((l) => rhythm(l) === rhythm(layers[0])), true);
 check('no two layers have the same notes', new Set(layers.map(pitches)).size, C.MUSIC_LAYERS);
 check('every note has a pitch',
-  layers.every((l) => l.flat().every((n) => Number.isFinite(C.noteFrequency(n.note)))), true);
-check('every bar has 2 bass notes and 3 melody notes',
-  layers.every((l) => l.flat().filter((n) => n.voice === 'bass').length === 16
-    && l.flat().filter((n) => n.voice === 'pluck').length === 24), true);
+  layers.every((l) => l.flat().filter((n) => n.note).every((n) => Number.isFinite(C.noteFrequency(n.note)))), true);
+const count = (notes, voice) => notes.flat().filter((n) => n.voice === voice).length;
+check('every bar walks 4 bass notes, plays 2 chords and 3 melody notes',
+  layers.every((l) => count(l, 'bass') === 32 && count(l, 'chord') === 64 && count(l, 'lead') === 24), true);
+check('the beat is swung: the off-beat comes two thirds into the beat',
+  Math.round((C.musicTime(1) / C.musicTime(2)) * 100) / 100, 0.67);
 check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
 
@@ -45,7 +47,7 @@ check('zooming in rises', up.every((f, i) => i === 0 || f > up[i - 1]), true);
 check('zooming out falls', down.every((f, i) => i === 0 || f < down[i - 1]), true);
 check('the two are different sounds', JSON.stringify(up) === JSON.stringify(down), false);
 check('a run uses the notes of the layer it arrives at',
-  C.zoomRun(2, 'in', 0).map((n) => n.note), ['D4', 'F4', 'A4', 'D5']);
+  C.zoomRun(2, 'in', 0).map((n) => n.note), ['F3', 'C4', 'E4', 'F4', 'A4', 'C5']);
 check('layer 4 runs like layer 3', C.zoomRun(4, 'out', 2), C.zoomRun(3, 'out', 2));
 
 finish();
