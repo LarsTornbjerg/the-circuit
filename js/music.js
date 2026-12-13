@@ -6,8 +6,8 @@
 // every layer and never restart. The notes and the melody instrument change:
 // layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
 // further low on a soft marimba. A new layer's notes
-// start on the next beat, and zooming plays a soft chord that slides from
-// the old notes to the new ones.
+// start on the next beat, and zooming sounds like a breath of air. When a
+// board's outline draws itself, two tones rise with it and meet in a chord.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
 // which layer is on screen.
@@ -102,23 +102,22 @@ window.Circuit = window.Circuit || {};
     return sounds;
   };
 
-  // The sound of a zoom: a soft chord that starts on the notes of the layer
-  // being left and slides into the notes of the one being arrived at (the
-  // chords of one bar). The layers are lower the further out they are, so it
-  // rises on the way 'in' and falls on the way 'out'.
-  //   [{ voice: 'glide', from, to, semitones, gain }], lowest first
-  C.zoomGlide = function (toLayer, direction, bar) {
-    const chordOf = (layer) => {
-      const bars = barsOf(layer);
-      return [...bars[bar % bars.length][1]].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+  // The sound of the board's outline drawing itself (Flow look): two tones, one
+  // for each line, that rise while the lines grow and arrive together on a warm
+  // chord when they meet. The notes come from the chord of one bar.
+  C.fillNotes = function (layer, bar) {
+    const bars = barsOf(layer);
+    const chord = [...bars[bar % bars.length][1]].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+    const lower = chord[0].replace(/\d$/, (d) => Number(d) - 1);
+    return {
+      tones: [{ from: lower, to: chord[1], side: -0.6 }, { from: chord[0], to: chord[3], side: 0.6 }], // left and right
+      chord,
     };
-    const fromLayer = toLayer + (direction === 'in' ? 1 : -1); // a zoom is one layer
-    const from = chordOf(fromLayer);
-    const to = chordOf(toLayer);
-    // Past layer 3 both ends are the same chord: start a tone away instead.
-    const semitones = String(from) === String(to) ? (direction === 'in' ? -2 : 2) : 0;
-    return to.map((note, i) => ({ voice: 'glide', from: from[i], to: note, semitones, gain: 0.03 }));
   };
+
+  // The sound of a zoom: a breath of air with no notes, rising on the way 'in'
+  // and falling on the way 'out'. The pitches of its hiss, in hertz.
+  C.BREATH = { in: { from: 450, to: 1900 }, out: { from: 1900, to: 450 } };
 
   // The notes that ring when something connects: the chord of one bar of the
   // layer on screen, an octave up, climbing.
@@ -215,24 +214,67 @@ window.Circuit = window.Circuit || {};
     hiss.stop(time + length);
   }
 
-  // One voice of the zoom chord: swells in, slides from one note to the other
-  // while the camera moves (`seconds`), and fades away.
-  function glide(ctx, out, { from, to, semitones, gain }, time, seconds) {
-    const length = seconds + 0.7;
+  // One of the two rising tones of C.fillNotes. It rises with the same easing
+  // as the outline is drawn, over `seconds`, and then fades into the chord.
+  function risingTone(ctx, out, { from, to, side }, time, seconds) {
+    const length = seconds + 0.5;
+    const start = C.noteFrequency(from);
+    const end = C.noteFrequency(to);
+    const curve = new Float32Array(32);
+    for (let i = 0; i < curve.length; i++) {
+      const t = i / (curve.length - 1);
+      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      curve[i] = start * Math.pow(end / start, eased);
+    }
+    const tone = oscillator(ctx, 'triangle', start, time, length);
+    tone.frequency.setValueCurveAtTime(curve, time, seconds);
     const volume = ctx.createGain();
     volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(gain, time + seconds * 0.6);
+    volume.gain.linearRampToValueAtTime(0.06, time + seconds);
     volume.gain.linearRampToValueAtTime(0.0001, time + length);
-    const tone = oscillator(ctx, 'triangle', C.noteFrequency(to), time, length);
-    tone.frequency.setValueAtTime(C.noteFrequency(from) * Math.pow(2, semitones / 12), time);
-    tone.frequency.exponentialRampToValueAtTime(C.noteFrequency(to), time + seconds);
-    const soft = ctx.createBiquadFilter();
-    soft.type = 'lowpass';
-    soft.frequency.value = 1200;
-    tone.connect(soft);
-    soft.connect(volume);
-    volume.connect(out.bus);
+    tone.connect(volume);
+    if (ctx.createStereoPanner) {
+      const place = ctx.createStereoPanner();
+      place.pan.value = side;
+      volume.connect(place);
+      place.connect(out.bus);
+    } else {
+      volume.connect(out.bus);
+    }
   }
+
+  // The whole outline sound, lasting as long as the drawing (`seconds`).
+  C.musicFill = function (ctx, out, { tones, chord }, time, seconds) {
+    tones.forEach((tone) => risingTone(ctx, out, tone, time, seconds));
+    chord.forEach((note) => { // the lines have met
+      const length = 1.6;
+      const volume = envelope(ctx, 0.05, time + seconds, 0.04, length);
+      oscillator(ctx, 'sine', C.noteFrequency(note), time + seconds, length).connect(volume);
+      volume.connect(out.bus);
+    });
+  };
+
+  // The breath of air of a zoom that takes `seconds`.
+  C.musicBreath = function (ctx, out, { from, to }, time, seconds) {
+    const length = seconds + 0.2;
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = out.noise;
+    hiss.loop = true; // a reveal is longer than the hiss
+    const colour = ctx.createBiquadFilter();
+    colour.type = 'bandpass';
+    colour.Q.value = 1.2;
+    colour.frequency.setValueAtTime(from, time);
+    colour.frequency.exponentialRampToValueAtTime(to, time + length);
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.linearRampToValueAtTime(0.09, time + length * 0.5);
+    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    hiss.connect(colour);
+    colour.connect(volume);
+    volume.connect(out.master);
+    hiss.start(time);
+    hiss.stop(time + length);
+  };
 
   // Plays one knock from C.EFFECTS, `time` being when the move was made.
   C.musicKnock = function (ctx, out, { at, pitch, gain, click }, time) {
@@ -259,15 +301,10 @@ window.Circuit = window.Circuit || {};
   };
 
   // Plays one sound from C.musicStep at `time` (in the audio context's seconds).
-  //   seconds - only for a 'glide': how long the slide takes
-  C.musicNote = function (ctx, out, sound, time, seconds) {
+  C.musicNote = function (ctx, out, sound, time) {
     const { voice, note, gain } = sound;
     if (voice === 'tick' || voice === 'brush') {
       drum(ctx, out, sound, time);
-      return;
-    }
-    if (voice === 'glide') {
-      glide(ctx, out, sound, time, seconds);
       return;
     }
     const frequency = C.noteFrequency(note);
@@ -411,13 +448,17 @@ window.Circuit = window.Circuit || {};
       wanted = n;
     },
 
-    // A zoom 'in' or 'out' to a layer has started, taking `ms` milliseconds:
-    // the chord slides for as long as that. Silent when the music is off.
-    zoom(direction, toLayer, ms) {
+    // A zoom 'in' or 'out' has started, taking `ms` milliseconds. Silent when
+    // the sound is off.
+    zoom(direction, ms) {
       if (!timer) return;
-      const bar = Math.floor(step / STEPS_PER_BAR);
-      C.zoomGlide(toLayer, direction, bar)
-        .forEach((voice) => C.musicNote(ctx, out, voice, ctx.currentTime + 0.02, ms / 1000));
+      C.musicBreath(ctx, out, C.BREATH[direction], ctx.currentTime + 0.01, ms / 1000);
+    },
+
+    // The board's outline has started drawing itself and takes `ms` to close.
+    fill(ms) {
+      if (!timer) return;
+      C.musicFill(ctx, out, C.fillNotes(wanted, Math.floor(step / STEPS_PER_BAR)), ctx.currentTime + 0.01, ms / 1000);
     },
 
     // A move: 'slide', 'swap', 'turn' or 'bump'. Silent when the sound is off.
@@ -426,7 +467,7 @@ window.Circuit = window.Circuit || {};
       C.EFFECTS[name].forEach((knock) => C.musicKnock(ctx, out, knock, ctx.currentTime + 0.01));
     },
 
-    // Something connected: the chime climbs over `spread` seconds, as the light
+    // Something connected (the old art, without the outline): the chime climbs over `spread` seconds, as the light
     // spreads along the line, starting after `delay` seconds.
     chime(delay, spread) {
       if (!timer) return;

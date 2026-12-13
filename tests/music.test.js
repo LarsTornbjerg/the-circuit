@@ -42,15 +42,14 @@ check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
 
 const pitch = (note) => C.noteFrequency(note);
-const slide = (toLayer, direction) => C.zoomGlide(toLayer, direction, 0);
-[[1, 'in'], [2, 'in'], [2, 'out'], [3, 'out']].forEach(([toLayer, direction]) => {
-  check('zooming ' + direction + ' to layer ' + toLayer + (direction === 'in' ? ' slides up' : ' slides down'),
-    slide(toLayer, direction).every((v) => (direction === 'in' ? pitch(v.to) > pitch(v.from) : pitch(v.to) < pitch(v.from))), true);
+[1, 2, 3].forEach((layer) => {
+  const { tones, chord } = C.fillNotes(layer, 0);
+  check('layer ' + layer + ': both tones of the outline sound rise into its chord',
+    tones.every((v) => pitch(v.to) > pitch(v.from) && chord.includes(v.to)), true);
 });
-check('the chord goes from the old layer to the new one',
-  slide(1, 'in').map((v) => [v.from, v.to]), [['F3', 'F4'], ['C4', 'A4'], ['E4', 'C5'], ['A4', 'E5']]);
-check('between layers that sound alike it still moves',
-  [slide(3, 'in')[0].semitones, slide(4, 'out')[0].semitones], [-2, 2]);
+check('one tone for each line, left and right', C.fillNotes(1, 0).tones.map((v) => Math.sign(v.side)), [-1, 1]);
+check('the zoom breath rises going in and falls going out',
+  [C.BREATH.in.to > C.BREATH.in.from, C.BREATH.out.to < C.BREATH.out.from], [true, true]);
 const instruments = (layer) => [...new Set(loop(layer).flat()
   .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
 check('each layer has its own melody instrument',
