@@ -1255,9 +1255,9 @@ window.Circuit = window.Circuit || {};
     // of the board steps back and the board eases in. One that was there before
     // is simply full; one that broke fades out.
     //   before - Set of routes shown before, or null: no animation at all
-    //   wait   - ms before pouring (the connection lights up first)
+    //   wait   - ms before pouring (the connection lights up and the outline draws first)
     // Returns when the last pour ends (0: nothing pours).
-    function updateFill(connections, before, wait, sweep) {
+    function updateFill(connections, before, wait) {
       if (!goalLayer) return 0;
       const held = options && options.holdOutline; // zooming out: pours once the camera is there
       const routes = held ? [] : connections.valid.map((network) => goalRoute(puzzle, network));
@@ -1283,12 +1283,12 @@ window.Circuit = window.Circuit || {};
           .concat([...root.querySelectorAll('.cell.blocked')]);
         others.forEach((node) => fill.effects.push(node.animate(
           [{ opacity: 1 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.2, offset: 0.85 }, { opacity: 1 }],
-          { duration: FILL_MS + sweep, delay: wait })));
+          { duration: FILL_MS + 300, delay: wait })));
         // the held breath: in slowly while it pours, out as the photo is taken
         const board = root.ownerSVGElement;
         fill.effects.push(board.animate(
           [{ transform: 'none' }, { transform: 'scale(1.035)', offset: 0.9, easing: 'ease-out' }, { transform: 'none' }],
-          { duration: wait + FILL_MS + sweep, easing: 'ease-in-out' }));
+          { duration: wait + FILL_MS + 300, easing: 'ease-in-out' }));
         const popped = new Set();
         C.animate(wait + FILL_MS, (t) => {
           if (fills.get(d) !== fill) return; // broken meanwhile
@@ -1552,20 +1552,21 @@ window.Circuit = window.Circuit || {};
         if (!boardShown) root.classList.add('instant');
         root.classList.toggle('solved', connections.solved);
         api.sweepMs = 0;
-        // the goal layer: a new connection fills with purple before the outline draws
+        // the goal layer: after the outline has drawn, a new connection fills with purple
         const lit = Math.max(0, ...delays.values());
         const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
         const shownBefore = boardShown ? new Set(fills.keys()) : beforeView ? beforeView.fills || new Set() : null;
-        const poured = updateFill(connections, shownBefore, lit, sweepMsFor(sides));
+        const draws = connections.solved && !wasSolved && !(options && options.holdOutline);
+        const poured = updateFill(connections, shownBefore, lit + (draws ? sweepMsFor(sides) : 0));
         if (flow()) {
           if (!connections.solved || (options && options.holdOutline)) {
             root.classList.remove('outlined');
             sweepRun++; // a sweep that is still running stops
             if (sweepEl) { sweepEl.remove(); sweepEl = null; }
           } else if (!wasSolved) {
-            const wait = Math.max(lit, poured); // after the connection has rippled (or poured) through
-            api.sweepMs = wait + sweepMsFor(sides); // when the lines meet (the game zooms out then)
-            later(wait, () => sweepOutline(sides));
+            const meet = lit + sweepMsFor(sides); // after the ripple, the outline's lines meet
+            api.sweepMs = Math.max(meet, poured); // the game goes on then (on the goal layer: after the pour)
+            later(lit, () => sweepOutline(sides));
           } else {
             if (!boardShown || !sweepEl) root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
             api.sweepMs = poured; // another shape, already solved: just the pour
