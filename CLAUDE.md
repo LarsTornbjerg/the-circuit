@@ -182,6 +182,7 @@ A minimalist, circuit-themed sliding-tile puzzle for desktop and touch browsers.
   - Boards: `junction` (only slides, all the way down), `trade-winds` (only swaps: a column with an arm, the only shape that fits both routes in 7 cells), `whirl` (only rotates), and mixed `lower-road`, `amber-yard`, `turntable`, `gearworks`, `spectrum`.
   - Locks on the top, as in Play: Junction and Lower Road open; Trade Winds 1, Whirl 2, Amber Yard 3, Turntable 4, Gearworks 5, Spectrum 6.
   - The layouts were generated with a solver (throwaway scripts, not in the repo), so difficulty is not hand-tuned and names are placeholders. Stored solutions are not proven fewest moves.
+- Sound and music (approved 2026-12-13, not a numbered milestone). `js/music.js` makes everything with Web Audio, no files. A swung lounge-jazz loop plays inside puzzles only (the menu is silent): the beat and speed are the same everywhere, and layers 1, 2 and 3 have their own notes and melody instrument (vibraphone, electric piano, soft marimba; further out keeps layer 3's). Also wooden knocks for moves, two rising tones that meet in a chord as the outline draws itself, and a breath of air on zooming. A speaker icon in the game's top-right corner mutes it all (remembered after a reload), the second on-screen button. **To revisit later:** the zoom sound (the owner is not happy with it yet).
 
 ## Working with the owner
 
