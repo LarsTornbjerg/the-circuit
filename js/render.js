@@ -200,9 +200,9 @@ window.Circuit = window.Circuit || {};
   //                 connection point, the point's own type)
   //   move-<type> - how a tile moves (its outline); none while it has no type
   // setType swaps one of these classes on a node: prefix 'net' or 'move',
-  // type a type name or null (no class).
+  // type a type name or null (no class). 'goal' is the top layer's violet.
   function setType(node, prefix, type) {
-    C.TYPES.forEach((t) => node.classList.toggle(prefix + '-' + t, t === type));
+    [...C.TYPES, 'goal'].forEach((t) => node.classList.toggle(prefix + '-' + t, t === type));
   }
 
   function pieceClass(piece, extra) {
@@ -763,6 +763,191 @@ window.Circuit = window.Circuit || {};
     }
   };
 
+  // The path a network takes across a puzzle, as the board draws it (a tile's
+  // part is its real line, see realLine): one { x, y, d } per wire, in board units.
+  // A trophy keeps it, so it shows the route the player really made.
+  C.routeOf = function (puzzle, network) {
+    return network.wires.map(({ piece, group, sides }) => ({
+      x: piece.col * CELL,
+      y: piece.row * CELL,
+      d: piece.puzzle ? realLine(piece, group, () => 0) : flowPath(sides, 0),
+    }));
+  };
+
+  // The route across a puzzle as points in board units, starting at the edge by
+  // the connection point `from`. A tile's part is the path inside its puzzle,
+  // shrunk onto the tile. Like realLine it goes only one layer deep (a tile inside
+  // that tile is a plain bend), so it lies exactly on the line the board shows.
+  //   spans  - optional: gets { piece, a, b } per piece: its first and last point
+  //   inside - true while walking a tile's own puzzle
+  function routePoints(puzzle, network, from, spans, inside) {
+    const points = [];
+    C.routeSteps(puzzle, network, from).forEach(({ piece, group, entry, exit }) => {
+      const x = piece.col * CELL;
+      const y = piece.row * CELL;
+      const at = ([px, py]) => [x + px, y + py];
+      const a = points.length;
+      points.push(at(EDGE[entry]));
+      if (piece.puzzle && !inside) {
+        const fit = flowTileFit(piece.puzzle, 0, 0);
+        routePoints(piece.puzzle, C.getConnections(piece.puzzle).valid[group], entry, null, true)
+          .forEach(([px, py]) => points.push(at([fit.dx + px * fit.scale, fit.dy + py * fit.scale])));
+      } else {
+        points.push(at([MID, MID]));
+      }
+      points.push(at(EDGE[exit]));
+      if (spans) spans.push({ piece, a, b: points.length - 1 });
+    });
+    return points;
+  }
+
+  // The goal layer's purple fill for one connection: the line it follows, and
+  // for each piece on it the moment (0 - 0.5) the fill reaches it from either end.
+  function goalRoute(puzzle, network) {
+    const spans = [];
+    const points = routePoints(puzzle, network, network.points[0], spans);
+    const lengths = [0];
+    for (let i = 1; i < points.length; i++) {
+      lengths.push(lengths[i - 1] + Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]));
+    }
+    const total = lengths[lengths.length - 1];
+    return {
+      d: 'M ' + points.map((p) => p.map((v) => +v.toFixed(2)).join(' ')).join(' L '),
+      stops: spans.map(({ piece, a, b }) => ({ piece, at: Math.min(lengths[a] / total, 1 - lengths[b] / total) })),
+    };
+  }
+
+  // A trophy that was made again: a slight bounce.
+  C.bounceTrophy = function (slot) {
+    if (reducedMotion()) return;
+    slot.animate([
+      { transform: 'none' }, { transform: 'translateY(-14px) scale(1.06)', offset: 0.3 },
+      { transform: 'scale(1.08, 0.92)', offset: 0.55 }, { transform: 'translateY(-5px)', offset: 0.75 },
+      { transform: 'none' },
+    ], { duration: 600, easing: 'ease-out' });
+  };
+
+  // A photo has just landed on a trophy: small violet squares burst from it and
+  // the other trophies get nudged away.
+  C.burstTrophy = function (container, slot) {
+    if (reducedMotion()) return;
+    const box = slot.getBoundingClientRect();
+    const slots = [...container.querySelectorAll('.trophy')];
+    const own = slots.indexOf(slot);
+    slots.forEach((other, i) => {
+      if (i === own) return;
+      const push = 9 / (i - own); // away from it, less the further off
+      other.animate([{ transform: 'none' }, { transform: 'translateX(' + push + 'px)', offset: 0.25 }, { transform: 'none' }],
+        { duration: 450, easing: 'ease-out' });
+    });
+    const COUNT = 16;
+    for (let i = 0; i < COUNT; i++) {
+      const spark = document.createElement('div');
+      spark.className = 'spark';
+      const size = i % 2 ? 5 : 8;
+      Object.assign(spark.style, { width: size + 'px', height: size + 'px', left: box.left + box.width / 2 - size / 2 + 'px', top: box.top + box.height / 2 - size / 2 + 'px' });
+      container.parentNode.appendChild(spark);
+      const angle = (i / COUNT) * 2 * Math.PI + 0.2;
+      const far = box.width * (i % 2 ? 1.25 : 0.95);
+      spark.animate([
+        { transform: 'translate(0, 0) rotate(0deg)', opacity: 1 },
+        { transform: 'translate(' + Math.cos(angle) * far + 'px, ' + Math.sin(angle) * far + 'px) rotate(' + (i % 2 ? 180 : -120) + 'deg)', opacity: 0 },
+      ], { duration: 650, easing: 'cubic-bezier(0.15, 0.7, 0.3, 1)', fill: 'forwards' });
+      setTimeout(() => spark.remove(), 700);
+    }
+  };
+
+  // The trophies below the board (see C.newTrophies): each is a small copy of
+  // the board, with its outline, connectors and line. Grey until earned, then
+  // violet with the route the player made. The six frames are drawn once.
+  //   earned - Map(shape -> { route, span }): route from C.routeOf (null: the
+  //            plain shape), span the board's width in its own units
+  //   flying - Set of earned shapes whose capture hasn't landed yet (still grey)
+  //   enter  - true the very first time: the grey ones arrive, after the landing
+  C.drawTrophies = function (container, earned, flying, enter) {
+    if (!container.children.length) C.TROPHY_SHAPES.forEach((shape) => drawTrophy(shape, container));
+    [...container.children].forEach((svg, i) => {
+      const shape = svg.dataset.shape;
+      const on = earned.has(shape) && !flying.has(shape);
+      svg.classList.toggle('earned', on);
+      const line = svg.querySelector('.trophy-route');
+      line.innerHTML = '';
+      const made = on && earned.get(shape);
+      if (made && made.route) {
+        const k = 100 / made.span; // board units -> trophy units
+        made.route.forEach(({ x, y, d }) => {
+          el('path', { class: 'trophy-line', d, transform: 'scale(' + k + ') translate(' + x + ' ' + y + ')', 'vector-effect': 'non-scaling-stroke' }, line);
+        });
+      }
+      svg.classList.toggle('own-route', !!(made && made.route));
+      if (enter && !on) {
+        svg.style.setProperty('--enter-delay', i * 60 + 'ms');
+        C.replay(svg, 'enter');
+        setTimeout(() => svg.classList.remove('enter'), 900);
+      }
+    });
+    container.setAttribute('aria-label', 'Trophies: ' + earned.size + ' of ' + C.TROPHY_SHAPES.length);
+  };
+
+  // One trophy frame: a board 100 wide with the shape's two connectors. The
+  // outline has a gap around each connector, as on the board.
+  function drawTrophy(shape, container) {
+    const sides = shape.split('-');
+    const svg = el('svg', { class: 'trophy', viewBox: '-9 -9 118 118', 'data-shape': shape }, container);
+    const pads = sides.map((side) => {
+      const [x, y] = EDGE_100[side];
+      const flat = y === 0 || y === 100; // on the top or bottom edge
+      return { x: x - (flat ? 8 : 3), y: y - (flat ? 3 : 8), width: flat ? 16 : 6, height: flat ? 6 : 16 };
+    });
+    const id = 'trophy-gaps-' + shape;
+    const mask = el('mask', { id, maskUnits: 'userSpaceOnUse', x: -20, y: -20, width: 140, height: 140 }, svg);
+    el('rect', { x: -20, y: -20, width: 140, height: 140, fill: 'white' }, mask);
+    const GAP = 4;
+    pads.forEach((p) => el('rect', { x: p.x - GAP, y: p.y - GAP, width: p.width + 2 * GAP, height: p.height + 2 * GAP, fill: 'black' }, mask));
+    el('rect', { class: 'trophy-fill', x: 0, y: 0, width: 100, height: 100, rx: 8 }, svg);
+    el('rect', { class: 'trophy-frame', x: 0, y: 0, width: 100, height: 100, rx: 8, mask: 'url(#' + id + ')' }, svg);
+    // the plain shape: like a board's line, to the middle and on (bent there for a corner)
+    const d = 'M ' + EDGE_100[sides[0]].join(' ') + ' L 50 50 L ' + EDGE_100[sides[1]].join(' ');
+    el('path', { class: 'trophy-line trophy-plain', d, 'vector-effect': 'non-scaling-stroke' }, svg);
+    el('g', { class: 'trophy-route' }, svg);
+    pads.forEach((p) => el('rect', Object.assign({ class: 'trophy-pad' }, p), svg));
+  }
+  // Where each side's middle is on a trophy's 100 x 100 board.
+  const EDGE_100 = { top: [50, 0], right: [100, 50], bottom: [50, 100], left: [0, 50] };
+
+  // A copy of the puzzle as it looks right now, to glide down to a trophy.
+  // Take it at once (the player may move on), then call fly() when it's time.
+  //   fly(slot, delay, landed) - adds it over the board and shrinks it onto the
+  //   trophy `slot`; landed() is called as it arrives
+  C.createCapture = function (puzzle, container, board) {
+    const photo = el('svg', { class: 'capture' });
+    C.setCamera(photo, C.boxOf(puzzle));
+    C.createView(photo, puzzle, { filled: true }).update();
+    const span = puzzle.size * CELL;
+    const FLY_MS = 900;
+    return {
+      fly(slot, delay, landed) {
+        const from = board.getBoundingClientRect();
+        const to = slot.getBoundingClientRect();
+        Object.assign(photo.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+        container.appendChild(photo);
+        // the board inside the photo and inside the trophy (both have a margin around them)
+        const scale = (to.width * 100 / 118) / (from.width * span / C.boxOf(puzzle).w);
+        const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+        const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+        photo.style.opacity = '0';
+        photo.animate([
+          { opacity: 0, transform: 'none', offset: 0, easing: 'cubic-bezier(0.55, 0, 0.25, 1)' },
+          { opacity: 1, offset: 0.12 },
+          { opacity: 1, offset: 0.8 },
+          { opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(' + scale + ')', offset: 1 },
+        ], { duration: FLY_MS, delay, fill: 'forwards' });
+        setTimeout(() => { if (photo.isConnected) landed(); }, delay + FLY_MS * 0.85);
+        setTimeout(() => photo.remove(), delay + FLY_MS + 50);
+      },
+    };
+  };
+
   // Restarts a CSS animation class on an element (used for the quick slide-in
   // when the name or the layer text changes).
   C.replay = function (node, className) {
@@ -841,6 +1026,9 @@ window.Circuit = window.Circuit || {};
   //     holdOutline - Flow look, the layer shown while zooming out: leave the board's
   //               outline neutral, so the draw-on animation can run once the camera is there
   C.createView = function (svg, puzzle, options) {
+    // The goal layer (see C.newTrophies) shows its connectors and connections in
+    // one colour of their own (violet), whatever their type. Only a look.
+    const shownType = (type) => (puzzle.goal && type ? 'goal' : type);
     const span = puzzle.size * CELL;
     const root = el('g', { class: 'layer' }, svg);
 
@@ -897,13 +1085,19 @@ window.Circuit = window.Circuit || {};
     const pointLayer = el('g', { class: 'points' }, root);
     pointLayer.gapMask = gapMask;
     const pointNodes = new Map();
-    puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, puzzle.pointTypes[side], puzzle.size, pointLayer)));
+    puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, shownType(puzzle.pointTypes[side]), puzzle.size, pointLayer)));
 
     const pieceLayer = el('g', { class: 'pieces' }, root);
     const nodes = new Map();
     puzzle.pieces.forEach((piece) => {
       nodes.set(piece.id, piece.puzzle ? drawTile(piece, pieceLayer) : drawPiece(piece, pieceLayer));
     });
+
+    // The goal layer: the purple that fills a connection, over the pieces' lines.
+    const goalLayer = puzzle.goal && flow() ? el('g', { class: 'goal-fill' }, root) : null;
+    const fills = new Map(); // route (path d) -> { path, effects }
+    const FILL_MS = 1300;
+    const FADE_MS = 1000; // the purple going back to the line's own colour (see fadeFill)
 
     // Flow look: the connectors lie inside the outline, so they go above the pieces.
     if (flow()) root.appendChild(pointLayer);
@@ -972,7 +1166,7 @@ window.Circuit = window.Circuit || {};
       C.wiringOf(tile).forEach((sides, group) => {
         const wire = drawWire(tile, group, sides, node.wires, node.melted);
         const type = live.get(tile.id + ':' + group);
-        setType(wire, 'net', type);
+        setType(wire, 'net', shownType(type));
         const delay = delays.get('w:' + tile.id + ':' + group);
         if (type && delay !== undefined) {
           wire.classList.remove('powered');
@@ -1054,6 +1248,65 @@ window.Circuit = window.Circuit || {};
       });
     }
 
+    // The purple fill (goal layer). A connection that is new pours in from both
+    // its connectors and meets in the middle; the tiles on the way pop, the rest
+    // of the board steps back. The purple stays until the game calls fadeFill;
+    // one that was there before shows no purple; one that broke fades out.
+    //   before - Set of routes shown before, or null: no animation at all
+    //   wait   - ms before pouring (the connection lights up and the outline draws first)
+    // Returns when the last pour ends (0: nothing pours).
+    function updateFill(connections, before, wait) {
+      if (!goalLayer) return 0;
+      const held = options && options.holdOutline; // zooming out: pours once the camera is there
+      const routes = held ? [] : connections.valid.map((network) => goalRoute(puzzle, network));
+      const keep = new Set(routes.map((r) => r.d));
+      fills.forEach((fill, d) => {
+        if (keep.has(d)) return;
+        fills.delete(d);
+        fill.effects.forEach((e) => e.cancel());
+        if (fill.faded) { fill.path.remove(); return; }
+        fill.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
+        setTimeout(() => fill.path.remove(), 260);
+      });
+      let ends = 0;
+      routes.forEach(({ d, stops }) => {
+        if (fills.has(d)) return;
+        const path = el('path', { class: 'goal-line', d, pathLength: 1 }, goalLayer);
+        const fill = { path, effects: [] };
+        fills.set(d, fill);
+        if (!before || before.has(d) || reducedMotion()) {
+          // nothing pours: the line keeps its own colour (options.filled: the trophy's copy of the board)
+          if (!(options && options.filled)) {
+            fill.faded = true;
+            path.style.opacity = '0';
+          }
+          return;
+        }
+        ends = wait + FILL_MS;
+        fill.endsAt = performance.now() + ends;
+        path.setAttribute('stroke-dasharray', '0 1');
+        const onRoute = new Set(stops.map((s) => s.piece));
+        const others = puzzle.pieces.filter((p) => !onRoute.has(p)).map((p) => nodes.get(p.id).outer)
+          .concat([...root.querySelectorAll('.cell.blocked')]);
+        others.forEach((node) => fill.effects.push(node.animate(
+          [{ opacity: 1 }, { opacity: 0.2, offset: 0.2 }, { opacity: 0.2, offset: 0.85 }, { opacity: 1 }],
+          { duration: FILL_MS + 300, delay: wait })));
+        const popped = new Set();
+        C.animate(wait + FILL_MS, (t) => {
+          if (fills.get(d) !== fill) return; // broken meanwhile
+          const k = Math.max(0, (t * (wait + FILL_MS) - wait) / FILL_MS);
+          const len = C.ease(Math.min(1, k)) / 2; // from each end
+          path.setAttribute('stroke-dasharray', len >= 0.5 ? 'none' : len + ' ' + (1 - 2 * len) + ' ' + len);
+          stops.forEach((s) => {
+            if (popped.has(s) || k <= 0 || len < s.at) return;
+            popped.add(s);
+            flash(nodes.get(s.piece.id).outer, 'goal-pop', 450);
+          });
+        });
+      });
+      return ends;
+    }
+
     let boardShown = false; // has update() drawn the board's outline colour yet?
     let lastLive = options && options.before ? options.before.live : null;
     let cueTile = options && options.cueTile ? options.cueTile : null; // see tileCue
@@ -1096,7 +1349,17 @@ window.Circuit = window.Circuit || {};
       snapshot() {
         const signs = new Map();
         puzzle.pieces.forEach((p) => { if (p.puzzle) signs.set(p.id, signOf(p)); });
-        return { live: lastLive || new Set(), signs, solved: root.classList.contains('solved') };
+        return { live: lastLive || new Set(), signs, solved: root.classList.contains('solved'), fills: new Set(fills.keys()) };
+      },
+
+      // Goal layer: the poured purple fades back to the line's own colour (one
+      // that is still pouring is left alone).
+      fadeFill() {
+        fills.forEach((fill) => {
+          if (fill.faded || performance.now() < fill.endsAt - 100) return;
+          fill.faded = true;
+          fill.path.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, easing: 'ease-in-out', fill: 'forwards' });
+        });
       },
 
       // Redraws piece positions, tile shapes and powered networks.
@@ -1183,7 +1446,7 @@ window.Circuit = window.Circuit || {};
           if (types.length) {
             // A tile can carry two connections (one per wire group); its glow
             // takes the colour of the first one.
-            setType(outer, 'net', types[0]);
+            setType(outer, 'net', shownType(types[0]));
             if (!wasLit && litDelays.length) {
               outer.classList.remove('powered');
               later(Math.min(...litDelays), () => { outer.classList.add('powered'); flash(outer, 'pop', 300); });
@@ -1301,21 +1564,27 @@ window.Circuit = window.Circuit || {};
         if (!boardShown) root.classList.add('instant');
         root.classList.toggle('solved', connections.solved);
         api.sweepMs = 0;
+        // the goal layer: after the outline has drawn, a new connection fills with purple
+        const lit = Math.max(0, ...delays.values());
+        const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
+        const shownBefore = boardShown ? new Set(fills.keys()) : beforeView ? beforeView.fills || new Set() : null;
+        const draws = connections.solved && !wasSolved && !(options && options.holdOutline);
+        const poured = updateFill(connections, shownBefore, lit + (draws ? sweepMsFor(sides) : 0));
         if (flow()) {
           if (!connections.solved || (options && options.holdOutline)) {
             root.classList.remove('outlined');
             sweepRun++; // a sweep that is still running stops
             if (sweepEl) { sweepEl.remove(); sweepEl = null; }
           } else if (!wasSolved) {
-            const wait = Math.max(0, ...delays.values()); // after the connection has rippled through
-            const sides = connections.joinedPoints.length ? connections.joinedPoints : ['left'];
-            api.sweepMs = wait + sweepMsFor(sides); // when the lines meet (the game zooms out then)
-            later(wait, () => sweepOutline(sides));
-          } else if (!boardShown || !sweepEl) {
-            root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
+            const meet = lit + sweepMsFor(sides); // after the ripple, the outline's lines meet
+            api.sweepMs = Math.max(meet, poured); // the game goes on then (on the goal layer: after the pour)
+            later(lit, () => sweepOutline(sides));
+          } else {
+            if (!boardShown || !sweepEl) root.classList.add('outlined'); // e.g. the timer above was cancelled by a newer update
+            api.sweepMs = poured; // another shape, already solved: just the pour
           }
         }
-        if (connections.solved && connections.valid[0]) setType(root, 'net', connections.valid[0].type); // the board outline takes its colour (Flow look)
+        if (connections.solved && connections.valid[0]) setType(root, 'net', shownType(connections.valid[0].type)); // the board outline takes its colour (Flow look)
         if (!boardShown) {
           root.getBoundingClientRect(); // makes the browser apply the colour before the fade is switched back on
           root.classList.remove('instant');
@@ -1332,7 +1601,7 @@ window.Circuit = window.Circuit || {};
       // colour and the pieces seat with a tiny settle. `big` is for a reveal.
       solveMoment(big) {
         const first = C.getConnections(puzzle).valid[0];
-        setType(root, 'net', first ? first.type : 'slide');
+        setType(root, 'net', shownType(first ? first.type : 'slide'));
         flash(root, 'bloom', big ? 900 : 600);
         flash(root, 'edge-flash', big ? 900 : 600);
         puzzle.pieces.forEach((p) => {

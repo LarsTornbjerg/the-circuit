@@ -35,8 +35,11 @@
   const TYPE_MS = 32; // a reveal writes the new puzzle name one letter every this many ms
   const REVEAL_PAUSE_MS = 1000; // the same pause before a reveal
 
+  const trophyRow = document.getElementById('trophies'); // below the board (only levels with a goal layer)
   // One record per level set the player has opened:
-  //   set -> { level, seen, joinedOf, puzzle }
+  //   set -> { level, seen, joinedOf, trophies, puzzle }
+  //   trophies - Map(shape -> { route, span }) of the shapes made on the goal layer
+  //   connected - the shapes connected there right now, to spot one made again
   //   seen     - every puzzle of that level that has been on screen
   //   joinedOf - puzzle -> its joined points when last checked, to spot changes
   //   puzzle   - the puzzle that was on screen when the player left
@@ -49,6 +52,8 @@
   let level = null;
   let seen = null;
   let joinedOf = null;
+  let trophies = null;
+  let connected = null;
 
   const game = {
     level: null,
@@ -68,12 +73,17 @@
         const data = C.LEVELS.find((l) => l.set === set);
         if (!data) throw new Error('No level for the level set "' + set + '"');
         const loaded = C.loadLevel(data);
-        sets.set(set, { level: loaded, seen: new Set(), joinedOf: new Map(), puzzle: loaded.first });
+        sets.set(set, { level: loaded, seen: new Set(), joinedOf: new Map(), trophies: new Map(), connected: new Set(), puzzle: loaded.first });
       }
       const record = sets.get(set);
       level = game.level = record.level;
       seen = record.seen;
       joinedOf = record.joinedOf;
+      trophies = record.trophies;
+      connected = record.connected;
+      trophyRow.innerHTML = '';
+      trophyRow.hidden = !level.root.goal;
+      gameEl.classList.toggle('with-trophies', !!level.root.goal);
       game.lastZoom = null;
       // The look of this level: 'flow-light' or 'flow-juice' (milestone 20), or
       // none for today's art. render.js reads C.look, style.css reads data-look.
@@ -100,6 +110,7 @@
       showNames(puzzle);
       showBackground(puzzle);
       showInventory();
+      showTrophies(puzzle);
       if (game.onShow) game.onShow();
       // Coming back from a sub-puzzle can finish this puzzle too (the tile
       // changed shape), so check for auto-return here as well as after moves.
@@ -181,6 +192,12 @@
         game.busy = false;
         game.show(next); // also redraws the slots
       });
+    },
+
+    // DEBUG ONLY (the T key, js/debug.js): awards the next trophy not earned yet.
+    debugTrophy() {
+      const next = C.TROPHY_SHAPES.find((shape) => !trophies.has(shape));
+      if (game.puzzle.goal && next) award([next], [], 0); // no real route: the plain shape
     },
 
     // Input calls this after every move that happened, with the new connections.
@@ -377,6 +394,76 @@
     layerBar.classList.toggle('waiting', !C.showIndicator(shown));
   }
 
+  // The trophy row shows only on the goal layer, once the first one is earned.
+  // It keeps its room otherwise, so the board never changes size.
+  const flying = new Set(); // earned shapes whose capture hasn't landed yet
+  function showTrophies(puzzle) {
+    // the layer changed: drop any capture still on its way
+    gameEl.querySelectorAll('.capture').forEach((n) => n.remove());
+    flying.clear();
+    trophyRow.classList.remove('greys-hidden');
+    const on = !!puzzle.goal && trophies.size > 0;
+    trophyRow.classList.toggle('waiting', !on);
+    if (on) C.drawTrophies(trophyRow, trophies, flying);
+  }
+
+  // These shapes, already earned, have just been made again.
+  function bounce(shapes, wait) {
+    const playing = level;
+    setTimeout(() => {
+      if (level !== playing || !game.puzzle.goal || game.busy) return;
+      shapes.forEach((shape) => C.bounceTrophy(trophyRow.querySelector('[data-shape="' + shape + '"]')));
+      game.view.fadeFill(); // as it bounces
+    }, wait);
+  }
+
+  // Earns these shapes. A photo of the board is taken for each at once, and
+  // after `wait` ms flies down to its trophy (if the player is still on the
+  // goal layer then; if not, they show as earned next time).
+  //   networks - the connections on screen (C.getConnections(..).valid), for the routes
+  function award(fresh, networks, wait) {
+    if (!fresh.length) return;
+    const first = trophies.size === 0;
+    const puzzle = game.puzzle;
+    const playing = level;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const captures = fresh.map((shape) => {
+      const network = networks.find((n) => shape.split('-').every((side) => n.points.includes(side)));
+      trophies.set(shape, { route: network ? C.routeOf(puzzle, network) : null, span: puzzle.size * C.CELL });
+      if (!calm) flying.add(shape);
+      return calm ? null : C.createCapture(puzzle, gameEl, svg);
+    });
+    setTimeout(() => {
+      if (level !== playing || game.puzzle !== puzzle || game.busy) return;
+      // the very first time the grey ones stay away until the copy has landed
+      if (first && !calm) trophyRow.classList.add('greys-hidden');
+      trophyRow.classList.remove('waiting');
+      C.drawTrophies(trophyRow, trophies, flying);
+      if (calm) return;
+      fresh.forEach((shape, i) => {
+        const slot = trophyRow.querySelector('[data-shape="' + shape + '"]');
+        captures[i].fly(slot, i * 450, () => {
+          flying.delete(shape);
+          C.drawTrophies(trophyRow, trophies, flying);
+          C.replay(slot, 'landed');
+          C.burstTrophy(trophyRow, slot);
+          if (!flying.size && trophyRow.classList.contains('greys-hidden')) revealGreys(playing);
+          else if (!first) game.view.fadeFill(); // as it lands
+        });
+      });
+    }, wait);
+  }
+
+  // The last beat of the first trophy: the grey ones arrive, showing what is left.
+  function revealGreys(playing) {
+    setTimeout(() => {
+      if (level !== playing || !trophyRow.classList.contains('greys-hidden')) return; // the player moved on
+      trophyRow.classList.remove('greys-hidden');
+      C.drawTrophies(trophyRow, trophies, flying, true);
+      game.view.fadeFill(); // as the grey ones arrive
+    }, 650); // after the burst
+  }
+
   // Auto-return: if the puzzle on screen has just been solved (its joined
   // points changed and it has a valid connection, see C.shouldAutoReturn),
   // pause so the glow can be seen, then zoom out. The first time out to a
@@ -384,6 +471,22 @@
   function checkReturn(connections) {
     const puzzle = game.puzzle;
     const parent = level.parentOf.get(puzzle);
+    // The goal layer: any new shape connected here earns its trophy, after the
+    // outline has drawn itself (or the connection has lit up).
+    // One made again (broken, then connected anew) bounces its trophy.
+    if (puzzle.goal) {
+      const wait = game.view.sweepMs || game.view.rippleMs;
+      const now = C.newTrophies(new Map(), connections.valid);
+      const again = now.filter((shape) => trophies.has(shape) && !connected.has(shape));
+      connected.clear();
+      now.forEach((shape) => connected.add(shape));
+      const fresh = C.newTrophies(trophies, connections.valid);
+      award(fresh, connections.valid, wait);
+      if (again.length) bounce(again, wait);
+      // Nothing to celebrate (the route changed, the shape didn't): the purple just fades.
+      const view = game.view;
+      if (!fresh.length && !again.length) setTimeout(() => view.fadeFill(), wait);
+    }
     // Focus swap: a move can change the puzzles waiting below (linked boxes).
     if (level.focus && level.focus.unlocked) showInventory();
     // A puzzle we have no record of (first time on screen) counts as unchanged.
@@ -439,6 +542,7 @@
   function zoom(parent, tile, direction, ms, innerPuzzle, reveal) {
     game.busy = true;
     showNames(direction === 'in' ? innerPuzzle : parent, reveal ? ms * 0.45 : undefined); // where we are going
+    showTrophies(direction === 'in' ? innerPuzzle : parent);
     svg.innerHTML = '';
     // Zooming out to a puzzle that was not solved when the player left it: its outline stays
     // neutral during the zoom, and game.show() then draws it in (Flow look).

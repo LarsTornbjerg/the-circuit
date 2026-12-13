@@ -491,6 +491,28 @@ window.Circuit = window.Circuit || {};
     };
   };
 
+  // A valid network as one line, walked from its point `from`: the pieces and
+  // tiles in order, [{ piece, group, entry, exit }], with the sides the line
+  // comes in and goes out. (Straight and corner pieces only: no branches.)
+  C.routeSteps = function (puzzle, network, from) {
+    const steps = [];
+    let entry = from;
+    let piece = network.pieces.find((p) => touchesPoint(puzzle, p, from) && C.wiringOf(p).some((g) => g.includes(from)));
+    while (piece && steps.length <= network.pieces.length) {
+      const wiring = C.wiringOf(piece);
+      const group = wiring.findIndex((g) => g.includes(entry));
+      if (group < 0) break;
+      const exit = wiring[group].find((side) => side !== entry);
+      steps.push({ piece, group, entry, exit });
+      const d = C.DIRS[SIDE_TO_DIR[exit]];
+      const row = piece.row + d.dr;
+      const col = piece.col + d.dc;
+      piece = C.inBounds(puzzle, row, col) ? puzzle.cells[row][col] : null;
+      entry = OPPOSITE[exit];
+    }
+    return steps;
+  };
+
   // For the power-up ripple (milestone 19): how far each part of a valid
   // network is from the network's first point, counted in steps. The ripple
   // starts at the left or top point when there is one (reading order), so it
