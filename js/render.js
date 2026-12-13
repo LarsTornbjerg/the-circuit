@@ -763,48 +763,110 @@ window.Circuit = window.Circuit || {};
     }
   };
 
-  // The trophies below the board (see C.newTrophies): a small board for each
-  // shape, grey until earned. The six are drawn once and then only change class.
-  //   earned - Set of shape names
-  //   fresh  - optional: the shapes earned just now, which animate
-  //   enter  - true the very first time: the row arrives before the award
-  C.drawTrophies = function (container, earned, fresh = [], enter = false) {
-    if (!container.children.length) {
-      C.TROPHY_SHAPES.forEach((shape) => {
-        const [a, b] = shape.split('-').map((side) => EDGE_100[side]);
-        const svg = el('svg', { class: 'trophy', viewBox: '-14 -14 128 128', 'data-shape': shape }, container);
-        const art = el('g', { class: 'trophy-art' }, svg);
-        el('rect', { class: 'trophy-frame', x: 0, y: 0, width: 100, height: 100, rx: 24 }, art);
-        // A corner bends round the middle; a straight runs through it.
-        const d = 'M ' + a + ' Q 50 50 ' + b;
-        el('path', { class: 'trophy-line', d }, art);
-        el('path', { class: 'trophy-lit', d, pathLength: 1 }, art);
-        [a, b].forEach(([x, y]) => {
-          const flat = y === 0 || y === 100; // on the top or bottom edge
-          el('rect', { class: 'trophy-pad', x: x - (flat ? 16 : 7), y: y - (flat ? 7 : 16), width: flat ? 32 : 14, height: flat ? 14 : 32 }, art);
-        });
-        el('circle', { class: 'trophy-ring', cx: 50, cy: 50, r: 50 }, svg);
-      });
-    }
-    container.setAttribute('aria-label', 'Trophies: ' + earned.size + ' of ' + C.TROPHY_SHAPES.length);
+  // The path a network takes across a puzzle, as the board draws it (a tile's
+  // part is its real line, see realLine): one { x, y, d } per wire, in board units.
+  // A trophy keeps it, so it shows the route the player really made.
+  C.routeOf = function (puzzle, network) {
+    return network.wires.map(({ piece, group, sides }) => ({
+      x: piece.col * CELL,
+      y: piece.row * CELL,
+      d: piece.puzzle ? realLine(piece, group, () => 0) : flowPath(sides, 0),
+    }));
+  };
+
+  // The trophies below the board (see C.newTrophies): each is a small copy of
+  // the board, with its outline, connectors and line. Grey until earned, then
+  // violet with the route the player made. The six frames are drawn once.
+  //   earned - Map(shape -> { route, span }): route from C.routeOf (null: the
+  //            plain shape), span the board's width in its own units
+  //   flying - Set of earned shapes whose capture hasn't landed yet (still grey)
+  //   enter  - true the very first time: the row arrives before the capture
+  C.drawTrophies = function (container, earned, flying, enter) {
+    if (!container.children.length) C.TROPHY_SHAPES.forEach((shape) => drawTrophy(shape, container));
     [...container.children].forEach((svg, i) => {
       const shape = svg.dataset.shape;
-      svg.classList.toggle('earned', earned.has(shape));
+      const on = earned.has(shape) && !flying.has(shape);
+      svg.classList.toggle('earned', on);
+      const line = svg.querySelector('.trophy-route');
+      line.innerHTML = '';
+      const made = on && earned.get(shape);
+      if (made && made.route) {
+        const k = 100 / made.span; // board units -> trophy units
+        made.route.forEach(({ x, y, d }) => {
+          el('path', { class: 'trophy-line', d, transform: 'scale(' + k + ') translate(' + x + ' ' + y + ')', 'vector-effect': 'non-scaling-stroke' }, line);
+        });
+      }
+      svg.classList.toggle('own-route', !!(made && made.route));
       if (enter) {
-        svg.style.setProperty('--enter-delay', i * 70 + 'ms');
+        svg.style.setProperty('--enter-delay', i * 60 + 'ms');
         C.replay(svg, 'enter');
         setTimeout(() => svg.classList.remove('enter'), 900);
       }
-      const n = fresh.indexOf(shape);
-      if (n < 0) return;
-      const delay = (enter ? 800 : 0) + n * 350;
-      svg.style.setProperty('--award-delay', delay + 'ms');
-      C.replay(svg, 'award');
-      setTimeout(() => svg.classList.remove('award'), delay + 1200);
     });
+    container.setAttribute('aria-label', 'Trophies: ' + earned.size + ' of ' + C.TROPHY_SHAPES.length);
   };
+
+  // One trophy frame: a board 100 wide with the shape's two connectors. The
+  // outline has a gap around each connector, as on the board.
+  function drawTrophy(shape, container) {
+    const sides = shape.split('-');
+    const svg = el('svg', { class: 'trophy', viewBox: '-9 -9 118 118', 'data-shape': shape }, container);
+    const pads = sides.map((side) => {
+      const [x, y] = EDGE_100[side];
+      const flat = y === 0 || y === 100; // on the top or bottom edge
+      return { x: x - (flat ? 8 : 3), y: y - (flat ? 3 : 8), width: flat ? 16 : 6, height: flat ? 6 : 16 };
+    });
+    const id = 'trophy-gaps-' + shape;
+    const mask = el('mask', { id, maskUnits: 'userSpaceOnUse', x: -20, y: -20, width: 140, height: 140 }, svg);
+    el('rect', { x: -20, y: -20, width: 140, height: 140, fill: 'white' }, mask);
+    const GAP = 4;
+    pads.forEach((p) => el('rect', { x: p.x - GAP, y: p.y - GAP, width: p.width + 2 * GAP, height: p.height + 2 * GAP, fill: 'black' }, mask));
+    el('rect', { class: 'trophy-fill', x: 0, y: 0, width: 100, height: 100, rx: 8 }, svg);
+    el('rect', { class: 'trophy-frame', x: 0, y: 0, width: 100, height: 100, rx: 8, mask: 'url(#' + id + ')' }, svg);
+    // the plain shape: like a board's line, to the middle and on (bent there for a corner)
+    const d = 'M ' + EDGE_100[sides[0]].join(' ') + ' L 50 50 L ' + EDGE_100[sides[1]].join(' ');
+    el('path', { class: 'trophy-line trophy-plain', d, 'vector-effect': 'non-scaling-stroke' }, svg);
+    el('g', { class: 'trophy-route' }, svg);
+    pads.forEach((p) => el('rect', Object.assign({ class: 'trophy-pad' }, p), svg));
+  }
   // Where each side's middle is on a trophy's 100 x 100 board.
   const EDGE_100 = { top: [50, 0], right: [100, 50], bottom: [50, 100], left: [0, 50] };
+
+  // A "photo" of the puzzle as it looks right now, to fly down to a trophy.
+  // Take it at once (the player may move on), then call fly() when it's time.
+  //   fly(slot, delay, landed) - adds it over the board, flashes it, and shrinks
+  //   it onto the trophy `slot`; landed() is called as it arrives
+  C.createCapture = function (puzzle, container, board) {
+    const photo = el('svg', { class: 'capture' });
+    C.setCamera(photo, C.boxOf(puzzle));
+    C.createView(photo, puzzle).update();
+    const span = puzzle.size * CELL;
+    const flashRect = el('rect', { class: 'capture-flash', x: 0, y: 0, width: span, height: span, rx: 17.5 }, photo);
+    const FLASH_MS = 320, FLY_MS = 800;
+    return {
+      fly(slot, delay, landed) {
+        const from = board.getBoundingClientRect();
+        const to = slot.getBoundingClientRect();
+        Object.assign(photo.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' });
+        container.appendChild(photo);
+        // the board inside the photo and inside the trophy (both have a margin around them)
+        const scale = (to.width * 100 / 118) / (from.width * span / C.boxOf(puzzle).w);
+        const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+        const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+        const total = FLASH_MS + FLY_MS;
+        photo.style.opacity = '0';
+        flashRect.animate([{ opacity: 0.9 }, { opacity: 0 }], { duration: FLASH_MS, delay, fill: 'both' });
+        photo.animate([
+          { opacity: 1, transform: 'none', offset: 0 },
+          { opacity: 1, transform: 'scale(1.04)', offset: FLASH_MS / total, easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+          { opacity: 1, transform: 'translate(' + dx * 0.85 + 'px, ' + dy * 0.85 + 'px) scale(' + (scale + (1 - scale) * 0.15) + ')', offset: 0.82 },
+          { opacity: 0, transform: 'translate(' + dx + 'px, ' + dy + 'px) scale(' + scale + ')', offset: 1 },
+        ], { duration: total, delay, fill: 'forwards' });
+        setTimeout(() => { if (photo.isConnected) landed(); }, delay + FLASH_MS + FLY_MS * 0.7);
+        setTimeout(() => photo.remove(), delay + total + 50);
+      },
+    };
+  };
 
   // Restarts a CSS animation class on an element (used for the quick slide-in
   // when the name or the layer text changes).

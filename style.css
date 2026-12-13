@@ -1548,41 +1548,43 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 }
 #trophies {
   display: flex;
-  gap: 10px;
-  height: 52px;
+  gap: 8px;
+  height: 72px;
   flex: none;
+  align-items: center;
   transition: opacity 400ms ease, visibility 400ms;
 }
 /* Hidden until the first trophy, and on lower layers (it keeps its room). */
 #trophies.waiting { opacity: 0; visibility: hidden; }
 
-.trophy { width: 52px; height: 52px; overflow: visible; }
-.trophy-art { transform-origin: 50px 50px; }
-.trophy-frame { fill: none; stroke: var(--cell-line); stroke-width: 6; }
-.trophy-line, .trophy-lit { fill: none; stroke: var(--cell-line); stroke-width: 12; }
-.trophy-lit { stroke: var(--goal); opacity: 0; stroke-dasharray: 1; }
+/* A small board: the same fill, outline, connectors and line as the real one. */
+.trophy { width: min(72px, calc((100vw - 72px) / 6)); height: auto; aspect-ratio: 1; overflow: visible; }
+.trophy-fill { fill: var(--board); }
+.trophy-frame { fill: none; stroke: var(--cell-line); stroke-width: 3.5; }
 .trophy-pad { fill: var(--cell-line); }
-.trophy-ring { fill: none; stroke: var(--goal); stroke-width: 6; opacity: 0; transform-origin: 50px 50px; }
+.trophy-line { fill: none; stroke: var(--cell-line); stroke-width: 3px; stroke-linejoin: round; }
 .trophy.earned .trophy-frame { stroke: var(--goal); }
 .trophy.earned .trophy-pad { fill: var(--goal); }
-.trophy.earned .trophy-lit { opacity: 1; }
+.trophy.earned .trophy-line { stroke: var(--wire); }
+.trophy.own-route .trophy-plain { display: none; }
 
 /* The first time: the grey row arrives, one after the other. */
 .trophy.enter { animation: trophy-in 420ms ease-out var(--enter-delay) backwards; }
-/* Being earned: it grows, its line draws itself in violet and a ring goes out. */
-.trophy.award .trophy-art { animation: trophy-pop 700ms ease-out var(--award-delay) backwards; }
-.trophy.award .trophy-lit { animation: trophy-draw 500ms ease-in-out var(--award-delay) backwards; }
-.trophy.award .trophy-frame { animation: trophy-stroke 500ms ease var(--award-delay) backwards; }
-.trophy.award .trophy-pad { animation: trophy-fill 500ms ease var(--award-delay) backwards; }
-.trophy.award .trophy-ring { animation: trophy-ring 800ms ease-out calc(var(--award-delay) + 300ms); }
-
+/* The capture arrives: the trophy gives a little under it. */
+.trophy.landed { animation: trophy-land 420ms ease-out; }
 @keyframes trophy-in { from { opacity: 0; transform: translateY(14px); } }
-@keyframes trophy-pop { 45% { transform: scale(1.45); } 70% { transform: scale(0.92); } }
-@keyframes trophy-draw { from { stroke-dashoffset: 1; } }
-@keyframes trophy-stroke { from { stroke: var(--cell-line); } }
-@keyframes trophy-fill { from { fill: var(--cell-line); } }
-@keyframes trophy-ring { from { opacity: 0.9; transform: scale(0.7); } to { opacity: 0; transform: scale(1.7); } }
+@keyframes trophy-land { 30% { transform: scale(1.18); } 65% { transform: scale(0.95); } }
+
+/* The photo of the board on its way down to a trophy (C.createCapture). */
+.capture {
+  position: fixed;
+  z-index: 10;
+  pointer-events: none;
+  overflow: visible;
+}
+.capture .board-fill { filter: drop-shadow(0 6px 14px rgba(var(--fg-rgb), 0.3)); }
+.capture-flash { fill: #ffffff; opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
-  .trophy.enter, .trophy.award * { animation: none !important; }
+  .trophy.enter, .trophy.landed { animation: none; }
 }

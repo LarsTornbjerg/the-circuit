@@ -38,7 +38,7 @@
   const trophyRow = document.getElementById('trophies'); // below the board (only levels with a goal layer)
   // One record per level set the player has opened:
   //   set -> { level, seen, joinedOf, trophies, puzzle }
-  //   trophies - the shapes made on the goal layer (see C.newTrophies)
+  //   trophies - Map(shape -> { route, span }) of the shapes made on the goal layer
   //   seen     - every puzzle of that level that has been on screen
   //   joinedOf - puzzle -> its joined points when last checked, to spot changes
   //   puzzle   - the puzzle that was on screen when the player left
@@ -71,7 +71,7 @@
         const data = C.LEVELS.find((l) => l.set === set);
         if (!data) throw new Error('No level for the level set "' + set + '"');
         const loaded = C.loadLevel(data);
-        sets.set(set, { level: loaded, seen: new Set(), joinedOf: new Map(), trophies: new Set(), puzzle: loaded.first });
+        sets.set(set, { level: loaded, seen: new Set(), joinedOf: new Map(), trophies: new Map(), puzzle: loaded.first });
       }
       const record = sets.get(set);
       level = game.level = record.level;
@@ -194,7 +194,7 @@
     // DEBUG ONLY (the T key, js/debug.js): awards the next trophy not earned yet.
     debugTrophy() {
       const next = C.TROPHY_SHAPES.find((shape) => !trophies.has(shape));
-      if (game.puzzle.goal && next) award([next], 0);
+      if (game.puzzle.goal && next) award([next], [], 0); // no real route: the plain shape
     },
 
     // Input calls this after every move that happened, with the new connections.
@@ -393,23 +393,45 @@
 
   // The trophy row shows only on the goal layer, once the first one is earned.
   // It keeps its room otherwise, so the board never changes size.
+  const flying = new Set(); // earned shapes whose capture hasn't landed yet
   function showTrophies(puzzle) {
+    // the layer changed: drop any capture still on its way
+    gameEl.querySelectorAll('.capture').forEach((n) => n.remove());
+    flying.clear();
     const on = !!puzzle.goal && trophies.size > 0;
     trophyRow.classList.toggle('waiting', !on);
-    if (on) C.drawTrophies(trophyRow, trophies);
+    if (on) C.drawTrophies(trophyRow, trophies, flying);
   }
 
-  // Earns these shapes, and animates them after `wait` ms (if the player is
-  // still on the goal layer then; if not, they show as earned next time).
-  function award(fresh, wait) {
+  // Earns these shapes. A photo of the board is taken for each at once, and
+  // after `wait` ms flies down to its trophy (if the player is still on the
+  // goal layer then; if not, they show as earned next time).
+  //   networks - the connections on screen (C.getConnections(..).valid), for the routes
+  function award(fresh, networks, wait) {
     if (!fresh.length) return;
     const first = trophies.size === 0;
-    fresh.forEach((shape) => trophies.add(shape));
+    const puzzle = game.puzzle;
     const playing = level;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const captures = fresh.map((shape) => {
+      const network = networks.find((n) => shape.split('-').every((side) => n.points.includes(side)));
+      trophies.set(shape, { route: network ? C.routeOf(puzzle, network) : null, span: puzzle.size * C.CELL });
+      if (!calm) flying.add(shape);
+      return calm ? null : C.createCapture(puzzle, gameEl, svg);
+    });
     setTimeout(() => {
-      if (level !== playing || !game.puzzle.goal) return;
+      if (level !== playing || game.puzzle !== puzzle || game.busy) return;
       trophyRow.classList.remove('waiting');
-      C.drawTrophies(trophyRow, trophies, fresh, first);
+      C.drawTrophies(trophyRow, trophies, flying, first);
+      if (calm) return;
+      fresh.forEach((shape, i) => {
+        const slot = trophyRow.querySelector('[data-shape="' + shape + '"]');
+        captures[i].fly(slot, (first ? 750 : 0) + i * 450, () => {
+          flying.delete(shape);
+          C.drawTrophies(trophyRow, trophies, flying);
+          C.replay(slot, 'landed');
+        });
+      });
     }, wait);
   }
 
@@ -422,7 +444,7 @@
     const parent = level.parentOf.get(puzzle);
     // The goal layer: any new shape connected here earns its trophy, after the
     // outline has drawn itself (or the connection has lit up).
-    if (puzzle.goal) award(C.newTrophies(trophies, connections.valid), game.view.sweepMs || game.view.rippleMs);
+    if (puzzle.goal) award(C.newTrophies(trophies, connections.valid), connections.valid, game.view.sweepMs || game.view.rippleMs);
     // Focus swap: a move can change the puzzles waiting below (linked boxes).
     if (level.focus && level.focus.unlocked) showInventory();
     // A puzzle we have no record of (first time on screen) counts as unchanged.
