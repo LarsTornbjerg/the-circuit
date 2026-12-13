@@ -16,6 +16,17 @@ check('A4 is 440 Hz', C.noteFrequency('A4'), 440);
 check('an octave down halves it', C.noteFrequency('A3'), 220);
 check('middle C', Math.round(C.noteFrequency('C4') * 100) / 100, 261.63);
 
+check('a sharp is one semitone up, a flat one down',
+  [C.noteFrequency('A#3'), C.noteFrequency('Bb3')].map(Math.round), [233, 233]);
+
+// The average height of a layer's melody, in semitones.
+const height = (notes) => {
+  const melody = notes.flat().filter((n) => n.voice === 'pluck');
+  return melody.reduce((sum, n) => sum + 12 * Math.log2(C.noteFrequency(n.note)), 0) / melody.length;
+};
+check('each layer sits clearly higher or lower than the one before',
+  layers.slice(1).every((l, i) => Math.abs(height(l) - height(layers[i])) >= 5), true);
+
 check('at least five layers have their own notes', C.MUSIC_LAYERS >= 5, true);
 check('the loop is 8 bars of 8 steps', C.MUSIC_LOOP_STEPS, 64);
 check('every layer has the same rhythm', layers.every((l) => rhythm(l) === rhythm(layers[0])), true);

@@ -22,27 +22,29 @@ window.Circuit = window.Circuit || {};
 
   // The notes, one list per layer (layer 1 first), one line per bar:
   // the bass note, then the bar's three melody notes.
-  // No sharps or flats anywhere, so two layers never clash while they overlap.
+  // Each layer has its own key and its own height, so that changing layers is
+  // easy to hear: high and bright close in, lower and moodier further out, then
+  // wide open (very low and very high at once) on the last one.
   const LAYERS = [
-    [ // layer 1: close in, small and bright
-      'A2 E5 C5 A4', 'A2 B4 C5 E5', 'F2 C5 A4 E5', 'F2 A4 C5 D5',
-      'C3 E5 G5 D5', 'C3 C5 D5 E5', 'G2 D5 B4 G4', 'G2 A4 B4 D5',
+    [ // layer 1: C major, high and bright
+      'C3 G5 E5 C6', 'C3 D5 E5 G5', 'F3 A5 F5 C6', 'F3 E5 F5 A5',
+      'C3 C6 B5 G5', 'C3 E5 G5 A5', 'G3 B5 G5 D5', 'G3 D5 E5 G5',
     ],
-    [ // layer 2: a bit lower, warmer
-      'C3 G4 E4 C5', 'C3 D4 E4 G4', 'A2 E4 C4 A4', 'A2 G4 E4 D4',
-      'F2 A4 F4 C5', 'F2 E4 F4 A4', 'G2 B4 G4 D4', 'G2 C4 D4 G4',
+    [ // layer 2: D minor, in the middle, wistful
+      'D3 A4 F4 D5', 'D3 E4 F4 A4', 'Bb2 F4 D5 Bb4', 'Bb2 C5 D5 F4',
+      'G2 Bb4 G4 D5', 'G2 A4 Bb4 D4', 'A2 E5 C#5 A4', 'A2 C#5 D5 E4',
     ],
-    [ // layer 3: lower again
-      'D3 A4 F4 D4', 'D3 E4 F4 A4', 'G2 B3 D4 G4', 'G2 A4 G4 D4',
-      'F2 C4 A3 F4', 'F2 G4 E4 C4', 'E2 B3 E4 G4', 'E2 D4 B3 A3',
+    [ // layer 3: E flat major, lower and warm
+      'Eb2 Eb4 Bb3 G4', 'Eb2 F4 G4 Bb3', 'C3 G4 Eb4 C4', 'C3 D4 C4 G3',
+      'Ab2 C4 Ab3 Eb4', 'Ab2 G4 Ab4 C4', 'Bb2 D4 Bb3 F4', 'Bb2 F4 G4 Bb3',
     ],
-    [ // layer 4: wider leaps
-      'F2 A3 E4 C5', 'F2 G4 C4 A4', 'E2 G3 D4 B4', 'E2 G4 B3 E4',
-      'D3 F3 C4 A4', 'D3 E4 A3 F4', 'C3 E3 B3 G4', 'G2 D4 B3 A3',
+    [ // layer 4: F sharp minor, the darkest
+      'F#2 C#3 A3 F#3', 'F#2 G#3 A3 C#3', 'D2 A3 F#3 D3', 'D2 E3 F#3 A3',
+      'B2 D3 F#3 B3', 'B2 C#3 D3 F#3', 'E2 B3 G#3 E3', 'E2 F#3 G#3 B3',
     ],
-    [ // layer 5 and further: the widest, the whole world
-      'F2 C4 A4 E5', 'G2 D4 B4 G5', 'A2 E4 C5 G5', 'E2 B3 G4 D5',
-      'F2 A3 F4 C5', 'C3 G3 E4 G5', 'D3 F4 A4 E5', 'G2 B3 D4 B4',
+    [ // layer 5 and further: D major, wide open, the whole world
+      'D2 F#5 A4 D6', 'D2 E5 F#5 A5', 'G2 B5 G5 D6', 'G2 A4 B4 D5',
+      'B2 F#5 D5 B5', 'B2 C#5 D5 F#5', 'A2 E5 C#6 A5', 'A2 C#5 E5 A5',
     ],
   ].map((bars) => bars.map((bar) => bar.split(' ')));
 
@@ -66,10 +68,12 @@ window.Circuit = window.Circuit || {};
     return notes;
   };
 
-  // A note name's pitch in hertz: 'A4' is 440.
+  // A note name's pitch in hertz: 'A4' is 440. A '#' raises a note one
+  // semitone and a 'b' lowers it: 'F#3', 'Bb2'.
   C.noteFrequency = function (name) {
     const semitones = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
-    const fromA4 = semitones[name[0]] + 12 * (Number(name.slice(1)) - 4);
+    const [, letter, accidental, octave] = name.match(/^([A-G])([#b]?)(\d)$/);
+    const fromA4 = semitones[letter] + { '#': 1, b: -1, '': 0 }[accidental] + 12 * (octave - 4);
     return 440 * Math.pow(2, fromA4 / 12);
   };
 
