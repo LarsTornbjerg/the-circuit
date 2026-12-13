@@ -3750,7 +3750,8 @@ window.Circuit.LEVELS.push({
 // ---------------------------------------------------------------------------
 // Six Ways (menu button 'Trophies' on the Prototypes screen, Flow look): a level made for
 // the six trophies. Three layers: the top is 5x5 with a blue point on every side and eight
-// tiles; each tile is a 5x5 board holding four 3x3 puzzles (41 puzzles in all).
+// tiles; each tile is a 5x5 board whose pieces are all tiles too, 7 or 8 3x3 puzzles each
+// (67 puzzles in all).
 // Every puzzle below the top can be solved into two different tiles (another shape, another
 // colour, or both), and all six pairs of points can be connected on the top.
 // The comments give the two ways and the moves the stored solution takes (re-solving a tile
@@ -3822,6 +3823,49 @@ window.Circuit.LEVELS.push({
       p(1, 1, 'v'),
     ],
   };
+  // Hinge: blue right + left (5) or amber top + bottom (6)
+  const hinge = {
+    name: 'Hinge',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'swap', bottom: 'swap' },
+    cells: [
+      p(1, 0, 'v', 'a'),
+      p(2, 0, 'h', 'a'),
+      p(0, 2, 'v'),
+      p(2, 2, 'h', 'a'),
+      p(0, 0, 'h', 'a'),
+      p(1, 2, 'v', 'a'),
+    ],
+  };
+  // Elbow Room: blue top + right (6) or blue right + left (6)
+  const elbowRoom = {
+    name: 'Elbow Room',
+    size: 3,
+    points: ['top', 'right', 'left'],
+    cells: [
+      p(0, 2, 'tr'),
+      p(0, 1, 'h'),
+      p(2, 1, 'h'),
+      p(1, 2, 'v'),
+      p(2, 0, 'v'),
+      p(2, 2, 'h'),
+    ],
+  };
+  // Shortcut: blue top + left (6) or green right + bottom (6)
+  const shortcut = {
+    name: 'Shortcut',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'rotate', bottom: 'rotate' },
+    blocked: [[0, 2]],
+    cells: [
+      p(2, 2, 'lt'),
+      p(0, 1, 'rb'),
+      p(2, 0, 'h'),
+      p(1, 2, 'v'),
+    ],
+  };
 
   // Junction: blue right + left (7) or blue top + left (9)
   const junction = {
@@ -3834,9 +3878,9 @@ window.Circuit.LEVELS.push({
       t(2, 2, 'long-way', longWay),
       t(1, 1, 'under-pass', underPass),
       t(2, 3, 'up-or-over', upOrOver),
-      p(3, 3, 'h'),
-      p(3, 2, 'tr'),
-      p(2, 0, 'lt'),
+      t(3, 3, 'hinge', hinge),
+      t(3, 2, 'elbow-room', elbowRoom),
+      t(2, 0, 'shortcut', shortcut),
     ],
   };
 
@@ -3894,6 +3938,63 @@ window.Circuit.LEVELS.push({
       p(2, 2, 'lt'),
     ],
   };
+  // Stepping Stone: blue top + bottom (6) or blue right + bottom (4)
+  const steppingStone = {
+    name: 'Stepping Stone',
+    size: 3,
+    points: ['top', 'right', 'bottom'],
+    cells: [
+      p(1, 2, 'v'),
+      p(0, 0, 'v'),
+      p(2, 1, 'rb'),
+      p(1, 1, 'h'),
+      p(1, 0, 'v'),
+      p(0, 2, 'h'),
+    ],
+  };
+  // Plumb Line: blue top + right (4) or amber bottom + left (6)
+  const plumbLine = {
+    name: 'Plumb Line',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { bottom: 'swap', left: 'swap' },
+    blocked: [[1, 1]],
+    cells: [
+      p(0, 1, 'bl', 'a'),
+      p(1, 2, 'tr'),
+      p(2, 2, 'bl', 'a'),
+      p(2, 0, 'tr'),
+    ],
+  };
+  // Tight Corner: blue bottom + left (6) or blue top + bottom (6)
+  const tightCorner = {
+    name: 'Tight Corner',
+    size: 3,
+    points: ['top', 'bottom', 'left'],
+    cells: [
+      p(0, 0, 'v'),
+      p(2, 2, 'bl'),
+      p(1, 0, 'v'),
+      p(1, 2, 'v'),
+      p(0, 1, 'h'),
+      p(1, 1, 'bl'),
+    ],
+  };
+  // Back Door: blue top + bottom (6) or green right + left (6)
+  const backDoor = {
+    name: 'Back Door',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'rotate', left: 'rotate' },
+    cells: [
+      p(2, 1, 'h', 'g'),
+      p(1, 0, 'v', 'g'),
+      p(1, 2, 'v'),
+      p(2, 2, 'v'),
+      p(0, 2, 'h'),
+      p(0, 1, 'h'),
+    ],
+  };
 
   // Lower Road: blue top + bottom (6) or blue right + bottom (6)
   const lowerRoad = {
@@ -3906,10 +4007,10 @@ window.Circuit.LEVELS.push({
       t(4, 2, 'cross-check', crossCheck),
       t(3, 3, 'either-way', eitherWay),
       t(2, 2, 'second-colour', secondColour),
-      p(1, 2, 'v'),
-      p(1, 1, 'tr'),
-      p(0, 2, 'bl'),
-      p(2, 1, 'v'),
+      t(1, 2, 'stepping-stone', steppingStone),
+      t(1, 1, 'plumb-line', plumbLine),
+      t(0, 2, 'tight-corner', tightCorner),
+      t(2, 1, 'back-door', backDoor),
     ],
   };
 
@@ -3971,6 +4072,50 @@ window.Circuit.LEVELS.push({
       p(2, 2, 'bl', 'a'),
     ],
   };
+  // Downpipe: blue right + left (6) or green top + bottom (5)
+  const downpipe = {
+    name: 'Downpipe',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'rotate', bottom: 'rotate' },
+    cells: [
+      p(2, 1, 'h'),
+      p(0, 1, 'h'),
+      p(1, 1, 'v'),
+      p(2, 0, 'h'),
+      p(0, 2, 'v'),
+      p(2, 2, 'v'),
+    ],
+  };
+  // Ledge: blue top + bottom (5) or amber right + left (5)
+  const ledge = {
+    name: 'Ledge',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'swap', left: 'swap' },
+    cells: [
+      p(0, 0, 'h'),
+      p(0, 1, 'h'),
+      p(0, 2, 'h'),
+      p(1, 0, 'v'),
+      p(2, 2, 'v'),
+      p(1, 1, 'v'),
+    ],
+  };
+  // Gatepost: blue right + bottom (5) or amber top + left (6)
+  const gatepost = {
+    name: 'Gatepost',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'swap', left: 'swap' },
+    blocked: [[2, 0]],
+    cells: [
+      p(0, 0, 'h', 'a'),
+      p(1, 2, 'lt'),
+      p(2, 2, 'v'),
+      p(0, 2, 'rb', 'a'),
+    ],
+  };
 
   // Amber Yard: blue top + left (6) or amber right + bottom (7)
   const amberYard = {
@@ -3984,9 +4129,9 @@ window.Circuit.LEVELS.push({
       t(4, 1, 'amber-drop', amberDrop),
       t(3, 2, 'two-roads', twoRoads),
       t(2, 1, 'mirror', mirror),
-      p(2, 4, 'h'),
-      p(2, 2, 'v'),
-      p(2, 0, 'rb'),
+      t(2, 4, 'downpipe', downpipe),
+      t(2, 2, 'ledge', ledge),
+      t(2, 0, 'gatepost', gatepost),
     ],
   };
 
@@ -4050,6 +4195,50 @@ window.Circuit.LEVELS.push({
       p(2, 1, 'bl', 'a'),
     ],
   };
+  // Spare Part: blue right + bottom (6) or green top + left (6)
+  const sparePart = {
+    name: 'Spare Part',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'rotate', left: 'rotate' },
+    cells: [
+      p(1, 1, 'lt'),
+      p(0, 0, 'h'),
+      p(2, 2, 'rb'),
+      p(2, 0, 'v'),
+      p(2, 1, 'h'),
+    ],
+  };
+  // Kink: amber top + bottom (5) or amber right + bottom (4)
+  const kink = {
+    name: 'Kink',
+    size: 3,
+    points: ['top', 'right', 'bottom'],
+    types: { top: 'swap', right: 'swap', bottom: 'swap' },
+    cells: [
+      p(2, 0, 'v', 'a'),
+      p(1, 1, 'h', 'a'),
+      p(1, 2, 'lt', 'a'),
+      p(0, 2, 'v', 'a'),
+      p(2, 2, 'rb'),
+      p(1, 0, 'v', 'a'),
+    ],
+  };
+  // Side Door: blue top + bottom (4) or amber right + left (4)
+  const sideDoor = {
+    name: 'Side Door',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'swap', left: 'swap' },
+    cells: [
+      p(0, 1, 'h'),
+      p(0, 0, 'v'),
+      p(0, 2, 'h'),
+      p(1, 0, 'v'),
+      p(1, 1, 'v', 'a'),
+      p(2, 2, 'h'),
+    ],
+  };
 
   // Trade Winds: amber top + bottom (5) or amber bottom + left (7)
   const tradeWinds = {
@@ -4063,9 +4252,9 @@ window.Circuit.LEVELS.push({
       t(2, 1, 'switchyard', switchyard),
       t(1, 2, 'cross-trade', crossTrade),
       t(2, 2, 'low-trade', lowTrade),
-      p(0, 1, 'rb'),
-      p(3, 1, 'v', 'a'),
-      p(4, 2, 'v'),
+      t(0, 1, 'spare-part', sparePart),
+      t(3, 1, 'kink', kink),
+      t(4, 2, 'side-door', sideDoor),
     ],
   };
 
@@ -4128,6 +4317,62 @@ window.Circuit.LEVELS.push({
       p(1, 2, 'v', 'g'),
     ],
   };
+  // Flip Side: amber right + left (5) or amber top + left (3)
+  const flipSide = {
+    name: 'Flip Side',
+    size: 3,
+    points: ['top', 'right', 'left'],
+    types: { top: 'swap', right: 'swap', left: 'swap' },
+    cells: [
+      p(0, 0, 'v'),
+      p(2, 2, 'h', 'a'),
+      p(0, 2, 'h', 'a'),
+      p(2, 1, 'h', 'a'),
+      p(1, 1, 'lt'),
+    ],
+  };
+  // Carousel: green right + bottom (4) or blue top + left (6)
+  const carousel = {
+    name: 'Carousel',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'rotate', bottom: 'rotate' },
+    cells: [
+      p(2, 1, 'h', 'g'),
+      p(0, 2, 'rb'),
+      p(2, 2, 'h'),
+      p(0, 1, 'lt', 'g'),
+      p(1, 0, 'lt'),
+    ],
+  };
+  // Cog: blue top + left (4) or blue top + bottom (4)
+  const cog = {
+    name: 'Cog',
+    size: 3,
+    points: ['top', 'bottom', 'left'],
+    blocked: [[2, 2], [0, 2]],
+    cells: [
+      p(0, 1, 'v'),
+      p(1, 2, 'lt'),
+      p(0, 0, 'v'),
+      p(1, 1, 'v'),
+      p(2, 1, 'h'),
+    ],
+  };
+  // Weighbridge: green right + left (6) or blue top + bottom (4)
+  const weighbridge = {
+    name: 'Weighbridge',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'rotate', left: 'rotate' },
+    cells: [
+      p(1, 2, 'v'),
+      p(0, 0, 'h'),
+      p(0, 2, 'v'),
+      p(2, 1, 'h'),
+      p(1, 1, 'v', 'g'),
+    ],
+  };
 
   // Turntable: green right + left (7) or blue top + bottom (10)
   const turntable = {
@@ -4141,10 +4386,10 @@ window.Circuit.LEVELS.push({
       t(2, 0, 'weathervane', weathervane),
       t(0, 2, 'quick-spin', quickSpin),
       t(2, 4, 'turn-or-slide', turnOrSlide),
-      p(1, 3, 'h', 'a'),
-      p(1, 2, 'rb', 'g'),
-      p(2, 2, 'lt'),
-      p(4, 2, 'h', 'g'),
+      t(1, 3, 'flip-side', flipSide),
+      t(1, 2, 'carousel', carousel),
+      t(2, 2, 'cog', cog),
+      t(4, 2, 'weighbridge', weighbridge),
     ],
   };
 
@@ -4210,6 +4455,51 @@ window.Circuit.LEVELS.push({
       p(2, 1, 'bl', 'g'),
     ],
   };
+  // Lever: green right + left (5) or green top + left (6)
+  const lever = {
+    name: 'Lever',
+    size: 3,
+    points: ['top', 'right', 'left'],
+    types: { top: 'rotate', right: 'rotate', left: 'rotate' },
+    cells: [
+      p(0, 0, 'lt', 'g'),
+      p(1, 2, 'h', 'g'),
+      p(0, 1, 'rb', 'g'),
+      p(1, 0, 'rb', 'g'),
+      p(1, 1, 'tr', 'g'),
+    ],
+  };
+  // Spindle: green top + bottom (6) or blue right + left (6)
+  const spindle = {
+    name: 'Spindle',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'rotate', bottom: 'rotate' },
+    cells: [
+      p(1, 2, 'v'),
+      p(2, 2, 'v'),
+      p(2, 1, 'h'),
+      p(0, 1, 'h', 'g'),
+      p(2, 0, 'h'),
+      p(1, 0, 'v', 'g'),
+    ],
+  };
+  // Windlass: green right + left (5) or green top + left (6)
+  const windlass = {
+    name: 'Windlass',
+    size: 3,
+    points: ['top', 'right', 'left'],
+    types: { top: 'rotate', right: 'rotate', left: 'rotate' },
+    blocked: [[2, 1], [2, 2]],
+    cells: [
+      p(0, 0, 'tr', 'g'),
+      p(2, 0, 'h'),
+      p(1, 0, 'tr', 'g'),
+      p(0, 1, 'rb', 'g'),
+      p(1, 1, 'tr'),
+      p(1, 2, 'h', 'g'),
+    ],
+  };
 
   // Whirl: green bottom + left (3) or green top + left (6)
   const whirl = {
@@ -4223,9 +4513,9 @@ window.Circuit.LEVELS.push({
       t(2, 2, 'spin-corner', spinCorner),
       t(3, 2, 'spin-cross', spinCross),
       t(2, 1, 'long-spin', longSpin),
-      p(0, 2, 'h', 'g'),
-      p(2, 0, 'v', 'g'),
-      p(1, 2, 'h', 'g'),
+      t(0, 2, 'lever', lever),
+      t(2, 0, 'spindle', spindle),
+      t(1, 2, 'windlass', windlass),
     ],
   };
 
@@ -4287,6 +4577,49 @@ window.Circuit.LEVELS.push({
       p(2, 2, 'h'),
     ],
   };
+  // Crank: blue top + bottom (3) or amber right + left (4)
+  const crank = {
+    name: 'Crank',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { right: 'swap', left: 'swap' },
+    cells: [
+      p(0, 1, 'h'),
+      p(0, 2, 'v'),
+      p(1, 1, 'h', 'a'),
+      p(2, 1, 'h', 'a'),
+      p(2, 2, 'v'),
+      p(2, 0, 'v', 'a'),
+    ],
+  };
+  // Loose End: green top + bottom (4) or green right + bottom (6)
+  const looseEnd = {
+    name: 'Loose End',
+    size: 3,
+    points: ['top', 'right', 'bottom'],
+    types: { top: 'rotate', right: 'rotate', bottom: 'rotate' },
+    cells: [
+      p(2, 2, 'rb', 'g'),
+      p(1, 0, 'tr'),
+      p(2, 1, 'tr', 'g'),
+      p(0, 1, 'v', 'g'),
+      p(1, 2, 'bl', 'g'),
+    ],
+  };
+  // Half Turn: green top + bottom (4) or blue right + left (6)
+  const halfTurn = {
+    name: 'Half Turn',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'rotate', bottom: 'rotate' },
+    cells: [
+      p(2, 0, 'h'),
+      p(0, 0, 'h'),
+      p(1, 1, 'v', 'g'),
+      p(1, 0, 'v'),
+      p(0, 1, 'v', 'g'),
+    ],
+  };
 
   // Gearworks: amber right + left (8) or green top + bottom (7)
   const gearworks = {
@@ -4300,9 +4633,9 @@ window.Circuit.LEVELS.push({
       t(2, 0, 'pivot', pivot),
       t(1, 2, 'crossroad', crossroad),
       t(2, 3, 'bar', bar),
-      p(0, 1, 'v'),
-      p(4, 3, 'v', 'g'),
-      p(2, 4, 'v', 'g'),
+      t(0, 1, 'crank', crank),
+      t(4, 3, 'loose-end', looseEnd),
+      t(2, 4, 'half-turn', halfTurn),
     ],
   };
 
@@ -4363,6 +4696,50 @@ window.Circuit.LEVELS.push({
       p(0, 2, 'v'),
     ],
   };
+  // Keystone: blue top + bottom (6) or blue top + left (6)
+  const keystone = {
+    name: 'Keystone',
+    size: 3,
+    points: ['top', 'bottom', 'left'],
+    cells: [
+      p(2, 0, 'rb'),
+      p(0, 0, 'lt'),
+      p(2, 1, 'lt'),
+      p(1, 2, 'bl'),
+      p(1, 0, 'tr'),
+      p(2, 2, 'v'),
+    ],
+  };
+  // Lantern: blue right + left (4) or amber top + bottom (5)
+  const lantern = {
+    name: 'Lantern',
+    size: 3,
+    points: ['top', 'right', 'bottom', 'left'],
+    types: { top: 'swap', bottom: 'swap' },
+    cells: [
+      p(2, 0, 'v', 'a'),
+      p(0, 0, 'v', 'a'),
+      p(1, 2, 'h'),
+      p(1, 0, 'v'),
+      p(0, 2, 'h', 'a'),
+      p(2, 2, 'h', 'a'),
+    ],
+  };
+  // Tailpiece: amber right + left (3) or amber top + left (5)
+  const tailpiece = {
+    name: 'Tailpiece',
+    size: 3,
+    points: ['top', 'right', 'left'],
+    types: { top: 'swap', right: 'swap', left: 'swap' },
+    blocked: [[2, 2]],
+    cells: [
+      p(0, 1, 'h', 'a'),
+      p(2, 1, 'v', 'a'),
+      p(0, 0, 'h'),
+      p(1, 2, 'h', 'a'),
+      p(0, 2, 'lt', 'a'),
+    ],
+  };
 
   // Spectrum: blue top + right (10) or amber bottom + left (9)
   const spectrum = {
@@ -4376,9 +4753,9 @@ window.Circuit.LEVELS.push({
       t(1, 2, 'bend-both', bendBoth),
       t(4, 2, 'far-corner', farCorner),
       t(2, 2, 'corner-pair', cornerPair),
-      p(2, 1, 'v'),
-      p(3, 3, 'h'),
-      p(3, 1, 'h', 'a'),
+      t(2, 1, 'keystone', keystone),
+      t(3, 3, 'lantern', lantern),
+      t(3, 1, 'tailpiece', tailpiece),
     ],
   };
 

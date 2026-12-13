@@ -1,6 +1,6 @@
 // Six Ways (menu button Trophies, set 'six'): three layers made for the six trophies.
 // The top is 5x5 with a point on every side and eight tiles; each tile is a 5x5 board holding
-// four 3x3 puzzles. Every puzzle below the top can be solved into two different tiles.
+// only tiles, 7 or 8 of them, each a 3x3 puzzle. Every puzzle below the top can be solved into two different tiles.
 // Run from the project folder: node tests/level-six.test.js (under a minute)
 global.window = {};
 require('../js/pieces.js');
@@ -24,11 +24,12 @@ const leaves = all.filter(([, p]) => !tiles(p).length);
 const overviews = all.filter(([id, p]) => tiles(p).length && id !== 'top');
 
 check('three layers', level.layers, 3);
-check('41 puzzles: the top, 8 overviews and 32 small puzzles', [all.length, overviews.length, leaves.length], [41, 8, 32]);
+check('67 puzzles: the top, 8 overviews and 58 small puzzles', [all.length, overviews.length, leaves.length], [67, 8, 58]);
 check('the top is 5x5 with a point on every side, all blue', [level.root.size, level.root.points.length, Object.values(level.root.pointTypes)], [5, 4, ['slide', 'slide', 'slide', 'slide']]);
 check('the top earns trophies', level.root.goal, true);
 check('the top has 8 tiles and no plain pieces', [tiles(level.root).length, level.root.pieces.length], [8, 8]);
-check('every overview is 5x5 and holds 4 tiles', overviews.map(([, p]) => [p.size, tiles(p).length]), overviews.map(() => [5, 4]));
+check('every overview is 5x5, with 7 or 8 tiles and no plain pieces',
+  overviews.every(([, p]) => p.size === 5 && p.pieces.every((x) => x.puzzle) && (p.pieces.length === 7 || p.pieces.length === 8)), true);
 check('every small puzzle is 3x3', leaves.every(([, p]) => p.size === 3), true);
 check('straights and corners only', all.every(([, p]) => p.pieces.every((x) => x.puzzle || C.SHAPES[x.shape].length === 2)), true);
 check('no locks', all.every(([, p]) => p.pieces.every((x) => !x.lock)), true);
@@ -76,7 +77,7 @@ all.forEach(([id]) => {
   const puzzle = id === 'top' ? fresh.root : fresh.puzzles[id];
   const inside = tiles(puzzle);
   const keys = inside.map((tile) => Object.keys(solutions).find((k) => k.startsWith(tile.tileId + '@')).split('@')[1]);
-  // Every mix of the two ways for every tile (4 or 8 tiles: at most 256 mixes).
+  // Every mix of the two ways for every tile (at most 8 tiles: 256 mixes).
   const ways = inside.map((tile, i) => [undefined, keys[i]].map((key) => {
     C.debugSolve(fresh, tile.puzzle, freshStarts, key);
     tile.visited = true;
