@@ -6,9 +6,10 @@
 // hidden while the menu is open, and it remembers each set's level, so going
 // back to the menu and pressing Continue carries on exactly where the player
 // left that set (until the page is reloaded).
-// The small icon in the top-left corner of the game goes back to the menu, and
-// the speaker in the top-right corner turns the music off and on. The music
-// (js/music.js) only plays inside a puzzle.
+// The small icon in the top-left corner of the game goes back to the menu, the
+// speaker in the bottom-left corner turns the music off and on, and the icon in
+// the bottom-right corner turns full screen on and off. The music (js/music.js)
+// only plays inside a puzzle.
 window.Circuit = window.Circuit || {};
 
 (function (C) {
@@ -88,6 +89,43 @@ window.Circuit = window.Circuit || {};
     soundIcon.classList.toggle('muted', muted);
     soundIcon.setAttribute('aria-label', label);
     soundIcon.title = label;
+  }
+
+  // Full screen. Some browsers still use the "webkit" names (older Safari on iPad);
+  // iPhone Safari has neither, so the button stays hidden there.
+  const root = document.documentElement;
+  const canFullscreen = !!(root.requestFullscreen || root.webkitRequestFullscreen);
+  const fullscreenIcon = document.getElementById('fullscreen');
+
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+
+  // The icon shows corners pointing in while full screen is on.
+  function drawFullscreen() {
+    const on = !!fullscreenElement();
+    const label = on ? 'Leave full screen' : 'Enter full screen';
+    fullscreenIcon.classList.toggle('on', on);
+    fullscreenIcon.setAttribute('aria-label', label);
+    fullscreenIcon.title = label;
+  }
+
+  fullscreenIcon.hidden = !canFullscreen;
+  if (canFullscreen) {
+    fullscreenIcon.addEventListener('click', () => {
+      if (fullscreenElement()) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else {
+        // The promise can be rejected (the browser said no); then nothing changes.
+        const asked = (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+        if (asked && asked.catch) asked.catch(() => {});
+      }
+      fullscreenIcon.blur(); // so a later Enter or Space doesn't press it by accident
+    });
+    // Also fires when the player leaves with Esc or F11, so the icon always matches.
+    document.addEventListener('fullscreenchange', drawFullscreen);
+    document.addEventListener('webkitfullscreenchange', drawFullscreen);
+    drawFullscreen();
   }
 
   backButton.addEventListener('click', () => showPage('main'));
