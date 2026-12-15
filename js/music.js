@@ -175,13 +175,21 @@ window.Circuit = window.Circuit || {};
   // ---- The sound ----
 
   // Builds the path to the speakers. The piano goes into `bus`, which is heard
-  // directly and through a short echo; bass and drums go straight to `master`,
-  // so the beat stays crisp. `master` fades the whole music in and out.
+  // directly and through a short echo; the drums go straight to `master`, so
+  // the beat stays crisp. `master` fades the whole music in and out.
+  // Everything with a pitch (the piano, vibraphone and marimba on `bus`, and
+  // the bass) passes through `tonal`, which a zoom turns down while the whistle
+  // changes layers (C.zoomMix), so the old and new keys never sound together
+  // and the drums play on. The whistle has its own way in, `air`.
   C.musicOutput = function (ctx) {
     const master = ctx.createGain();
     master.connect(ctx.destination);
+    const tonal = ctx.createGain();
+    tonal.connect(master);
     const bus = ctx.createGain();
-    bus.connect(master);
+    bus.connect(tonal);
+    const air = ctx.createGain();
+    air.connect(master);
 
     const echo = ctx.createDelay(1);
     echo.delayTime.value = stepLength(0);
@@ -189,7 +197,8 @@ window.Circuit = window.Circuit || {};
     again.gain.value = 0.2;
     const wet = ctx.createGain(); // how loud the echo is
     wet.gain.value = 0.18;
-    bus.connect(echo);
+    tonal.connect(echo);
+    air.connect(echo);
     echo.connect(again);
     again.connect(echo);
     echo.connect(wet);
@@ -200,7 +209,7 @@ window.Circuit = window.Circuit || {};
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    return { master, bus, noise };
+    return { master, tonal, bus, air, noise };
   };
 
   // A volume that rises to `gain` and dies away over `length` seconds.
@@ -331,7 +340,17 @@ window.Circuit = window.Circuit || {};
     volume.gain.linearRampToValueAtTime(0.0001, time + seconds);
     pulse.connect(volume);
     air.connect(volume);
-    volume.connect(out.bus);
+    volume.connect(out.air);
+  };
+
+  // When things happen during a zoom that takes `seconds`, in seconds from its
+  // start. The old layer's notes fade out until `down`; the notes change to
+  // the new layer at `swap`, while they cannot be heard; the new notes fade in
+  // from `up` until the zoom ends. The whistle, loud in the middle, covers the gap.
+  C.zoomMix = function (seconds) {
+    const down = Math.min(0.35, seconds * 0.3);
+    const up = seconds - Math.min(0.6, seconds * 0.4);
+    return { down, swap: (down + up) / 2, up };
   };
 
   // Plays one knock from C.EFFECTS, `time` being when the move was made.
@@ -377,7 +396,7 @@ window.Circuit = window.Circuit || {};
       tone.connect(volume);
       edge.connect(faint);
       faint.connect(volume);
-      volume.connect(out.master);
+      volume.connect(out.tonal);
       return;
     }
 
@@ -442,6 +461,7 @@ window.Circuit = window.Circuit || {};
   let nextTime = 0; // when that step sounds
   let layer = 1; // the layer whose notes are playing
   let wanted = 1; // the layer on screen
+  let swapAt = null; // during a zoom, when the notes change layer (see C.zoomMix); otherwise null
   let inPuzzle = false;
   let muted = false;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* no storage: not remembered */ }
@@ -451,7 +471,12 @@ window.Circuit = window.Circuit || {};
     // After a hiccup, carry on from now instead of playing the missed notes at once.
     if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.05;
     while (nextTime < ctx.currentTime + AHEAD) {
-      if (step % 2 === 0) layer = wanted; // new notes start on a beat
+      // New notes start on a beat. During a zoom they change at the quiet moment instead
+      // (the rhythm is the same on every layer, so any step will do).
+      if (swapAt === null ? step % 2 === 0 : nextTime >= swapAt) {
+        layer = wanted;
+        swapAt = null;
+      }
       C.musicStep(layer, step).forEach((n) => C.musicNote(ctx, out, n, nextTime));
       nextTime += stepLength(step);
       step = (step + 1) % LOOP_STEPS;
@@ -480,6 +505,7 @@ window.Circuit = window.Circuit || {};
       ctx.resume();
       if (!timer) {
         layer = wanted;
+        swapAt = null;
         step -= step % STEPS_PER_BAR; // pick up at the start of a bar
         nextTime = ctx.currentTime + 0.05;
         timer = setInterval(book, 40);
@@ -511,8 +537,21 @@ window.Circuit = window.Circuit || {};
     // Silent when the sound is off.
     zoom(direction, ms, fromLayer, toLayer, reveal) {
       if (!timer) return;
+      const start = ctx.currentTime + 0.01;
+      const seconds = ms / 1000;
       const curve = C.whistleCurve(fromLayer, toLayer, direction, reveal, 48);
-      C.musicWhistle(ctx, out, curve, ctx.currentTime + 0.01, ms / 1000);
+      C.musicWhistle(ctx, out, curve, start, seconds);
+      // Seamless change of music: the old notes fade out, the whistle glides, the new
+      // notes fade in. Layers that share their notes (3, 4, 5...) just keep playing.
+      if (barsOf(fromLayer) === barsOf(toLayer)) return;
+      const mix = C.zoomMix(seconds);
+      const level = out.tonal.gain;
+      level.cancelScheduledValues(start);
+      level.setValueAtTime(level.value, start);
+      level.linearRampToValueAtTime(0, start + mix.down);
+      level.setValueAtTime(0, start + mix.up);
+      level.linearRampToValueAtTime(1, start + seconds);
+      swapAt = start + mix.swap;
     },
 
     // The board's outline has started drawing itself and takes `ms` to close.

@@ -66,6 +66,12 @@ const bloop = glide(3, 4, 'in', false);
 check('whistle: between layers with the same note it bloops up and comes back',
   [Math.round(bloop[0]), Math.round(bloop[bloop.length - 1]), Math.max(...bloop) > bloop[0] * 1.2],
   [Math.round(C.whistlePitch(3)), Math.round(C.whistlePitch(3)), true]);
+// The change of music during a zoom: out, change, in, in that order and inside the zoom.
+[0.5, 0.65, 1.6].forEach((seconds) => {
+  const mix = C.zoomMix(seconds);
+  check('zoom of ' + seconds + ' s: the old notes fade out, change while silent, and fade in before it ends',
+    mix.down > 0 && mix.down < mix.swap && mix.swap < mix.up && mix.up < seconds, true);
+});
 const instruments = (layer) => [...new Set(loop(layer).flat()
   .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
 check('each layer has its own melody instrument',
