@@ -120,7 +120,7 @@ window.Circuit = window.Circuit || {};
   // between different tracks. Each layer has a centre note for the whistle (layer 1 high,
   // layer 2 in the middle, layer 3 and further out low) and the whistle uses the note of
   // the bar's chord that is nearest to it, so zooming 'in' climbs and zooming 'out' falls.
-  C.WHISTLE_CENTRES = ['C6', 'D5', 'F#4'];
+  C.WHISTLE_CENTRES = ['D5', 'F#4', 'B3'];
   C.whistlePitch = function (layer) {
     const notes = C.WHISTLE_CENTRES;
     return C.noteFrequency(notes[Math.min(Math.max(layer, 1), notes.length) - 1]);
@@ -314,7 +314,7 @@ window.Circuit = window.Circuit || {};
     const glint = oscillator(ctx, 'sine', curve[0] * 2, time, length);
     glint.frequency.setValueCurveAtTime(curve.map((v) => v * 2), time, seconds);
     const faint = ctx.createGain();
-    faint.gain.value = 0.12;
+    faint.gain.value = 0.2;
     glint.connect(faint);
     // The pulse of the vibraphone's turning fans, and a hint of vibrato.
     const pulse = ctx.createGain();
@@ -348,8 +348,8 @@ window.Circuit = window.Circuit || {};
     // over the last third of the zoom so it is gone as the camera stops.
     const volume = ctx.createGain();
     volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(0.075, time + Math.min(0.08, seconds * 0.2));
-    volume.gain.setValueAtTime(0.075, time + seconds * 0.65);
+    volume.gain.linearRampToValueAtTime(0.09, time + Math.min(0.08, seconds * 0.2));
+    volume.gain.setValueAtTime(0.09, time + seconds * 0.65);
     volume.gain.linearRampToValueAtTime(0.0001, time + seconds);
     pulse.connect(volume);
     air.connect(volume);
