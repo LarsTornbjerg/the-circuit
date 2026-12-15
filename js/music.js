@@ -115,24 +115,37 @@ window.Circuit = window.Circuit || {};
     };
   };
 
-  // The sound of a zoom: a slide whistle that glides between the pitches of the
-  // two layers. Each layer has one note from its own key (layer 1 high C, layer
-  // 2 D, layer 3 and further out a low F sharp), so zooming 'in' climbs and
-  // zooming 'out' falls, and you hear the same pitch every time you arrive on a layer.
-  C.WHISTLE_NOTES = ['C6', 'D5', 'F#4'];
+  // The sound of a zoom: a slide whistle that glides from a note of the track
+  // it leaves to a note of the track it arrives in, so it feels like moving
+  // between different tracks. Each layer has a centre note for the whistle (layer 1 high,
+  // layer 2 in the middle, layer 3 and further out low) and the whistle uses the note of
+  // the bar's chord that is nearest to it, so zooming 'in' climbs and zooming 'out' falls.
+  C.WHISTLE_CENTRES = ['C6', 'D5', 'F#4'];
   C.whistlePitch = function (layer) {
-    const notes = C.WHISTLE_NOTES;
+    const notes = C.WHISTLE_CENTRES;
     return C.noteFrequency(notes[Math.min(Math.max(layer, 1), notes.length) - 1]);
   };
 
+  // The whistle's note for `layer` at bar `bar` of the loop, in hertz: the chord note
+  // (in any octave) nearest to the layer's centre note.
+  C.whistleTarget = function (layer, bar) {
+    const bars = barsOf(layer);
+    const centre = C.whistlePitch(layer);
+    let best = null;
+    bars[bar % bars.length][1].forEach((note) => {
+      const octaves = Math.round(Math.log2(centre / C.noteFrequency(note)));
+      const hertz = C.noteFrequency(note) * Math.pow(2, octaves);
+      if (best === null || Math.abs(Math.log(hertz / centre)) < Math.abs(Math.log(best / centre))) best = hertz;
+    });
+    return best;
+  };
+
   // How the whistle's pitch moves while the camera zooms: `count` pitches in
-  // hertz, evenly in time, from layer `fromLayer`'s note to layer `toLayer`'s.
-  // It follows the camera (C.zoomK), so the slow-motion dip of a reveal slows it too.
-  // Between two layers with the same note (layers 3, 4, 5...) it makes a little
+  // hertz, evenly in time, from `from` to `to` hertz. It follows the camera
+  // (C.zoomK), so the slow-motion dip of a reveal slows it too. When both
+  // ends are the same note (layers that share their music: 3, 4, 5...) it makes a little
   // bloop instead, up four semitones and back, so a zoom is never silent.
-  C.whistleCurve = function (fromLayer, toLayer, direction, reveal, count) {
-    const from = C.whistlePitch(fromLayer);
-    const to = C.whistlePitch(toLayer);
+  C.whistleCurve = function (from, to, direction, reveal, count) {
     const curve = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
@@ -466,6 +479,18 @@ window.Circuit = window.Circuit || {};
   let muted = false;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* no storage: not remembered */ }
 
+  // Which bar of the loop sounds at `time` (in the audio context's seconds),
+  // counted from the steps already booked.
+  function barAt(time) {
+    let s = (step + LOOP_STEPS - 1) % LOOP_STEPS; // the last booked step
+    let start = nextTime - stepLength(s);
+    while (start + stepLength(s) <= time) {
+      start += stepLength(s);
+      s = (s + 1) % LOOP_STEPS;
+    }
+    return Math.floor(s / STEPS_PER_BAR);
+  }
+
   // Books the notes that are due soon. Runs many times a second.
   function book() {
     // After a hiccup, carry on from now instead of playing the missed notes at once.
@@ -539,11 +564,16 @@ window.Circuit = window.Circuit || {};
       if (!timer) return;
       const start = ctx.currentTime + 0.01;
       const seconds = ms / 1000;
-      const curve = C.whistleCurve(fromLayer, toLayer, direction, reveal, 48);
+      // It leaves from a note of the chord playing now and lands on a note of the chord
+      // that plays when the zoom ends, each in its own layer's track.
+      const same = barsOf(fromLayer) === barsOf(toLayer);
+      const leaving = C.whistleTarget(fromLayer, barAt(start));
+      const arriving = same ? leaving : C.whistleTarget(toLayer, barAt(start + seconds));
+      const curve = C.whistleCurve(leaving, arriving, direction, reveal, 48);
       C.musicWhistle(ctx, out, curve, start, seconds);
       // Seamless change of music: the old notes fade out, the whistle glides, the new
       // notes fade in. Layers that share their notes (3, 4, 5...) just keep playing.
-      if (barsOf(fromLayer) === barsOf(toLayer)) return;
+      if (same) return;
       const mix = C.zoomMix(seconds);
       const level = out.tonal.gain;
       level.cancelScheduledValues(start);

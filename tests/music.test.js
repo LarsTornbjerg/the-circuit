@@ -49,23 +49,34 @@ const pitch = (note) => C.noteFrequency(note);
     tones.every((v) => pitch(v.to) > pitch(v.from) && chord.includes(v.to)), true);
 });
 check('one tone for each line, left and right', C.fillNotes(1, 0).tones.map((v) => Math.sign(v.side)), [-1, 1]);
-// The zoom whistle: it glides between the layers' own notes.
-const hz = (curve) => [curve[0], curve[curve.length - 1]].map((v) => Math.round(v * 10) / 10);
+// The zoom whistle: it glides between notes of the layers' own chords.
+const bars = Array.from({ length: 8 }, (_, bar) => bar);
+const targets = (layer) => bars.map((bar) => C.whistleTarget(layer, bar));
+[1, 2, 3].forEach((layer) => {
+  // A note's place in the octave (0-11 semitones above A), whatever its octave.
+  const place = (hz) => Math.round((((12 * Math.log2(hz / 440)) % 12) + 12) % 12) % 12;
+  const fits = bars.every((bar) => C.fillNotes(layer, bar).chord.map((n) => place(C.noteFrequency(n))).includes(place(C.whistleTarget(layer, bar))));
+  check('whistle: layer ' + layer + ' lands on a note of its chord in every bar', fits, true);
+  check('whistle: layer ' + layer + ' stays within 3 semitones of its centre note',
+    targets(layer).every((v) => Math.abs(12 * Math.log2(v / C.whistlePitch(layer))) <= 3), true);
+});
+check('whistle: layers are ordered high to low whatever the bar',
+  Math.min(...targets(1)) > Math.max(...targets(2)) && Math.min(...targets(2)) > Math.max(...targets(3)), true);
+check('whistle: layers further out use layer 3\'s notes', targets(5), targets(3));
 const glide = (a, b, direction, reveal) => C.whistleCurve(a, b, direction, reveal, 48);
-check('whistle: zooming in from layer 2 to 1 climbs from layer 2\'s note to layer 1\'s',
-  hz(glide(2, 1, 'in', false)), [C.whistlePitch(2), C.whistlePitch(1)].map((v) => Math.round(v * 10) / 10));
-check('whistle: zooming out from layer 1 to 3 falls from layer 1\'s note to layer 3\'s',
-  hz(glide(1, 3, 'out', false)), [C.whistlePitch(1), C.whistlePitch(3)].map((v) => Math.round(v * 10) / 10));
-check('whistle: layers are ordered high to low', C.whistlePitch(1) > C.whistlePitch(2) && C.whistlePitch(2) > C.whistlePitch(3), true);
-check('whistle: layers further out keep layer 3\'s note', [C.whistlePitch(4), C.whistlePitch(9)], [C.whistlePitch(3), C.whistlePitch(3)]);
-const rising = glide(3, 1, 'in', false);
+const ends = (curve) => [curve[0], curve[curve.length - 1]].map((v) => Math.round(v * 10) / 10);
+check('whistle: zooming in leaves from the first pitch and lands on the second',
+  ends(glide(400, 900, 'in', false)), [400, 900]);
+check('whistle: zooming out leaves from the first pitch and lands on the second',
+  ends(glide(900, 400, 'out', true)), [900, 400]);
+const rising = glide(400, 900, 'in', false);
 check('whistle: a glide never turns back', rising.every((v, i) => i === 0 || v >= rising[i - 1]), true);
-const falling = glide(1, 3, 'out', true);
+const falling = glide(900, 400, 'out', true);
 check('whistle: a reveal glide falls all the way down', falling.every((v, i) => i === 0 || v <= falling[i - 1]), true);
-const bloop = glide(3, 4, 'in', false);
-check('whistle: between layers with the same note it bloops up and comes back',
-  [Math.round(bloop[0]), Math.round(bloop[bloop.length - 1]), Math.max(...bloop) > bloop[0] * 1.2],
-  [Math.round(C.whistlePitch(3)), Math.round(C.whistlePitch(3)), true]);
+const bloop = glide(500, 500, 'in', false);
+check('whistle: with the same note at both ends it bloops up and comes back',
+  [Math.round(bloop[0]), Math.round(bloop[bloop.length - 1]), Math.max(...bloop) > 500 * 1.2], [500, 500, true]);
+
 // The change of music during a zoom: out, change, in, in that order and inside the zoom.
 [0.5, 0.65, 1.6].forEach((seconds) => {
   const mix = C.zoomMix(seconds);
