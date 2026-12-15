@@ -6,7 +6,7 @@
 // every layer and never restart. The notes and the melody instrument change:
 // layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
 // further low on a soft marimba. A new layer's notes
-// start on the next beat, and zooming sounds like a breath of air. When a
+// start on the next beat, and zooming plays a slide whistle between the layers' pitches. When a
 // board's outline draws itself, two tones rise with it and meet in a chord.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
@@ -115,9 +115,34 @@ window.Circuit = window.Circuit || {};
     };
   };
 
-  // The sound of a zoom: a breath of air with no notes, rising on the way 'in'
-  // and falling on the way 'out'. The pitches of its hiss, in hertz.
-  C.BREATH = { in: { from: 450, to: 1900 }, out: { from: 1900, to: 450 } };
+  // The sound of a zoom: a slide whistle that glides between the pitches of the
+  // two layers. Each layer has one note from its own key (layer 1 high C, layer
+  // 2 D, layer 3 and further out a low F sharp), so zooming 'in' climbs and
+  // zooming 'out' falls, and you hear the same pitch every time you arrive on a layer.
+  C.WHISTLE_NOTES = ['C6', 'D5', 'F#4'];
+  C.whistlePitch = function (layer) {
+    const notes = C.WHISTLE_NOTES;
+    return C.noteFrequency(notes[Math.min(Math.max(layer, 1), notes.length) - 1]);
+  };
+
+  // How the whistle's pitch moves while the camera zooms: `count` pitches in
+  // hertz, evenly in time, from layer `fromLayer`'s note to layer `toLayer`'s.
+  // It follows the camera (C.zoomK), so the slow-motion dip of a reveal slows it too.
+  // Between two layers with the same note (layers 3, 4, 5...) it makes a little
+  // bloop instead, up four semitones and back, so a zoom is never silent.
+  C.whistleCurve = function (fromLayer, toLayer, direction, reveal, count) {
+    const from = C.whistlePitch(fromLayer);
+    const to = C.whistlePitch(toLayer);
+    const curve = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const k = C.zoomK(t, direction, reveal);
+      const progress = direction === 'in' ? k : 1 - k; // 0 = the start pitch, 1 = the end pitch
+      const bloop = from === to ? Math.pow(2, (4 / 12) * Math.sin(Math.PI * progress)) : 1;
+      curve[i] = from * Math.pow(to / from, progress) * bloop;
+    }
+    return curve;
+  };
 
   // The notes that ring when something connects: the chord of one bar of the
   // layer on screen, an octave up, climbing.
@@ -254,26 +279,46 @@ window.Circuit = window.Circuit || {};
     });
   };
 
-  // The breath of air of a zoom that takes `seconds`.
-  C.musicBreath = function (ctx, out, { from, to }, time, seconds) {
-    const length = seconds + 0.2;
+  // The slide whistle of a zoom that takes `seconds`: a soft sine with a
+  // little breath and a gentle vibrato, gliding along `curve` (C.whistleCurve).
+  C.musicWhistle = function (ctx, out, curve, time, seconds) {
+    const length = seconds + 0.25;
+    const tone = oscillator(ctx, 'sine', curve[0], time, length);
+    tone.frequency.setValueCurveAtTime(curve, time, seconds);
+    // Vibrato: a slow wobble in the pitch that fades in after the start.
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 5.5;
+    const depth = ctx.createGain();
+    depth.gain.setValueAtTime(0, time);
+    depth.gain.linearRampToValueAtTime(curve[0] * 0.012, time + seconds * 0.6);
+    wobble.connect(depth);
+    depth.connect(tone.frequency);
+    wobble.start(time);
+    wobble.stop(time + length);
+    // Breath: hiss let through around the pitch, following the glide.
     const hiss = ctx.createBufferSource();
     hiss.buffer = out.noise;
     hiss.loop = true; // a reveal is longer than the hiss
     const colour = ctx.createBiquadFilter();
     colour.type = 'bandpass';
-    colour.Q.value = 1.2;
-    colour.frequency.setValueAtTime(from, time);
-    colour.frequency.exponentialRampToValueAtTime(to, time + length);
-    const volume = ctx.createGain();
-    volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(0.09, time + length * 0.5);
-    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    colour.Q.value = 6;
+    colour.frequency.setValueAtTime(curve[0], time);
+    colour.frequency.setValueCurveAtTime(curve, time, seconds);
+    const air = ctx.createGain();
+    air.gain.value = 0.5;
     hiss.connect(colour);
-    colour.connect(volume);
-    volume.connect(out.master);
+    colour.connect(air);
     hiss.start(time);
     hiss.stop(time + length);
+    // One volume for both: a quick start, then it fades as the glide ends.
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.linearRampToValueAtTime(0.1, time + 0.06);
+    volume.gain.setValueAtTime(0.1, time + seconds * 0.7);
+    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    tone.connect(volume);
+    air.connect(volume);
+    volume.connect(out.bus);
   };
 
   // Plays one knock from C.EFFECTS, `time` being when the move was made.
@@ -448,11 +493,13 @@ window.Circuit = window.Circuit || {};
       wanted = n;
     },
 
-    // A zoom 'in' or 'out' has started, taking `ms` milliseconds. Silent when
-    // the sound is off.
-    zoom(direction, ms) {
+    // A zoom 'in' or 'out' has started, taking `ms` milliseconds, from layer
+    // `fromLayer` to layer `toLayer`; `reveal` is true for a slow-motion reveal.
+    // Silent when the sound is off.
+    zoom(direction, ms, fromLayer, toLayer, reveal) {
       if (!timer) return;
-      C.musicBreath(ctx, out, C.BREATH[direction], ctx.currentTime + 0.01, ms / 1000);
+      const curve = C.whistleCurve(fromLayer, toLayer, direction, reveal, 48);
+      C.musicWhistle(ctx, out, curve, ctx.currentTime + 0.01, ms / 1000);
     },
 
     // The board's outline has started drawing itself and takes `ms` to close.

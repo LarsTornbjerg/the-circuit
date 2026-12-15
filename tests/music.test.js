@@ -1,6 +1,7 @@
 // Checks the background music: the same rhythm on every layer, different notes.
 // Run from the project folder: node tests/music.test.js
 global.window = {};
+require('../js/camera.js'); // the whistle follows the camera (C.zoomK)
 require('../js/music.js');
 const C = window.Circuit;
 
@@ -48,8 +49,23 @@ const pitch = (note) => C.noteFrequency(note);
     tones.every((v) => pitch(v.to) > pitch(v.from) && chord.includes(v.to)), true);
 });
 check('one tone for each line, left and right', C.fillNotes(1, 0).tones.map((v) => Math.sign(v.side)), [-1, 1]);
-check('the zoom breath rises going in and falls going out',
-  [C.BREATH.in.to > C.BREATH.in.from, C.BREATH.out.to < C.BREATH.out.from], [true, true]);
+// The zoom whistle: it glides between the layers' own notes.
+const hz = (curve) => [curve[0], curve[curve.length - 1]].map((v) => Math.round(v * 10) / 10);
+const glide = (a, b, direction, reveal) => C.whistleCurve(a, b, direction, reveal, 48);
+check('whistle: zooming in from layer 2 to 1 climbs from layer 2\'s note to layer 1\'s',
+  hz(glide(2, 1, 'in', false)), [C.whistlePitch(2), C.whistlePitch(1)].map((v) => Math.round(v * 10) / 10));
+check('whistle: zooming out from layer 1 to 3 falls from layer 1\'s note to layer 3\'s',
+  hz(glide(1, 3, 'out', false)), [C.whistlePitch(1), C.whistlePitch(3)].map((v) => Math.round(v * 10) / 10));
+check('whistle: layers are ordered high to low', C.whistlePitch(1) > C.whistlePitch(2) && C.whistlePitch(2) > C.whistlePitch(3), true);
+check('whistle: layers further out keep layer 3\'s note', [C.whistlePitch(4), C.whistlePitch(9)], [C.whistlePitch(3), C.whistlePitch(3)]);
+const rising = glide(3, 1, 'in', false);
+check('whistle: a glide never turns back', rising.every((v, i) => i === 0 || v >= rising[i - 1]), true);
+const falling = glide(1, 3, 'out', true);
+check('whistle: a reveal glide falls all the way down', falling.every((v, i) => i === 0 || v <= falling[i - 1]), true);
+const bloop = glide(3, 4, 'in', false);
+check('whistle: between layers with the same note it bloops up and comes back',
+  [Math.round(bloop[0]), Math.round(bloop[bloop.length - 1]), Math.max(...bloop) > bloop[0] * 1.2],
+  [Math.round(C.whistlePitch(3)), Math.round(C.whistlePitch(3)), true]);
 const instruments = (layer) => [...new Set(loop(layer).flat()
   .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
 check('each layer has its own melody instrument',
