@@ -43,12 +43,21 @@ check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
 
 const pitch = (note) => C.noteFrequency(note);
+// The fill of the outline: notes of the bar's chord climb, then a pling on top.
 [1, 2, 3].forEach((layer) => {
-  const { tones, chord } = C.fillNotes(layer, 0);
-  check('layer ' + layer + ': both tones of the outline sound rise into its chord',
-    tones.every((v) => pitch(v.to) > pitch(v.from) && chord.includes(v.to)), true);
+  const { steps, pling, chord } = C.fillNotes(layer, 0, 7);
+  const place = (n) => n.replace(/\d$/, '');
+  check('layer ' + layer + ': the fill climbs notes of its chord and ends above them with a pling',
+    steps.every((n, k) => chord.map(place).includes(place(n)) && (k === 0 || pitch(n) > pitch(steps[k - 1])))
+      && pitch(pling) > pitch(steps[steps.length - 1]) && chord.map(place).includes(place(pling)), true);
 });
-check('one tone for each line, left and right', C.fillNotes(1, 0).tones.map((v) => Math.sign(v.side)), [-1, 1]);
+check('a short fill climbs fewer notes, a long one at most 7',
+  [C.fillNotes(1, 0, 1).steps.length, C.fillNotes(1, 0, 5).steps.length, C.fillNotes(1, 0, 20).steps.length], [3, 5, 7]);
+const times = C.fillTimes(7);
+check('fill notes start with the drawing and come in order before it ends',
+  [times[0], times.every((v, i) => i === 0 || v > times[i - 1]), times[6] < 1], [0, true, true]);
+check('fill notes bunch up where the drawing is fastest, in the middle',
+  times[3] - times[2] < times[1] - times[0], true);
 // The zoom whistle: it glides between notes of the layers' own chords.
 const bars = Array.from({ length: 8 }, (_, bar) => bar);
 const targets = (layer) => bars.map((bar) => C.whistleTarget(layer, bar));

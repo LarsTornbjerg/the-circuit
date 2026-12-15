@@ -7,7 +7,7 @@
 // layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
 // further low on a soft marimba. A new layer's notes
 // start on the next beat, and zooming plays a slide whistle between the layers' pitches. When a
-// board's outline draws itself, two tones rise with it and meet in a chord.
+// board's outline draws itself, notes climb like a progress bar and a pling rings.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
 // which layer is on screen.
@@ -102,17 +102,29 @@ window.Circuit = window.Circuit || {};
     return sounds;
   };
 
-  // The sound of the board's outline drawing itself (Flow look): two tones, one
-  // for each line, that rise while the lines grow and arrive together on a warm
-  // chord when they meet. The notes come from the chord of one bar.
-  C.fillNotes = function (layer, bar) {
+  // The sound of the board's outline drawing itself (Flow look): a progress bar
+  // filling up. Soft notes climb the chord of one bar, one after another, and when the
+  // lines meet a bright pling rings on the top note. `count` is how many notes
+  // climb before the pling (3 to 7, depending on how long the drawing takes).
+  C.fillNotes = function (layer, bar, count) {
     const bars = barsOf(layer);
     const chord = [...bars[bar % bars.length][1]].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
-    const lower = chord[0].replace(/\d$/, (d) => Number(d) - 1);
-    return {
-      tones: [{ from: lower, to: chord[1], side: -0.6 }, { from: chord[0], to: chord[3], side: 0.6 }], // left and right
-      chord,
-    };
+    const up = (note) => note.replace(/\d$/, (d) => Number(d) + 1);
+    // The chord and its octave above, from low to high: 8 notes, always climbing.
+    const climb = [...chord, ...chord.map(up)].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+    const n = Math.min(Math.max(count, 3), 7);
+    // Evenly spread over the first 7 notes of the climb; the 8th is the pling.
+    const steps = Array.from({ length: n }, (_, i) => climb[Math.round((i * 6) / (n - 1))]);
+    return { steps, pling: climb[7], chord };
+  };
+
+  // When each climbing note sounds, as a fraction of the drawing (0 to 1). A note
+  // sounds when the line has gone 0, 1/n, 2/n... of the way. The outline eases in and
+  // out (slow at the ends, fast in the middle), and the times follow that half way, so
+  // the notes bunch up a little in the middle without long silences at the ends.
+  C.fillTimes = function (count) {
+    const inverse = (f) => (f < 0.5 ? Math.cbrt(f / 4) : 1 - Math.cbrt(2 * (1 - f)) / 2);
+    return Array.from({ length: count }, (_, i) => (inverse(i / count) + i / count) / 2);
   };
 
   // The sound of a zoom: a slide whistle that glides from a note of the track
@@ -261,28 +273,18 @@ window.Circuit = window.Circuit || {};
     hiss.stop(time + length);
   }
 
-  // One of the two rising tones of C.fillNotes. It rises with the same easing
-  // as the outline is drawn, over `seconds`, and then fades into the chord.
-  function risingTone(ctx, out, { from, to, side }, time, seconds) {
-    const length = seconds + 0.5;
-    const start = C.noteFrequency(from);
-    const end = C.noteFrequency(to);
-    const curve = new Float32Array(32);
-    for (let i = 0; i < curve.length; i++) {
-      const t = i / (curve.length - 1);
-      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      curve[i] = start * Math.pow(end / start, eased);
-    }
-    const tone = oscillator(ctx, 'triangle', start, time, length);
-    tone.frequency.setValueCurveAtTime(curve, time, seconds);
-    const volume = ctx.createGain();
-    volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(0.06, time + seconds);
-    volume.gain.linearRampToValueAtTime(0.0001, time + length);
-    tone.connect(volume);
+  // One soft climbing note of the outline's fill: a short vibraphone-like ring
+  // (a sine with a glint above it) at `pan` (-1 left, 1 right), `gain` loud.
+  function fillNote(ctx, out, frequency, gain, pan, time) {
+    const length = 0.3;
+    const volume = envelope(ctx, gain, time, 0.005, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const glint = envelope(ctx, 0.2, time, 0.003, 0.1);
+    oscillator(ctx, 'sine', frequency * 4, time, 0.1).connect(glint);
+    glint.connect(volume);
     if (ctx.createStereoPanner) {
       const place = ctx.createStereoPanner();
-      place.pan.value = side;
+      place.pan.value = pan;
       volume.connect(place);
       place.connect(out.bus);
     } else {
@@ -290,15 +292,31 @@ window.Circuit = window.Circuit || {};
     }
   }
 
-  // The whole outline sound, lasting as long as the drawing (`seconds`).
-  C.musicFill = function (ctx, out, { tones, chord }, time, seconds) {
-    tones.forEach((tone) => risingTone(ctx, out, tone, time, seconds));
-    chord.forEach((note) => { // the lines have met
-      const length = 1.6;
-      const volume = envelope(ctx, 0.05, time + seconds, 0.04, length);
-      oscillator(ctx, 'sine', C.noteFrequency(note), time + seconds, length).connect(volume);
-      volume.connect(out.bus);
+  // The pling at the end of the fill: a bright bell with a short knock, through
+  // `air` so the crossfade of the zoom that follows doesn't cut it off.
+  function pling(ctx, out, frequency, time) {
+    const length = 0.8;
+    const volume = envelope(ctx, 0.08, time, 0.003, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const glint = envelope(ctx, 0.35, time, 0.002, 0.3); // the bright strike
+    oscillator(ctx, 'sine', frequency * 4, time, 0.3).connect(glint);
+    glint.connect(volume);
+    const body = envelope(ctx, 0.18, time, 0.003, 0.5); // a second ring above, like a bell
+    oscillator(ctx, 'sine', frequency * 2, time, 0.5).connect(body);
+    body.connect(volume);
+    volume.connect(out.air);
+  }
+
+  // The whole outline sound, lasting as long as the drawing (`seconds`): the
+  // notes climb, each a little louder, swinging from left to right as the two
+  // lines grow, and the pling rings as they meet.
+  C.musicFill = function (ctx, out, { steps, pling: top }, time, seconds) {
+    const times = C.fillTimes(steps.length);
+    steps.forEach((note, i) => {
+      const gain = 0.03 + (0.03 * i) / (steps.length - 1); // louder as the bar fills
+      fillNote(ctx, out, C.noteFrequency(note), gain, i % 2 ? 0.5 : -0.5, time + seconds * times[i]);
     });
+    pling(ctx, out, C.noteFrequency(top), time + seconds);
   };
 
   // The slide whistle of a zoom that takes `seconds`, gliding along `curve`
@@ -587,7 +605,9 @@ window.Circuit = window.Circuit || {};
     // The board's outline has started drawing itself and takes `ms` to close.
     fill(ms) {
       if (!timer) return;
-      C.musicFill(ctx, out, C.fillNotes(wanted, Math.floor(step / STEPS_PER_BAR)), ctx.currentTime + 0.01, ms / 1000);
+      const seconds = ms / 1000;
+      const notes = C.fillNotes(wanted, Math.floor(step / STEPS_PER_BAR), Math.round(seconds * 11));
+      C.musicFill(ctx, out, notes, ctx.currentTime + 0.01, seconds);
     },
 
     // A move: 'slide', 'swap', 'turn' or 'bump'. Silent when the sound is off.
