@@ -6,8 +6,8 @@
 // every layer and never restart. The notes and the melody instrument change:
 // layer 1 is high on a vibraphone, layer 2 an electric piano, layer 3 and
 // further low on a soft marimba. A new layer's notes
-// start on the next beat, and zooming sounds like a breath of air. When a
-// board's outline draws itself, two tones rise with it and meet in a chord.
+// start on the next beat, and zooming plays a slide whistle between the layers' pitches. When a
+// board's outline draws itself, notes climb like a progress bar and a pling rings.
 //
 // menu.js starts and stops it (it only plays inside a puzzle), main.js tells it
 // which layer is on screen.
@@ -102,22 +102,72 @@ window.Circuit = window.Circuit || {};
     return sounds;
   };
 
-  // The sound of the board's outline drawing itself (Flow look): two tones, one
-  // for each line, that rise while the lines grow and arrive together on a warm
-  // chord when they meet. The notes come from the chord of one bar.
-  C.fillNotes = function (layer, bar) {
+  // The sound of the board's outline drawing itself (Flow look): a progress bar
+  // filling up. Soft notes climb the chord of one bar, one after another, and when the
+  // lines meet a bright pling rings on the top note. `count` is how many notes
+  // climb before the pling (3 to 7, depending on how long the drawing takes).
+  C.fillNotes = function (layer, bar, count) {
     const bars = barsOf(layer);
     const chord = [...bars[bar % bars.length][1]].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
-    const lower = chord[0].replace(/\d$/, (d) => Number(d) - 1);
-    return {
-      tones: [{ from: lower, to: chord[1], side: -0.6 }, { from: chord[0], to: chord[3], side: 0.6 }], // left and right
-      chord,
-    };
+    const up = (note) => note.replace(/\d$/, (d) => Number(d) + 1);
+    // The chord and its octave above, from low to high: 8 notes, always climbing.
+    const climb = [...chord, ...chord.map(up)].sort((a, b) => C.noteFrequency(a) - C.noteFrequency(b));
+    const n = Math.min(Math.max(count, 3), 7);
+    // Evenly spread over the first 7 notes of the climb; the 8th is the pling.
+    const steps = Array.from({ length: n }, (_, i) => climb[Math.round((i * 6) / (n - 1))]);
+    return { steps, pling: climb[7], chord };
   };
 
-  // The sound of a zoom: a breath of air with no notes, rising on the way 'in'
-  // and falling on the way 'out'. The pitches of its hiss, in hertz.
-  C.BREATH = { in: { from: 450, to: 1900 }, out: { from: 1900, to: 450 } };
+  // When each climbing note sounds, as a fraction of the drawing (0 to 1). A note
+  // sounds when the line has gone 0, 1/n, 2/n... of the way. The outline eases in and
+  // out (slow at the ends, fast in the middle), and the times follow that half way, so
+  // the notes bunch up a little in the middle without long silences at the ends.
+  C.fillTimes = function (count) {
+    const inverse = (f) => (f < 0.5 ? Math.cbrt(f / 4) : 1 - Math.cbrt(2 * (1 - f)) / 2);
+    return Array.from({ length: count }, (_, i) => (inverse(i / count) + i / count) / 2);
+  };
+
+  // The sound of a zoom: a slide whistle that glides from a note of the track
+  // it leaves to a note of the track it arrives in, so it feels like moving
+  // between different tracks. Each layer has a centre note for the whistle (layer 1 high,
+  // layer 2 in the middle, layer 3 and further out low) and the whistle uses the note of
+  // the bar's chord that is nearest to it, so zooming 'in' climbs and zooming 'out' falls.
+  C.WHISTLE_CENTRES = ['D5', 'F#4', 'B3'];
+  C.whistlePitch = function (layer) {
+    const notes = C.WHISTLE_CENTRES;
+    return C.noteFrequency(notes[Math.min(Math.max(layer, 1), notes.length) - 1]);
+  };
+
+  // The whistle's note for `layer` at bar `bar` of the loop, in hertz: the chord note
+  // (in any octave) nearest to the layer's centre note.
+  C.whistleTarget = function (layer, bar) {
+    const bars = barsOf(layer);
+    const centre = C.whistlePitch(layer);
+    let best = null;
+    bars[bar % bars.length][1].forEach((note) => {
+      const octaves = Math.round(Math.log2(centre / C.noteFrequency(note)));
+      const hertz = C.noteFrequency(note) * Math.pow(2, octaves);
+      if (best === null || Math.abs(Math.log(hertz / centre)) < Math.abs(Math.log(best / centre))) best = hertz;
+    });
+    return best;
+  };
+
+  // How the whistle's pitch moves while the camera zooms: `count` pitches in
+  // hertz, evenly in time, from `from` to `to` hertz. It follows the camera
+  // (C.zoomK), so the slow-motion dip of a reveal slows it too. When both
+  // ends are the same note (layers that share their music: 3, 4, 5...) it makes a little
+  // bloop instead, up four semitones and back, so a zoom is never silent.
+  C.whistleCurve = function (from, to, direction, reveal, count) {
+    const curve = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const t = i / (count - 1);
+      const k = C.zoomK(t, direction, reveal);
+      const progress = direction === 'in' ? k : 1 - k; // 0 = the start pitch, 1 = the end pitch
+      const bloop = from === to ? Math.pow(2, (4 / 12) * Math.sin(Math.PI * progress)) : 1;
+      curve[i] = from * Math.pow(to / from, progress) * bloop;
+    }
+    return curve;
+  };
 
   // The notes that ring when something connects: the chord of one bar of the
   // layer on screen, an octave up, climbing.
@@ -150,13 +200,21 @@ window.Circuit = window.Circuit || {};
   // ---- The sound ----
 
   // Builds the path to the speakers. The piano goes into `bus`, which is heard
-  // directly and through a short echo; bass and drums go straight to `master`,
-  // so the beat stays crisp. `master` fades the whole music in and out.
+  // directly and through a short echo; the drums go straight to `master`, so
+  // the beat stays crisp. `master` fades the whole music in and out.
+  // Everything with a pitch (the piano, vibraphone and marimba on `bus`, and
+  // the bass) passes through `tonal`, which a zoom turns down while the whistle
+  // changes layers (C.zoomMix), so the old and new keys never sound together
+  // and the drums play on. The whistle has its own way in, `air`.
   C.musicOutput = function (ctx) {
     const master = ctx.createGain();
     master.connect(ctx.destination);
+    const tonal = ctx.createGain();
+    tonal.connect(master);
     const bus = ctx.createGain();
-    bus.connect(master);
+    bus.connect(tonal);
+    const air = ctx.createGain();
+    air.connect(master);
 
     const echo = ctx.createDelay(1);
     echo.delayTime.value = stepLength(0);
@@ -164,7 +222,8 @@ window.Circuit = window.Circuit || {};
     again.gain.value = 0.2;
     const wet = ctx.createGain(); // how loud the echo is
     wet.gain.value = 0.18;
-    bus.connect(echo);
+    tonal.connect(echo);
+    air.connect(echo);
     echo.connect(again);
     again.connect(echo);
     echo.connect(wet);
@@ -175,7 +234,7 @@ window.Circuit = window.Circuit || {};
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    return { master, bus, noise };
+    return { master, tonal, bus, air, noise };
   };
 
   // A volume that rises to `gain` and dies away over `length` seconds.
@@ -214,28 +273,18 @@ window.Circuit = window.Circuit || {};
     hiss.stop(time + length);
   }
 
-  // One of the two rising tones of C.fillNotes. It rises with the same easing
-  // as the outline is drawn, over `seconds`, and then fades into the chord.
-  function risingTone(ctx, out, { from, to, side }, time, seconds) {
-    const length = seconds + 0.5;
-    const start = C.noteFrequency(from);
-    const end = C.noteFrequency(to);
-    const curve = new Float32Array(32);
-    for (let i = 0; i < curve.length; i++) {
-      const t = i / (curve.length - 1);
-      const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      curve[i] = start * Math.pow(end / start, eased);
-    }
-    const tone = oscillator(ctx, 'triangle', start, time, length);
-    tone.frequency.setValueCurveAtTime(curve, time, seconds);
-    const volume = ctx.createGain();
-    volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(0.06, time + seconds);
-    volume.gain.linearRampToValueAtTime(0.0001, time + length);
-    tone.connect(volume);
+  // One soft climbing note of the outline's fill: a short vibraphone-like ring
+  // (a sine with a glint above it) at `pan` (-1 left, 1 right), `gain` loud.
+  function fillNote(ctx, out, frequency, gain, pan, time) {
+    const length = 0.3;
+    const volume = envelope(ctx, gain, time, 0.005, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const glint = envelope(ctx, 0.2, time, 0.003, 0.1);
+    oscillator(ctx, 'sine', frequency * 4, time, 0.1).connect(glint);
+    glint.connect(volume);
     if (ctx.createStereoPanner) {
       const place = ctx.createStereoPanner();
-      place.pan.value = side;
+      place.pan.value = pan;
       volume.connect(place);
       place.connect(out.bus);
     } else {
@@ -243,37 +292,96 @@ window.Circuit = window.Circuit || {};
     }
   }
 
-  // The whole outline sound, lasting as long as the drawing (`seconds`).
-  C.musicFill = function (ctx, out, { tones, chord }, time, seconds) {
-    tones.forEach((tone) => risingTone(ctx, out, tone, time, seconds));
-    chord.forEach((note) => { // the lines have met
-      const length = 1.6;
-      const volume = envelope(ctx, 0.05, time + seconds, 0.04, length);
-      oscillator(ctx, 'sine', C.noteFrequency(note), time + seconds, length).connect(volume);
-      volume.connect(out.bus);
+  // The pling at the end of the fill: a bright bell with a short knock, through
+  // `air` so the crossfade of the zoom that follows doesn't cut it off.
+  function pling(ctx, out, frequency, time) {
+    const length = 0.8;
+    const volume = envelope(ctx, 0.08, time, 0.003, length);
+    oscillator(ctx, 'sine', frequency, time, length).connect(volume);
+    const glint = envelope(ctx, 0.35, time, 0.002, 0.3); // the bright strike
+    oscillator(ctx, 'sine', frequency * 4, time, 0.3).connect(glint);
+    glint.connect(volume);
+    const body = envelope(ctx, 0.18, time, 0.003, 0.5); // a second ring above, like a bell
+    oscillator(ctx, 'sine', frequency * 2, time, 0.5).connect(body);
+    body.connect(volume);
+    volume.connect(out.air);
+  }
+
+  // The whole outline sound, lasting as long as the drawing (`seconds`): the
+  // notes climb, each a little louder, swinging from left to right as the two
+  // lines grow, and the pling rings as they meet.
+  C.musicFill = function (ctx, out, { steps, pling: top }, time, seconds) {
+    const times = C.fillTimes(steps.length);
+    steps.forEach((note, i) => {
+      const gain = 0.03 + (0.03 * i) / (steps.length - 1); // louder as the bar fills
+      fillNote(ctx, out, C.noteFrequency(note), gain, i % 2 ? 0.5 : -0.5, time + seconds * times[i]);
     });
+    pling(ctx, out, C.noteFrequency(top), time + seconds);
   };
 
-  // The breath of air of a zoom that takes `seconds`.
-  C.musicBreath = function (ctx, out, { from, to }, time, seconds) {
-    const length = seconds + 0.2;
+  // The slide whistle of a zoom that takes `seconds`, gliding along `curve`
+  // (C.whistleCurve). It is built like the band's own sounds so it blends in:
+  // a pure sine like the vibraphone, with the vibraphone's pulse (the same 5.5
+  // turns a second), a little brush-like breath, and it goes through the same
+  // echo as the piano. It ends when the zoom does; the echo carries it a moment further.
+  C.musicWhistle = function (ctx, out, curve, time, seconds) {
+    const length = seconds + 0.02; // the zoom's length, not a tail
+    const tone = oscillator(ctx, 'sine', curve[0], time, length);
+    tone.frequency.setValueCurveAtTime(curve, time, seconds);
+    // A faint octave above, as the bass and the vibraphone have, so small speakers carry it.
+    const glint = oscillator(ctx, 'sine', curve[0] * 2, time, length);
+    glint.frequency.setValueCurveAtTime(curve.map((v) => v * 2), time, seconds);
+    const faint = ctx.createGain();
+    faint.gain.value = 0.2;
+    glint.connect(faint);
+    // The pulse of the vibraphone's turning fans, and a hint of vibrato.
+    const pulse = ctx.createGain();
+    const fans = ctx.createGain();
+    fans.gain.value = 0.25;
+    oscillator(ctx, 'sine', 5.5, time, length).connect(fans);
+    fans.connect(pulse.gain);
+    const wobble = oscillator(ctx, 'sine', 5.5, time, length);
+    const depth = ctx.createGain();
+    depth.gain.value = curve[0] * 0.006;
+    wobble.connect(depth);
+    depth.connect(tone.frequency);
+    tone.connect(pulse);
+    faint.connect(pulse);
+    // Breath: soft hiss let through around the pitch, following the glide.
     const hiss = ctx.createBufferSource();
     hiss.buffer = out.noise;
     hiss.loop = true; // a reveal is longer than the hiss
     const colour = ctx.createBiquadFilter();
     colour.type = 'bandpass';
-    colour.Q.value = 1.2;
-    colour.frequency.setValueAtTime(from, time);
-    colour.frequency.exponentialRampToValueAtTime(to, time + length);
-    const volume = ctx.createGain();
-    volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(0.09, time + length * 0.5);
-    volume.gain.linearRampToValueAtTime(0.0001, time + length);
+    colour.Q.value = 4;
+    colour.frequency.setValueAtTime(curve[0], time);
+    colour.frequency.setValueCurveAtTime(curve, time, seconds);
+    const air = ctx.createGain();
+    air.gain.value = 0.25;
     hiss.connect(colour);
-    colour.connect(volume);
-    volume.connect(out.master);
+    colour.connect(air);
     hiss.start(time);
     hiss.stop(time + length);
+    // One volume for both, quieter than the melody: a soft start, and it fades
+    // over the last third of the zoom so it is gone as the camera stops.
+    const volume = ctx.createGain();
+    volume.gain.setValueAtTime(0.0001, time);
+    volume.gain.linearRampToValueAtTime(0.09, time + Math.min(0.08, seconds * 0.2));
+    volume.gain.setValueAtTime(0.09, time + seconds * 0.65);
+    volume.gain.linearRampToValueAtTime(0.0001, time + seconds);
+    pulse.connect(volume);
+    air.connect(volume);
+    volume.connect(out.air);
+  };
+
+  // When things happen during a zoom that takes `seconds`, in seconds from its
+  // start. The old layer's notes fade out until `down`; the notes change to
+  // the new layer at `swap`, while they cannot be heard; the new notes fade in
+  // from `up` until the zoom ends. The whistle, loud in the middle, covers the gap.
+  C.zoomMix = function (seconds) {
+    const down = Math.min(0.35, seconds * 0.3);
+    const up = seconds - Math.min(0.6, seconds * 0.4);
+    return { down, swap: (down + up) / 2, up };
   };
 
   // Plays one knock from C.EFFECTS, `time` being when the move was made.
@@ -319,7 +427,7 @@ window.Circuit = window.Circuit || {};
       tone.connect(volume);
       edge.connect(faint);
       faint.connect(volume);
-      volume.connect(out.master);
+      volume.connect(out.tonal);
       return;
     }
 
@@ -384,16 +492,34 @@ window.Circuit = window.Circuit || {};
   let nextTime = 0; // when that step sounds
   let layer = 1; // the layer whose notes are playing
   let wanted = 1; // the layer on screen
+  let swapAt = null; // during a zoom, when the notes change layer (see C.zoomMix); otherwise null
   let inPuzzle = false;
   let muted = false;
   try { muted = localStorage.getItem(MUTE_KEY) === '1'; } catch (e) { /* no storage: not remembered */ }
+
+  // Which bar of the loop sounds at `time` (in the audio context's seconds),
+  // counted from the steps already booked.
+  function barAt(time) {
+    let s = (step + LOOP_STEPS - 1) % LOOP_STEPS; // the last booked step
+    let start = nextTime - stepLength(s);
+    while (start + stepLength(s) <= time) {
+      start += stepLength(s);
+      s = (s + 1) % LOOP_STEPS;
+    }
+    return Math.floor(s / STEPS_PER_BAR);
+  }
 
   // Books the notes that are due soon. Runs many times a second.
   function book() {
     // After a hiccup, carry on from now instead of playing the missed notes at once.
     if (nextTime < ctx.currentTime) nextTime = ctx.currentTime + 0.05;
     while (nextTime < ctx.currentTime + AHEAD) {
-      if (step % 2 === 0) layer = wanted; // new notes start on a beat
+      // New notes start on a beat. During a zoom they change at the quiet moment instead
+      // (the rhythm is the same on every layer, so any step will do).
+      if (swapAt === null ? step % 2 === 0 : nextTime >= swapAt) {
+        layer = wanted;
+        swapAt = null;
+      }
       C.musicStep(layer, step).forEach((n) => C.musicNote(ctx, out, n, nextTime));
       nextTime += stepLength(step);
       step = (step + 1) % LOOP_STEPS;
@@ -422,6 +548,7 @@ window.Circuit = window.Circuit || {};
       ctx.resume();
       if (!timer) {
         layer = wanted;
+        swapAt = null;
         step -= step % STEPS_PER_BAR; // pick up at the start of a bar
         nextTime = ctx.currentTime + 0.05;
         timer = setInterval(book, 40);
@@ -448,17 +575,39 @@ window.Circuit = window.Circuit || {};
       wanted = n;
     },
 
-    // A zoom 'in' or 'out' has started, taking `ms` milliseconds. Silent when
-    // the sound is off.
-    zoom(direction, ms) {
+    // A zoom 'in' or 'out' has started, taking `ms` milliseconds, from layer
+    // `fromLayer` to layer `toLayer`; `reveal` is true for a slow-motion reveal.
+    // Silent when the sound is off.
+    zoom(direction, ms, fromLayer, toLayer, reveal) {
       if (!timer) return;
-      C.musicBreath(ctx, out, C.BREATH[direction], ctx.currentTime + 0.01, ms / 1000);
+      const start = ctx.currentTime + 0.01;
+      const seconds = ms / 1000;
+      // It leaves from a note of the chord playing now and lands on a note of the chord
+      // that plays when the zoom ends, each in its own layer's track.
+      const same = barsOf(fromLayer) === barsOf(toLayer);
+      const leaving = C.whistleTarget(fromLayer, barAt(start));
+      const arriving = same ? leaving : C.whistleTarget(toLayer, barAt(start + seconds));
+      const curve = C.whistleCurve(leaving, arriving, direction, reveal, 48);
+      C.musicWhistle(ctx, out, curve, start, seconds);
+      // Seamless change of music: the old notes fade out, the whistle glides, the new
+      // notes fade in. Layers that share their notes (3, 4, 5...) just keep playing.
+      if (same) return;
+      const mix = C.zoomMix(seconds);
+      const level = out.tonal.gain;
+      level.cancelScheduledValues(start);
+      level.setValueAtTime(level.value, start);
+      level.linearRampToValueAtTime(0, start + mix.down);
+      level.setValueAtTime(0, start + mix.up);
+      level.linearRampToValueAtTime(1, start + seconds);
+      swapAt = start + mix.swap;
     },
 
     // The board's outline has started drawing itself and takes `ms` to close.
     fill(ms) {
       if (!timer) return;
-      C.musicFill(ctx, out, C.fillNotes(wanted, Math.floor(step / STEPS_PER_BAR)), ctx.currentTime + 0.01, ms / 1000);
+      const seconds = ms / 1000;
+      const notes = C.fillNotes(wanted, Math.floor(step / STEPS_PER_BAR), Math.round(seconds * 11));
+      C.musicFill(ctx, out, notes, ctx.currentTime + 0.01, seconds);
     },
 
     // A move: 'slide', 'swap', 'turn' or 'bump'. Silent when the sound is off.

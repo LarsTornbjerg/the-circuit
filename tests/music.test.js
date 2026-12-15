@@ -1,6 +1,7 @@
 // Checks the background music: the same rhythm on every layer, different notes.
 // Run from the project folder: node tests/music.test.js
 global.window = {};
+require('../js/camera.js'); // the whistle follows the camera (C.zoomK)
 require('../js/music.js');
 const C = window.Circuit;
 
@@ -42,14 +43,55 @@ check('a deeper stack than the songs keeps the last notes',
   pitches(loop(C.MUSIC_LAYERS + 3)), pitches(layers[C.MUSIC_LAYERS - 1]));
 
 const pitch = (note) => C.noteFrequency(note);
+// The fill of the outline: notes of the bar's chord climb, then a pling on top.
 [1, 2, 3].forEach((layer) => {
-  const { tones, chord } = C.fillNotes(layer, 0);
-  check('layer ' + layer + ': both tones of the outline sound rise into its chord',
-    tones.every((v) => pitch(v.to) > pitch(v.from) && chord.includes(v.to)), true);
+  const { steps, pling, chord } = C.fillNotes(layer, 0, 7);
+  const place = (n) => n.replace(/\d$/, '');
+  check('layer ' + layer + ': the fill climbs notes of its chord and ends above them with a pling',
+    steps.every((n, k) => chord.map(place).includes(place(n)) && (k === 0 || pitch(n) > pitch(steps[k - 1])))
+      && pitch(pling) > pitch(steps[steps.length - 1]) && chord.map(place).includes(place(pling)), true);
 });
-check('one tone for each line, left and right', C.fillNotes(1, 0).tones.map((v) => Math.sign(v.side)), [-1, 1]);
-check('the zoom breath rises going in and falls going out',
-  [C.BREATH.in.to > C.BREATH.in.from, C.BREATH.out.to < C.BREATH.out.from], [true, true]);
+check('a short fill climbs fewer notes, a long one at most 7',
+  [C.fillNotes(1, 0, 1).steps.length, C.fillNotes(1, 0, 5).steps.length, C.fillNotes(1, 0, 20).steps.length], [3, 5, 7]);
+const times = C.fillTimes(7);
+check('fill notes start with the drawing and come in order before it ends',
+  [times[0], times.every((v, i) => i === 0 || v > times[i - 1]), times[6] < 1], [0, true, true]);
+check('fill notes bunch up where the drawing is fastest, in the middle',
+  times[3] - times[2] < times[1] - times[0], true);
+// The zoom whistle: it glides between notes of the layers' own chords.
+const bars = Array.from({ length: 8 }, (_, bar) => bar);
+const targets = (layer) => bars.map((bar) => C.whistleTarget(layer, bar));
+[1, 2, 3].forEach((layer) => {
+  // A note's place in the octave (0-11 semitones above A), whatever its octave.
+  const place = (hz) => Math.round((((12 * Math.log2(hz / 440)) % 12) + 12) % 12) % 12;
+  const fits = bars.every((bar) => C.fillNotes(layer, bar).chord.map((n) => place(C.noteFrequency(n))).includes(place(C.whistleTarget(layer, bar))));
+  check('whistle: layer ' + layer + ' lands on a note of its chord in every bar', fits, true);
+  check('whistle: layer ' + layer + ' stays within 3 semitones of its centre note',
+    targets(layer).every((v) => Math.abs(12 * Math.log2(v / C.whistlePitch(layer))) <= 3), true);
+});
+check('whistle: layers are ordered high to low whatever the bar',
+  Math.min(...targets(1)) > Math.max(...targets(2)) && Math.min(...targets(2)) > Math.max(...targets(3)), true);
+check('whistle: layers further out use layer 3\'s notes', targets(5), targets(3));
+const glide = (a, b, direction, reveal) => C.whistleCurve(a, b, direction, reveal, 48);
+const ends = (curve) => [curve[0], curve[curve.length - 1]].map((v) => Math.round(v * 10) / 10);
+check('whistle: zooming in leaves from the first pitch and lands on the second',
+  ends(glide(400, 900, 'in', false)), [400, 900]);
+check('whistle: zooming out leaves from the first pitch and lands on the second',
+  ends(glide(900, 400, 'out', true)), [900, 400]);
+const rising = glide(400, 900, 'in', false);
+check('whistle: a glide never turns back', rising.every((v, i) => i === 0 || v >= rising[i - 1]), true);
+const falling = glide(900, 400, 'out', true);
+check('whistle: a reveal glide falls all the way down', falling.every((v, i) => i === 0 || v <= falling[i - 1]), true);
+const bloop = glide(500, 500, 'in', false);
+check('whistle: with the same note at both ends it bloops up and comes back',
+  [Math.round(bloop[0]), Math.round(bloop[bloop.length - 1]), Math.max(...bloop) > 500 * 1.2], [500, 500, true]);
+
+// The change of music during a zoom: out, change, in, in that order and inside the zoom.
+[0.5, 0.65, 1.6].forEach((seconds) => {
+  const mix = C.zoomMix(seconds);
+  check('zoom of ' + seconds + ' s: the old notes fade out, change while silent, and fade in before it ends',
+    mix.down > 0 && mix.down < mix.swap && mix.swap < mix.up && mix.up < seconds, true);
+});
 const instruments = (layer) => [...new Set(loop(layer).flat()
   .filter((n) => n.voice === 'lead').map((n) => n.instrument))];
 check('each layer has its own melody instrument',
