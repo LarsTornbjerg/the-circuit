@@ -279,44 +279,57 @@ window.Circuit = window.Circuit || {};
     });
   };
 
-  // The slide whistle of a zoom that takes `seconds`: a soft sine with a
-  // little breath and a gentle vibrato, gliding along `curve` (C.whistleCurve).
+  // The slide whistle of a zoom that takes `seconds`, gliding along `curve`
+  // (C.whistleCurve). It is built like the band's own sounds so it blends in:
+  // a pure sine like the vibraphone, with the vibraphone's pulse (the same 5.5
+  // turns a second), a little brush-like breath, and it goes through the same
+  // echo as the piano. It ends when the zoom does; the echo carries it a moment further.
   C.musicWhistle = function (ctx, out, curve, time, seconds) {
-    const length = seconds + 0.25;
+    const length = seconds + 0.02; // the zoom's length, not a tail
     const tone = oscillator(ctx, 'sine', curve[0], time, length);
     tone.frequency.setValueCurveAtTime(curve, time, seconds);
-    // Vibrato: a slow wobble in the pitch that fades in after the start.
-    const wobble = ctx.createOscillator();
-    wobble.frequency.value = 5.5;
+    // A faint octave above, as the bass and the vibraphone have, so small speakers carry it.
+    const glint = oscillator(ctx, 'sine', curve[0] * 2, time, length);
+    glint.frequency.setValueCurveAtTime(curve.map((v) => v * 2), time, seconds);
+    const faint = ctx.createGain();
+    faint.gain.value = 0.12;
+    glint.connect(faint);
+    // The pulse of the vibraphone's turning fans, and a hint of vibrato.
+    const pulse = ctx.createGain();
+    const fans = ctx.createGain();
+    fans.gain.value = 0.25;
+    oscillator(ctx, 'sine', 5.5, time, length).connect(fans);
+    fans.connect(pulse.gain);
+    const wobble = oscillator(ctx, 'sine', 5.5, time, length);
     const depth = ctx.createGain();
-    depth.gain.setValueAtTime(0, time);
-    depth.gain.linearRampToValueAtTime(curve[0] * 0.012, time + seconds * 0.6);
+    depth.gain.value = curve[0] * 0.006;
     wobble.connect(depth);
     depth.connect(tone.frequency);
-    wobble.start(time);
-    wobble.stop(time + length);
-    // Breath: hiss let through around the pitch, following the glide.
+    tone.connect(pulse);
+    faint.connect(pulse);
+    // Breath: soft hiss let through around the pitch, following the glide.
     const hiss = ctx.createBufferSource();
     hiss.buffer = out.noise;
     hiss.loop = true; // a reveal is longer than the hiss
     const colour = ctx.createBiquadFilter();
     colour.type = 'bandpass';
-    colour.Q.value = 6;
+    colour.Q.value = 4;
     colour.frequency.setValueAtTime(curve[0], time);
     colour.frequency.setValueCurveAtTime(curve, time, seconds);
     const air = ctx.createGain();
-    air.gain.value = 0.5;
+    air.gain.value = 0.25;
     hiss.connect(colour);
     colour.connect(air);
     hiss.start(time);
     hiss.stop(time + length);
-    // One volume for both: a quick start, then it fades as the glide ends.
+    // One volume for both, quieter than the melody: a soft start, and it fades
+    // over the last third of the zoom so it is gone as the camera stops.
     const volume = ctx.createGain();
     volume.gain.setValueAtTime(0.0001, time);
-    volume.gain.linearRampToValueAtTime(0.1, time + 0.06);
-    volume.gain.setValueAtTime(0.1, time + seconds * 0.7);
-    volume.gain.linearRampToValueAtTime(0.0001, time + length);
-    tone.connect(volume);
+    volume.gain.linearRampToValueAtTime(0.075, time + Math.min(0.08, seconds * 0.2));
+    volume.gain.setValueAtTime(0.075, time + seconds * 0.65);
+    volume.gain.linearRampToValueAtTime(0.0001, time + seconds);
+    pulse.connect(volume);
     air.connect(volume);
     volume.connect(out.bus);
   };
