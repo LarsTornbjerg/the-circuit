@@ -3,35 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Thread</title>
+    <title>OmniFlow</title>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
     <!-- The main menu: the game opens here. The buttons are drawn by js/menu.js. -->
     <section id="menu" aria-label="Main menu">
-      <!-- The title: THREAD on six tiles with one thread running through all of them,
-           from a round node at one end to a round node at the other. -->
-      <h1 class="menu-title">
-        <svg class="menu-logo" viewBox="0 0 424 70" role="img" aria-label="Thread">
-          <rect class="logo-tile" x="28" y="5" width="56" height="60" rx="20" />
-          <rect class="logo-tile" x="92" y="5" width="56" height="60" rx="20" />
-          <rect class="logo-tile" x="156" y="5" width="56" height="60" rx="20" />
-          <rect class="logo-tile" x="220" y="5" width="56" height="60" rx="20" />
-          <rect class="logo-tile" x="284" y="5" width="56" height="60" rx="20" />
-          <rect class="logo-tile" x="348" y="5" width="56" height="60" rx="20" />
-          <!-- the thread: a wide cream line cuts gaps in the tile outlines, the beige line sits on top -->
-          <path class="logo-cut" d="M10 35 H414" />
-          <path class="logo-thread" d="M10 35 H414" />
-          <circle class="logo-node" cx="10" cy="35" r="6" />
-          <circle class="logo-node" cx="414" cy="35" r="6" />
-          <text class="logo-letter" x="56" y="47">T</text>
-          <text class="logo-letter" x="120" y="47">H</text>
-          <text class="logo-letter" x="184" y="47">R</text>
-          <text class="logo-letter" x="248" y="47">E</text>
-          <text class="logo-letter" x="312" y="47">A</text>
-          <text class="logo-letter" x="376" y="47">D</text>
-        </svg>
-      </h1>
+      <!-- The title: just the name for now (a logo may come later). -->
+      <h1 class="menu-title">OmniFlow</h1>
       <div id="menu-buttons"></div>
       <!-- Only on the Prototypes screen: back to the main menu (shown by js/menu.js) -->
       <button id="menu-back" class="menu-button" type="button" hidden>
@@ -64,9 +43,18 @@
           <path class="sound-off" d="M16 9.5 L21 14.5 M21 9.5 L16 14.5" />
         </svg>
       </button>
+      <!-- Full screen on or off (js/menu.js); hidden where the browser can't do it -->
+      <button id="fullscreen" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <!-- corners pointing out: enter full screen -->
+          <path class="fs-enter" d="M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15" />
+          <!-- corners pointing in: leave full screen -->
+          <path class="fs-exit" d="M9 4 V9 H4 M20 9 H15 V4 M15 20 V15 H20 M4 15 H9 V20" />
+        </svg>
+      </button>
       <!-- The name of the puzzle on screen -->
       <h1 id="title"></h1>
-      <svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Thread puzzle board"></svg>
+      <svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="OmniFlow puzzle board"></svg>
       <!-- Meta tiles (experimental): the inventory, three slots below the board.
            Drawn by C.drawInventory (js/render.js), only in levels with meta points. -->
       <div id="inventory" hidden></div>

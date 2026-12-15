@@ -253,11 +253,11 @@ body {
   outline: 1px solid rgba(var(--slide-rgb), 0.4);
 }
 
-/* ---- Music on/off, top-right corner of the game ---- */
-#sound {
+/* ---- Music on/off (bottom-left) and full screen (bottom-right) corners of the game ---- */
+#sound,
+#fullscreen {
   position: fixed;
-  top: 12px;
-  right: 12px;
+  bottom: 12px;
   width: 44px;
   height: 44px;
   padding: 10px;
@@ -269,13 +269,19 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-#sound svg {
+#sound { left: 12px; }
+#fullscreen { right: 12px; }
+#fullscreen[hidden] { display: none; } /* browsers that can't go full screen (iPhone) */
+
+#sound svg,
+#fullscreen svg {
   width: 100%;
   height: 100%;
   overflow: visible;
 }
 
-#sound path {
+#sound path,
+#fullscreen path {
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
@@ -287,13 +293,20 @@ body {
 #sound.muted .sound-on { display: none; }
 #sound.muted .sound-off { display: inline; }
 
-#sound:focus-visible {
+/* The full screen icon: corners pointing out to enter, pointing in to leave. */
+#fullscreen .fs-exit,
+#fullscreen.on .fs-enter { display: none; }
+#fullscreen.on .fs-exit { display: inline; }
+
+#sound:focus-visible,
+#fullscreen:focus-visible {
   color: var(--accent);
   outline: 1px solid rgba(var(--slide-rgb), 0.4);
 }
 
 @media (hover: hover) {
-  #sound:hover { color: var(--accent); }
+  #sound:hover,
+  #fullscreen:hover { color: var(--accent); }
 }
 
 #board {
@@ -1038,9 +1051,11 @@ body[data-look] .layer-ring { stroke: rgba(var(--fg-rgb), 0.3); }
 body[data-look] .layer-ring.current { stroke: var(--slide); filter: none; }
 body[data-look] #to-menu path { stroke: rgba(var(--fg-rgb), 0.35); }
 body[data-look] #to-menu circle { fill: rgba(var(--fg-rgb), 0.35); }
-body[data-look] #sound { color: rgba(var(--fg-rgb), 0.35); }
+body[data-look] #sound,
+body[data-look] #fullscreen { color: rgba(var(--fg-rgb), 0.35); }
 @media (hover: hover) {
-  body[data-look] #sound:hover { color: var(--accent); }
+  body[data-look] #sound:hover,
+  body[data-look] #fullscreen:hover { color: var(--accent); }
 }
 body[data-look] .tile-mark { fill: rgba(var(--fg-rgb), 0.35); }
 body[data-look] .tile.unvisited .tile-base { fill: #ece6da; stroke: var(--cell-line); }
@@ -1563,16 +1578,8 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 }
 #menu .menu-note { color: rgba(var(--fg-rgb), 0.45); }
 
-/* The title logo: letters on tiles with one thread through them (index.html) */
-#menu .menu-title { margin: 0 0 16px; line-height: 0; }
-.menu-logo { display: block; width: min(86vw, 420px); height: auto; overflow: visible; }
-.logo-tile { fill: none; stroke: var(--menu-edge); stroke-width: 3; }
-.logo-cut { stroke: #f4efe6; stroke-width: 16; stroke-linecap: butt; fill: none; }
-.logo-thread { stroke: var(--menu-edge); stroke-width: 6; stroke-linecap: round; fill: none; }
-.logo-node { fill: #f4efe6; stroke: var(--menu-edge); stroke-width: 4; }
-.logo-letter { fill: rgba(var(--fg-rgb), 0.75); font: 500 30px system-ui, sans-serif; text-anchor: middle; }
-/* The thread runs behind the letters: a cream halo around each letter cuts it. */
-.logo-letter { paint-order: stroke; stroke: #f4efe6; stroke-width: 10px; stroke-linejoin: round; font-size: 32px; }
+/* The title: just the name for now, written as OmniFlow (not upper case). */
+#menu .menu-title { margin: 0 0 24px; text-transform: none; letter-spacing: 0.04em; }
 
 /* ---- Locked tiles (Mini World): a padlock and the number of tiles still to solve ---- */
 .tile-lock { pointer-events: none; opacity: 1; transition: opacity 0.5s ease; }
