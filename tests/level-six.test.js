@@ -32,11 +32,15 @@ check('every overview is 5x5, with 7 or 8 tiles and no plain pieces',
   overviews.every(([, p]) => p.size === 5 && p.pieces.every((x) => x.puzzle) && (p.pieces.length === 7 || p.pieces.length === 8)), true);
 check('every small puzzle is 3x3', leaves.every(([, p]) => p.size === 3), true);
 check('straights and corners only', all.every(([, p]) => p.pieces.every((x) => x.puzzle || C.SHAPES[x.shape].length === 2)), true);
-// Locks: only on the top. Junction and Lower Road are open; each solved tile opens one more.
-const locks = Object.fromEntries(tiles(level.root).filter((x) => x.lock).map((x) => [x.tileId, x.lock]));
-check('the locks on the top', Object.fromEntries(Object.entries(locks).sort((a, b) => a[1] - b[1])), { 'trade-winds': 1, whirl: 2, 'amber-yard': 3, turntable: 4, gearworks: 5, spectrum: 6 });
+// Colour locks: only on the top. Junction, Lower Road, Trade Winds and Whirl are open and are the
+// only boards that count; each mixed board needs the colours it uses.
+const unlocks = Object.fromEntries(tiles(level.root).filter((x) => x.unlock).map((x) => [x.tileId, x.unlock]));
+check('the colour locks on the top', unlocks, {
+  'amber-yard': ['slide', 'swap'], turntable: ['slide', 'rotate'], gearworks: ['rotate', 'swap'], spectrum: ['slide', 'swap', 'rotate'],
+});
+check('only the four mixed boards do not count towards a lock', tiles(level.root).filter((x) => !x.counts).map((x) => x.tileId).sort(), ['amber-yard', 'gearworks', 'spectrum', 'turntable']);
 check('no locks below the top', all.filter(([id]) => id !== 'top').every(([, p]) => p.pieces.every((x) => !x.lock)), true);
-check('the game starts in a tile that is open', level.tileOf.get(level.parentOf.get(level.first)).lock, 0);
+check('the game starts in a tile that is open', C.isLocked(level.tileOf.get(level.parentOf.get(level.first))), false);
 
 // Three boards are one type all the way down: every piece and every point inside them.
 [['junction', 'slide'], ['trade-winds', 'swap'], ['whirl', 'rotate']].forEach(([id, type]) => {
@@ -112,5 +116,29 @@ Object.entries(plain.puzzles).filter(([, p]) => !tiles(p).length).forEach(([id, 
   if (shapes.length !== 2) wrong.push(id + ': ' + shapes.join(' / '));
 });
 check('each small puzzle has exactly two possible tiles', wrong, []);
+
+// Play the locks through with the real rules: solve a tile, update the locks, see what is still shut.
+const world = C.loadLevel(DATA);
+const worldStarts = C.recordStarts(world);
+const tileOf = (id) => world.root.pieces.find((x) => x.tileId === id);
+const lockedNow = () => world.root.pieces.filter((x) => C.isLocked(x)).map((x) => x.tileId).sort();
+const solveTile = (id) => {
+  const tile = tileOf(id);
+  if (C.isLocked(tile)) throw new Error(id + ' is still locked');
+  C.debugSolve(world, tile.puzzle, worldStarts);
+  tile.visited = true;
+  C.updateLocks(world.root);
+};
+check('the kinds of the four boards that count', ['junction', 'lower-road', 'trade-winds', 'whirl'].map((id) => C.tileKind(tileOf(id))), ['slide', 'slide', 'swap', 'rotate']);
+check('at the start the four mixed boards are locked', lockedNow(), ['amber-yard', 'gearworks', 'spectrum', 'turntable']);
+solveTile('junction'); // blue
+check('a blue board alone opens nothing', lockedNow(), ['amber-yard', 'gearworks', 'spectrum', 'turntable']);
+solveTile('trade-winds'); // amber
+check('blue and amber open Amber Yard', lockedNow(), ['gearworks', 'spectrum', 'turntable']);
+solveTile('whirl'); // green
+check('green opens Turntable (blue + green), Gearworks (green + amber) and Spectrum (all three)', lockedNow(), []);
+['amber-yard', 'lower-road', 'turntable', 'gearworks'].forEach(solveTile);
+solveTile('spectrum');
+check('every board can be solved in the end', world.root.pieces.filter((x) => x.solvedOnce).length, 8);
 
 finish();

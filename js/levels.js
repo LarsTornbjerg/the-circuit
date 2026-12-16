@@ -3734,15 +3734,27 @@ window.Circuit.LEVELS.push({
   };
   top.points = ['left', 'top', 'right', 'bottom'];
   top.blocked = LAYOUT.blocked;
-  // Locks: a tile with a number stays locked (shaking when touched) until that many other tiles
-  // have been solved. The player arrives here having solved layer-3, with two other tiles
-  // open (blockade and swap-3). Each tile solved opens the next, so there are always two to
-  // choose between: swapping (two-ways), then rotation (rot-top, gyre), then the two colour
-  // levels last, since they are the most complex (col-top, then prism).
-  const LOCKS = { 'two-ways': 2, 'rot-top': 3, gyre: 4, 'col-top': 5, prism: 6 };
+  // Colour locks (replacing the number locks, 2026-12-16): a tile with `unlock` stays locked
+  // (shaking when touched) until a solved tile of each listed colour is on the top. The
+  // player starts with three tiles open, one of each of the first two colours: blockade and
+  // layer-3 (blue) and swap-3 (amber). Then:
+  //   two-ways (amber)  needs 1 solved amber tile (swap-3)
+  //   rot-top (green)   needs 1 solved blue tile (blockade or layer-3)
+  //   gyre (green)      needs 1 solved green tile (rot-top)
+  //   col-top, prism    need one blue, one amber and one green tile. The colour tiles
+  //                     never count towards a lock themselves (`counts: false`).
+  const UNLOCKS = {
+    'two-ways': ['swap'],
+    'rot-top': ['slide'],
+    gyre: ['rotate'],
+    'col-top': ['slide', 'swap', 'rotate'],
+    prism: ['slide', 'swap', 'rotate'],
+  };
+  const COLOUR_TILES = ['col-top', 'prism'];
   top.cells = Object.keys(tiles).map((id) => {
     const cell = tile(LAYOUT.at[id][0], LAYOUT.at[id][1], id, tiles[id]);
-    if (LOCKS[id]) cell.lock = LOCKS[id];
+    if (UNLOCKS[id]) cell.unlock = UNLOCKS[id];
+    if (COLOUR_TILES.includes(id)) cell.counts = false;
     return cell;
   });
 })(window.Circuit);
@@ -3755,7 +3767,10 @@ window.Circuit.LEVELS.push({
 // Every puzzle below the top can be solved into two different tiles (another shape, another
 // colour, or both), and all six pairs of points can be connected on the top.
 // One-type boards: Junction only slides, Trade Winds only swaps, Whirl only turns, all the
-// way down. Locks on the top: Junction and Lower Road are open, and each solved tile opens one more.
+// way down. Colour locks on the top: Junction, Lower Road, Trade Winds and Whirl
+// are open (blue, blue, amber, green) and are the only boards that count towards a lock. Each mixed
+// board needs the colours it uses: Amber Yard blue + amber, Turntable blue + green, Gearworks
+// amber + green, Spectrum all three.
 // The comments give the two ways and the moves the stored solution takes (re-solving a tile
 // inside is not counted). Layouts were generated with a solver and are checked by
 // tests/level-six.test.js.
@@ -3767,8 +3782,9 @@ window.Circuit.LEVELS.push({
     ? { at: [row, col], piece: SHAPE[shape], type: type === 'a' ? 'swap' : 'rotate' }
     : { at: [row, col], piece: SHAPE[shape] });
   const t = (row, col, id, puzzle) => ({ at: [row, col], id, puzzle });
-  // A tile that stays locked until n other tiles of its board have been solved.
-  const locked = (n, tile) => Object.assign(tile, { lock: n });
+  // A colour lock (see Mini World's UNLOCKS): the tile opens once a solved tile of each listed
+  // colour is on the top. These mixed boards never count towards another tile's lock.
+  const needs = (types, tile) => Object.assign(tile, { unlock: types, counts: false });
 
   // Side Step: blue right + left (4) or blue top + left (6)
   const sideStep = {
@@ -4776,12 +4792,12 @@ window.Circuit.LEVELS.push({
       cells: [
         t(3, 3, 'junction', junction),
         t(3, 2, 'lower-road', lowerRoad),
-        locked(3, t(2, 3, 'amber-yard', amberYard)),
-        locked(1, t(1, 1, 'trade-winds', tradeWinds)),
-        locked(4, t(2, 0, 'turntable', turntable)),
-        locked(2, t(1, 3, 'whirl', whirl)),
-        locked(5, t(3, 1, 'gearworks', gearworks)),
-        locked(6, t(1, 2, 'spectrum', spectrum)),
+        needs(['slide', 'swap'], t(2, 3, 'amber-yard', amberYard)),
+        t(1, 1, 'trade-winds', tradeWinds),
+        needs(['slide', 'rotate'], t(2, 0, 'turntable', turntable)),
+        t(1, 3, 'whirl', whirl),
+        needs(['rotate', 'swap'], t(3, 1, 'gearworks', gearworks)),
+        needs(['slide', 'swap', 'rotate'], t(1, 2, 'spectrum', spectrum)),
       ],
     },
   });

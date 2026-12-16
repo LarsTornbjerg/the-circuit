@@ -18,6 +18,10 @@ window.Circuit = window.Circuit || {};
   const NUDGE_PX = 9; // how far it pushes
   const LAND_MS = 260; // a piece landing in its new cell
   const SHAKE_MS = 300; // the locked shake of an unpowered tile
+  const LOCK_DOT_GAP = 17; // distance between the rings of a colour lock
+  const LOCK_DOT_DELAY_MS = 350; // a ring fills this long after the puzzle shows
+  const LOCK_OPEN_MS = 600; // from the shackle starting to open to the padlock fading
+  const LOCK_HINT_MS = 1100; // the pulse on tiles that could fill a ring
   const RIPPLE_STEP_MS = 55; // power-up ripple: time between two steps along the wire
   const RIPPLE_MAX_MS = 420; // ...but a route never takes longer than this in all
   const RIPPLE_SETTLE_MS = 200; // after the last part lights, before the ripple counts as done
@@ -416,13 +420,28 @@ window.Circuit = window.Circuit || {};
     // afterwards made it flash during zooms). It fades away when the lock opens, and never turns.
     let lock = null;
     let lockCount = null;
+    let dots = null;
     if (C.isLocked(piece)) {
       lock = el('g', { class: 'tile-lock' }, inner);
-      el('path', { class: 'lock-shackle', d: 'M 41 44 V 37 a 9 9 0 0 1 18 0 V 44' }, lock);
-      el('rect', { class: 'lock-body', x: 34, y: 44, width: 32, height: 24, rx: 5 }, lock);
-      lockCount = el('text', { class: 'lock-count', x: MID, y: 56 }, lock);
+      // A colour lock (`unlock`) sits a little higher to make room for its rings below it.
+      const body = piece.unlock ? el('g', { transform: 'translate(0 -6)' }, lock) : lock;
+      el('path', { class: 'lock-shackle', d: 'M 41 44 V 37 a 9 9 0 0 1 18 0 V 44' }, body);
+      el('rect', { class: 'lock-body', x: 34, y: 44, width: 32, height: 24, rx: 5 }, body);
+      if (piece.unlock) {
+        // One ring per colour still needed: hollow until a solved tile of that colour exists, then
+        // filled (see the update below). `shownMet` is what was last drawn, so a ring that was
+        // filled while the player was away still pops when the puzzle comes back on screen.
+        const was = piece.shownMet || [];
+        dots = piece.unlock.map((type, i) => {
+          const x = MID + (i - (piece.unlock.length - 1) / 2) * LOCK_DOT_GAP;
+          const dot = el('circle', { class: 'lock-dot net-' + type + (was[i] ? ' met' : ''), cx: x, cy: 73, r: 6 }, lock);
+          return dot;
+        });
+      } else {
+        lockCount = el('text', { class: 'lock-count', x: MID, y: 56 }, body);
+      }
     }
-    return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, lock, lockCount, fxState: newFxState() };
+    return { outer, inner, fx, turn, base, inset, ring, wires, mini, points, lock, lockCount, dots, fxState: newFxState() };
   }
 
   // Flow look: where a puzzle goes inside a tile whose cell starts at (x, y), as
@@ -1154,11 +1173,43 @@ window.Circuit = window.Circuit || {};
       node.outer.classList.toggle('unpowered', state === 'unpowered');
       node.outer.classList.toggle('lit', state === 'powered');
       node.outer.classList.toggle('swap', isSwap(tile));
-      // The padlock: its count goes down as tiles are solved, and it fades out when it opens.
+      // The padlock: its count goes down as tiles are solved. When it opens, its shackle swings
+      // open, then it fades out. A colour lock's rings fill in first, one after another.
       node.outer.classList.toggle('locked', C.isLocked(tile));
       if (node.lock) {
-        node.lock.classList.toggle('open', !C.isLocked(tile));
-        node.lockCount.textContent = C.lockRemaining(puzzle, tile);
+        const open = !C.isLocked(tile);
+        if (node.lockCount) node.lockCount.textContent = C.lockRemaining(puzzle, tile);
+        let start = LOCK_DOT_DELAY_MS; // when the shackle starts to open
+        if (node.dots) {
+          const was = tile.shownMet || [];
+          const needs = C.unlockNeeds(puzzle, tile);
+          let fresh = 0;
+          needs.forEach((need, i) => {
+            const dot = node.dots[i];
+            if (need.met && !was[i]) {
+              const at = LOCK_DOT_DELAY_MS + fresh * 150;
+              fresh++;
+              later(at, () => dot.classList.add('met'));
+              start = at + 300; // after the ring has filled
+            } else {
+              dot.classList.toggle('met', need.met);
+            }
+          });
+          tile.shownMet = needs.map((need) => need.met);
+        }
+        if (!open) {
+          node.lockOpened = false;
+          node.lock.classList.remove('opening', 'open');
+        } else if (!node.lockOpened) {
+          // It opens now: click, shackle swings open, then it fades. (A later update ends this
+          // early, see below.)
+          node.lockOpened = true;
+          later(start, () => node.lock.classList.add('opening'));
+          later(start + LOCK_OPEN_MS, () => node.lock.classList.add('open'));
+        } else {
+          // Another update came before the animation finished: show the end state straight away.
+          node.lock.classList.add('opening', 'open');
+        }
       }
       // Old art: unvisited tiles keep their "?" and show no miniature (see style.css).
       if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
@@ -1894,7 +1945,20 @@ window.Circuit = window.Circuit || {};
         });
       },
 
+      // A tile with a colour lock was touched: the tiles that could fill its open rings pulse in
+      // that colour (only the ones that can be played now, unless none can).
+      hintLock(tile) {
+        const helpers = C.unlockHelpers(puzzle, tile);
+        const playable = helpers.filter((p) => !C.isLocked(p));
+        (playable.length ? playable : helpers).forEach((p) => {
+          const node = nodes.get(p.id);
+          node.outer.style.setProperty('--hint', 'var(--' + C.tileKind(p) + ')');
+          flash(node.outer, 'lock-hint', LOCK_HINT_MS);
+        });
+      },
+
       lockedShake(piece) {
+        if (piece.unlock && C.isLocked(piece)) api.hintLock(piece);
         C.music.effect('bump');
         const node = nodes.get(piece.id);
         const s = node.fxState;
