@@ -1601,8 +1601,18 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
   transform-box: fill-box; transform-origin: center;
 }
 .tile-lock .lock-dot.met { fill: rgb(var(--net-rgb)); }
-.tile-lock .lock-dot.lock-pop { animation: lock-dot-pop 400ms ease-out; }
-@keyframes lock-dot-pop { 40% { transform: scale(1.5); } }
+/* Opening: the padlock gives a tiny click, then the shackle lifts and swings open around its
+   right end. The padlock then fades (.open, set a moment later). */
+.tile-lock.opening { animation: lock-click 160ms ease-out; }
+.tile-lock.opening .lock-shackle {
+  transform-box: fill-box; transform-origin: right bottom;
+  animation: lock-shackle 450ms ease-out 140ms both;
+}
+@keyframes lock-click { 30% { transform: translateX(-1.5px); } 65% { transform: translateX(1.5px); } }
+@keyframes lock-shackle {
+  45% { transform: translateY(-6px); }
+  100% { transform: translateY(-6px) rotate(40deg); }
+}
 
 /* Touching a colour-locked tile: the tiles that could fill its rings pulse in that colour. */
 .tile.lock-hint .piece-pop, .piece.lock-hint .piece-pop {
@@ -1614,7 +1624,7 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
   50% { transform: scale(1); filter: drop-shadow(0 0 3px var(--hint)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tile-lock .lock-dot.lock-pop, .lock-hint .piece-pop { animation: none; }
+  .tile-lock.opening, .tile-lock.opening .lock-shackle, .lock-hint .piece-pop { animation: none; }
 }
 
 /* ===========================================================================

@@ -20,6 +20,7 @@ window.Circuit = window.Circuit || {};
   const SHAKE_MS = 300; // the locked shake of an unpowered tile
   const LOCK_DOT_GAP = 17; // distance between the rings of a colour lock
   const LOCK_DOT_DELAY_MS = 350; // a ring fills this long after the puzzle shows
+  const LOCK_OPEN_MS = 600; // from the shackle starting to open to the padlock fading
   const LOCK_HINT_MS = 1100; // the pulse on tiles that could fill a ring
   const RIPPLE_STEP_MS = 55; // power-up ripple: time between two steps along the wire
   const RIPPLE_MAX_MS = 420; // ...but a route never takes longer than this in all
@@ -1172,14 +1173,14 @@ window.Circuit = window.Circuit || {};
       node.outer.classList.toggle('unpowered', state === 'unpowered');
       node.outer.classList.toggle('lit', state === 'powered');
       node.outer.classList.toggle('swap', isSwap(tile));
-      // The padlock: its count goes down as tiles are solved, and it fades out when it opens.
+      // The padlock: its count goes down as tiles are solved. When it opens, its shackle swings
+      // open, then it fades out. A colour lock's rings fill in first, one after another.
       node.outer.classList.toggle('locked', C.isLocked(tile));
       if (node.lock) {
         const open = !C.isLocked(tile);
         if (node.lockCount) node.lockCount.textContent = C.lockRemaining(puzzle, tile);
-        let delay = 0; // when the lock fades: after its last new ring has filled
+        let start = LOCK_DOT_DELAY_MS; // when the shackle starts to open
         if (node.dots) {
-          // Colour lock: a ring that is newly met fills in with a small pop, one after another.
           const was = tile.shownMet || [];
           const needs = C.unlockNeeds(puzzle, tile);
           let fresh = 0;
@@ -1188,16 +1189,27 @@ window.Circuit = window.Circuit || {};
             if (need.met && !was[i]) {
               const at = LOCK_DOT_DELAY_MS + fresh * 150;
               fresh++;
-              later(at, () => { dot.classList.add('met'); flash(dot, 'lock-pop', 400); });
-              delay = at + 450;
+              later(at, () => dot.classList.add('met'));
+              start = at + 300; // after the ring has filled
             } else {
               dot.classList.toggle('met', need.met);
             }
           });
           tile.shownMet = needs.map((need) => need.met);
         }
-        if (open && delay) later(delay, () => node.lock.classList.add('open'));
-        else node.lock.classList.toggle('open', open);
+        if (!open) {
+          node.lockOpened = false;
+          node.lock.classList.remove('opening', 'open');
+        } else if (!node.lockOpened) {
+          // It opens now: click, shackle swings open, then it fades. (A later update ends this
+          // early, see below.)
+          node.lockOpened = true;
+          later(start, () => node.lock.classList.add('opening'));
+          later(start + LOCK_OPEN_MS, () => node.lock.classList.add('open'));
+        } else {
+          // Another update came before the animation finished: show the end state straight away.
+          node.lock.classList.add('opening', 'open');
+        }
       }
       // Old art: unvisited tiles keep their "?" and show no miniature (see style.css).
       if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
