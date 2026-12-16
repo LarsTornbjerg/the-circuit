@@ -49,6 +49,59 @@ broken.puzzle.pieces = broken.puzzle.pieces.filter((p) => p.col !== 1);
 C.updateLocks(top);
 check('a lock stays open after a tile breaks again', [C.isLocked(l2), C.isLocked(l3), s1.solvedOnce], [false, false, true]);
 
+// ---- Colour locks: `unlock: [types]` opens once a solved tile of each type is there ----
+// `pointsOf(type)` makes a solved tile whose points (and so its colour) are of that type.
+const pointsOf = (type) => ({
+  name: type, size: 3, points: ['left', 'right'], types: { left: type, right: type },
+  cells: [0, 1, 2].map((col) => ({ at: [1, col], piece: 'straight-h', type })),
+});
+const colourLevel = C.loadLevel({
+  id: 'colour-locks',
+  firstPuzzle: 'blue',
+  puzzle: {
+    name: 'top', size: 5, points: ['left', 'right'],
+    cells: [
+      { at: [0, 0], id: 'blue', puzzle: pointsOf('slide') },
+      { at: [0, 1], id: 'amber', puzzle: pointsOf('swap') },
+      { at: [0, 2], id: 'green', puzzle: pointsOf('rotate') },
+      { at: [2, 0], id: 'needs-amber', puzzle: solved(), unlock: ['swap'] },
+      { at: [2, 1], id: 'needs-two', puzzle: solved(), unlock: ['slide', 'slide'] },
+      { at: [2, 2], id: 'needs-all', puzzle: solved(), unlock: ['slide', 'swap', 'rotate'] },
+      { at: [3, 0], id: 'shy', puzzle: pointsOf('swap'), counts: false },
+      { at: [3, 1], id: 'needs-shy', puzzle: solved(), unlock: ['swap', 'swap'] },
+    ],
+  },
+});
+const cTop = colourLevel.root;
+const c = (id) => cTop.pieces.find((p) => p.tileId === id);
+cTop.pieces.forEach((p) => (p.visited = true)); // every tile entered at some point
+const lockedIds = () => cTop.pieces.filter((p) => C.isLocked(p)).map((p) => p.tileId).sort();
+check('a colour lock starts locked and lists its needs',
+  [lockedIds(), C.unlockNeeds(cTop, c('needs-all')).map((n) => n.type + ':' + n.met)],
+  [['needs-all', 'needs-amber', 'needs-shy', 'needs-two'], ['slide:false', 'swap:false', 'rotate:false']]);
+check('a colour lock shows how many rings are open', C.lockRemaining(cTop, c('needs-all')), 3);
+check('a tile can never have both a lock and an unlock', (() => {
+  try { C.createPuzzle({ name: 'x', size: 3, points: [], cells: [{ at: [0, 0], id: 'a', lock: 1, unlock: ['swap'], puzzle: solved() }] }, 'x'); } catch (e) { return e.message.includes('both'); }
+  return false;
+})(), true);
+check('an unlock must be a list of known types', (() => {
+  try { C.createPuzzle({ name: 'x', size: 3, points: [], cells: [{ at: [0, 0], id: 'a', unlock: ['pink'], puzzle: solved() }] }, 'x'); } catch (e) { return e.message.includes('unlock'); }
+  return false;
+})(), true);
+
+C.updateLocks(cTop);
+// The three coloured tiles are solved: one blue, one amber, one green. (Everything counted is
+// solved at some point, with the colour it had then.)
+check('each solved tile remembers its colour', ['blue', 'amber', 'green'].map((id) => c(id).solvedType), ['slide', 'swap', 'rotate']);
+check('an amber tile opens the amber lock; one of each opens the three-colour lock',
+  [C.isLocked(c('needs-amber')), C.isLocked(c('needs-all'))], [false, false]);
+// 'needs-two' wants two blue tiles: 'blue', and 'needs-amber', which opens, is solved and is blue too.
+check('one solved tile fills one ring, so two blue rings need two blue tiles',
+  [C.isLocked(c('needs-two')), C.unlockNeeds(cTop, c('needs-two')).map((n) => n.met)], [false, [true, true]]);
+// A tile with counts: false never fills a ring, even when it is solved and amber.
+check('a tile that does not count leaves the amber rings open', C.unlockNeeds(cTop, c('needs-shy')).map((n) => n.met), [true, false]);
+check('the hint points at unsolved tiles of a needed colour only', C.unlockHelpers(cTop, c('needs-shy')).map((p) => p.tileId), []);
+
 // A lock must be a whole number above 0, and only a tile can have one.
 let message = '';
 try { C.createPuzzle({ name: 'x', size: 3, points: [], cells: [{ at: [0, 0], id: 'a', lock: 0, puzzle: solved() }] }, 'x'); } catch (e) { message = e.message; }

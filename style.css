@@ -1593,6 +1593,30 @@ body:has(#menu:not([hidden])) { background: #f4efe6; }
 .tile.locked .tile-base, .tile.locked .tile-mini { opacity: 0.55; }
 @media (prefers-reduced-motion: reduce) { .tile-lock { transition: none; } }
 
+/* Colour locks: one ring under the padlock per colour still needed. Hollow until a solved tile
+   of that colour exists, then filled in its colour with a small pop. */
+.tile-lock .lock-dot {
+  fill: none; stroke: rgb(var(--net-rgb)); stroke-width: 3;
+  transition: fill 0.2s ease;
+  transform-box: fill-box; transform-origin: center;
+}
+.tile-lock .lock-dot.met { fill: rgb(var(--net-rgb)); }
+.tile-lock .lock-dot.lock-pop { animation: lock-dot-pop 400ms ease-out; }
+@keyframes lock-dot-pop { 40% { transform: scale(1.5); } }
+
+/* Touching a colour-locked tile: the tiles that could fill its rings pulse in that colour. */
+.tile.lock-hint .piece-pop, .piece.lock-hint .piece-pop {
+  transform-box: fill-box; transform-origin: center;
+  animation: lock-hint 1100ms ease-in-out;
+}
+@keyframes lock-hint {
+  25%, 75% { transform: scale(1.08); filter: drop-shadow(0 0 8px var(--hint)); }
+  50% { transform: scale(1); filter: drop-shadow(0 0 3px var(--hint)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tile-lock .lock-dot.lock-pop, .lock-hint .piece-pop { animation: none; }
+}
+
 /* ===========================================================================
    Trophies: one small board per shape, below the game board. Grey until the
    shape has been made on the top layer, then violet (C.drawTrophies).

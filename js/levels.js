@@ -3734,15 +3734,27 @@ window.Circuit.LEVELS.push({
   };
   top.points = ['left', 'top', 'right', 'bottom'];
   top.blocked = LAYOUT.blocked;
-  // Locks: a tile with a number stays locked (shaking when touched) until that many other tiles
-  // have been solved. The player arrives here having solved layer-3, with two other tiles
-  // open (blockade and swap-3). Each tile solved opens the next, so there are always two to
-  // choose between: swapping (two-ways), then rotation (rot-top, gyre), then the two colour
-  // levels last, since they are the most complex (col-top, then prism).
-  const LOCKS = { 'two-ways': 2, 'rot-top': 3, gyre: 4, 'col-top': 5, prism: 6 };
+  // Colour locks (replacing the number locks, 2026-12-16): a tile with `unlock` stays locked
+  // (shaking when touched) until a solved tile of each listed colour is on the top. The
+  // player starts with three tiles open, one of each of the first two colours: blockade and
+  // layer-3 (blue) and swap-3 (amber). Then:
+  //   two-ways (amber)  needs 1 solved amber tile (swap-3)
+  //   rot-top (green)   needs 1 solved blue tile (blockade or layer-3)
+  //   gyre (green)      needs 1 solved green tile (rot-top)
+  //   col-top, prism    need one blue, one amber and one green tile. The colour tiles
+  //                     never count towards a lock themselves (`counts: false`).
+  const UNLOCKS = {
+    'two-ways': ['swap'],
+    'rot-top': ['slide'],
+    gyre: ['rotate'],
+    'col-top': ['slide', 'swap', 'rotate'],
+    prism: ['slide', 'swap', 'rotate'],
+  };
+  const COLOUR_TILES = ['col-top', 'prism'];
   top.cells = Object.keys(tiles).map((id) => {
     const cell = tile(LAYOUT.at[id][0], LAYOUT.at[id][1], id, tiles[id]);
-    if (LOCKS[id]) cell.lock = LOCKS[id];
+    if (UNLOCKS[id]) cell.unlock = UNLOCKS[id];
+    if (COLOUR_TILES.includes(id)) cell.counts = false;
     return cell;
   });
 })(window.Circuit);

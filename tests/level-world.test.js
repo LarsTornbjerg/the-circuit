@@ -23,23 +23,48 @@ check('every tile holds three layers', top.cells.map((c) => depth(c.puzzle)), to
 check('the new tiles are there: Gyre (rotate), Prism (colour), Crossroads (swap)',
   ['gyre', 'prism', 'two-ways'].every((id) => top.cells.some((c) => c.id === id)), true);
 
-// Locks: five tiles start locked. Solving layer-3 (where the game starts) and then any open
-// tile, one at a time, always leaves at least two open unsolved tiles until the last one.
-const locks = Object.fromEntries(top.cells.filter((c) => c.lock).sort((a, b) => a.lock - b.lock).map((c) => [c.id, c.lock]));
-check('the locks: Two Ways 2, Rotation 3, Gyre 4, Colours 5, Prism 6', locks, { 'two-ways': 2, 'rot-top': 3, gyre: 4, 'col-top': 5, prism: 6 });
-// Play it through: `solved` is what the player has done; open = not locked at that count.
-const solved = new Set(['layer-3']);
-const openCounts = [];
-while (solved.size < top.cells.length) {
-  const open = top.cells.filter((c) => !solved.has(c.id) && (c.lock || 0) <= solved.size);
-  openCounts.push(open.length);
-  if (!open.length) break;
-  solved.add(open[0].id);
-}
-check('two open tiles to choose between at every step, one for the last', openCounts, [2, 2, 2, 2, 2, 2, 1]);
-const lockedAtStart = C.loadLevel(DATA);
-check('the locked tiles start locked, the others free',
-  lockedAtStart.root.pieces.filter((p) => C.isLocked(p)).map((p) => p.tileId).sort(), ['col-top', 'gyre', 'prism', 'rot-top', 'two-ways']);
+// Colour locks (see the comments above UNLOCKS in js/levels.js): a locked tile opens once a solved
+// tile of each listed colour is on the top. Colour tiles never count themselves.
+const unlocks = Object.fromEntries(top.cells.filter((c) => c.unlock).map((c) => [c.id, c.unlock]));
+check('the colour locks', unlocks, {
+  'two-ways': ['swap'], 'rot-top': ['slide'], 'col-top': ['slide', 'swap', 'rotate'],
+  gyre: ['rotate'], prism: ['slide', 'swap', 'rotate'],
+});
+check('no tile has a number lock any more', top.cells.some((c) => c.lock), false);
+check('only the two colour tiles do not count', top.cells.filter((c) => c.counts === false).map((c) => c.id).sort(), ['col-top', 'prism']);
+
+// Play it through with the real rules: solve a tile (its inner puzzles with the debug solutions),
+// then update the locks, and see which tiles are still locked.
+const world = C.loadLevel(DATA);
+const worldStarts = C.recordStarts(world);
+const tileOf = (id) => world.root.pieces.find((p) => p.tileId === id);
+const lockedNow = () => world.root.pieces.filter((p) => C.isLocked(p)).map((p) => p.tileId).sort();
+const solveTile = (id) => {
+  const p = tileOf(id);
+  if (C.isLocked(p)) throw new Error(id + ' is still locked');
+  C.debugSolve(world, p.puzzle, worldStarts);
+  p.visited = true;
+  C.updateLocks(world.root);
+};
+// (Colours' top has blue points; its colour only changes inside. It never counts anyway.)
+check('the kinds the tiles will have',
+  Object.fromEntries(world.root.pieces.map((p) => [p.tileId, C.tileKind(p)])),
+  { blockade: 'slide', 'layer-3': 'slide', 'swap-3': 'swap', 'two-ways': 'swap', 'rot-top': 'rotate', 'col-top': 'slide', gyre: 'rotate', prism: null });
+check('at the start five tiles are locked', lockedNow(), ['col-top', 'gyre', 'prism', 'rot-top', 'two-ways']);
+solveTile('layer-3'); // blue
+check('a blue tile opens the rotation tile only', lockedNow(), ['col-top', 'gyre', 'prism', 'two-ways']);
+solveTile('blockade'); // a second blue tile changes nothing
+check('a second blue tile opens nothing more', lockedNow(), ['col-top', 'gyre', 'prism', 'two-ways']);
+solveTile('rot-top'); // green
+check('a green tile opens Gyre', lockedNow(), ['col-top', 'prism', 'two-ways']);
+check('the rings show which colours are still missing',
+  C.unlockNeeds(world.root, tileOf('prism')).map((n) => n.type + ':' + n.met), ['slide:true', 'swap:false', 'rotate:true']);
+check('touching Prism hints at the amber tiles that are not solved (Swap 3 and Two Ways)',
+  C.unlockHelpers(world.root, tileOf('prism')).map((p) => p.tileId).sort(), ['swap-3', 'two-ways']);
+solveTile('swap-3'); // amber
+check('an amber tile opens Two Ways and both colour tiles', lockedNow(), []);
+['gyre', 'two-ways', 'col-top', 'prism'].forEach(solveTile);
+check('every tile can be solved in the end', world.root.pieces.filter((p) => p.solvedOnce).length, top.cells.length);
 
 // Pressing C solves the whole level, and the top is not solved at the start.
 const level = C.loadLevel(DATA);

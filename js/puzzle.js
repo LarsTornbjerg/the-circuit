@@ -101,7 +101,23 @@ window.Circuit = window.Circuit || {};
         if (entry.lock !== undefined && !(Number.isInteger(entry.lock) && entry.lock > 0)) {
           throw new Error(where + ': tile "' + entry.id + '" has a lock that is not a whole number above 0');
         }
-        piece = { id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, turns: 0, row, col, lock: entry.lock || 0, opened: false, solvedOnce: false };
+        // `unlock: ['swap', 'rotate']` (optional, instead of `lock`): a colour lock. The tile opens
+        // once a solved tile of each listed type is in the same puzzle (see C.unlockNeeds).
+        // `counts: false` means this tile never counts towards another tile's colour lock.
+        let unlock = null;
+        if (entry.unlock !== undefined) {
+          const kinds = ['slide', 'swap', 'rotate'];
+          if (!Array.isArray(entry.unlock) || entry.unlock.length === 0 || !entry.unlock.every((t) => kinds.includes(t))) {
+            throw new Error(where + ': tile "' + entry.id + '" has an unlock that is not a list of slide, swap or rotate');
+          }
+          if (entry.lock !== undefined) throw new Error(where + ': tile "' + entry.id + '" has both a lock and an unlock');
+          unlock = entry.unlock.slice();
+        }
+        piece = {
+          id: index + 1, shape: null, tileId: entry.id, puzzle: inner, visited: false, turns: 0, row, col,
+          lock: unlock ? unlock.length : (entry.lock || 0), unlock, counts: entry.counts !== false, solvedType: null,
+          opened: false, solvedOnce: false,
+        };
       } else {
         if (!C.SHAPES[entry.piece]) throw new Error(where + ': unknown piece "' + entry.piece + '" at ' + key(row, col));
         const type = entry.type === undefined ? 'slide' : entry.type;
@@ -176,8 +192,43 @@ window.Circuit = window.Circuit || {};
   // How many more tiles must be solved before this locked tile opens (0 once it has).
   C.lockRemaining = function (puzzle, tile) {
     if (!C.isLocked(tile)) return 0;
+    if (tile.unlock) return C.unlockNeeds(puzzle, tile).filter((need) => !need.met).length;
     const solved = puzzle.pieces.filter((p) => p !== tile && p.puzzle && p.solvedOnce && !C.isLocked(p)).length;
     return Math.max(0, tile.lock - solved);
+  };
+
+  // Colour locks: one entry per type in the tile's `unlock` list, { type, met }. A need is met
+  // when another tile of the puzzle was solved in that type (the type it had when it was last
+  // solved) and is not locked itself. One solved tile fills one need, so a list with two swaps
+  // needs two solved swap tiles. A tile with `counts: false` and the tile itself never count.
+  C.unlockNeeds = function (puzzle, tile) {
+    if (!tile.unlock) return [];
+    const available = {};
+    puzzle.pieces.forEach((p) => {
+      if (p !== tile && p.puzzle && p.counts && p.solvedOnce && !C.isLocked(p) && p.solvedType) {
+        available[p.solvedType] = (available[p.solvedType] || 0) + 1;
+      }
+    });
+    const used = {};
+    return tile.unlock.map((type) => {
+      const n = used[type] || 0;
+      used[type] = n + 1;
+      return { type, met: (available[type] || 0) > n };
+    });
+  };
+
+  // The type a tile will have once it is solved, judged from its points: the one type they all
+  // share, or null when they are mixed (a colour tile).
+  C.tileKind = function (tile) {
+    const kinds = new Set(tile.puzzle.points.map((side) => tile.puzzle.pointTypes[side]));
+    return kinds.size === 1 ? [...kinds][0] : null;
+  };
+
+  // Tiles the player could solve to fill the colour lock's open needs: unsolved tiles that count
+  // and will have a type that is still needed. (Used for the hint when a locked tile is touched.)
+  C.unlockHelpers = function (puzzle, tile) {
+    const open = new Set(C.unlockNeeds(puzzle, tile).filter((need) => !need.met).map((need) => need.type));
+    return puzzle.pieces.filter((p) => p !== tile && p.puzzle && p.counts && !p.solvedOnce && open.has(C.tileKind(p)));
   };
 
   // Notes every tile that is solved right now, then opens every lock that has its count
@@ -189,7 +240,10 @@ window.Circuit = window.Circuit || {};
       again = false;
       // Inside the loop, so a tile that has just opened and is already solved counts too.
       puzzle.pieces.forEach((p) => {
-        if (p.puzzle && !C.isLocked(p) && C.tileState(p) === 'powered') p.solvedOnce = true;
+        if (p.puzzle && !C.isLocked(p) && C.tileState(p) === 'powered') {
+          p.solvedOnce = true;
+          p.solvedType = C.tileType(p) || 'slide'; // the colour it was solved in (for colour locks)
+        }
       });
       puzzle.pieces.forEach((p) => {
         if (C.isLocked(p) && C.lockRemaining(puzzle, p) === 0) {
