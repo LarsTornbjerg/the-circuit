@@ -514,11 +514,17 @@ body {
    sets its opacity as part of the zoom). */
 :is(#parent-bg, #parent-bg-far) {
   position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  left: 0;
+  top: 0;
+  /* Drawn and blurred at half size, then scaled up to fill the screen: it is only a soft blur
+     anyway, and a phone has a quarter of the pixels to redraw and blur on every frame of a
+     zoom (the camera moves this picture's viewBox each frame, see js/main.js). */
+  width: 50%;
+  height: 50%;
+  transform: scale(2);
+  transform-origin: 0 0;
   pointer-events: none;
-  filter: blur(12px);
+  filter: blur(6px);
   opacity: 0;
   z-index: -1; /* behind the board, title and indicator (a fixed element would paint over them) */
 }

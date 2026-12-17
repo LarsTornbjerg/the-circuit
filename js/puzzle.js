@@ -522,7 +522,32 @@ window.Circuit = window.Circuit || {};
   // all of the same type (a slide point can't connect to a swap point).
   // Each valid network also gets `type`: the type of the points it joins.
   // `joinedPoints` are the sides this puzzle's tile opens to one layer up.
+  //
+  // Solving is the most expensive thing the game does: a tile's wiring is the
+  // solution of its whole inside, so drawing one layer asks for every puzzle
+  // beneath it again and again. C.withSolveCache(fn) runs fn with an answer
+  // memory switched on: each puzzle is solved once while fn runs, and the memory
+  // is thrown away when fn ends. Nothing may change a puzzle's pieces inside fn
+  // (the drawing code only reads them). Outside it, every call solves afresh.
+  let solved = null; // puzzle -> its connections, only while a withSolveCache runs
+  C.withSolveCache = function (fn) {
+    if (solved) return fn(); // already inside one
+    solved = new Map();
+    try {
+      return fn();
+    } finally {
+      solved = null;
+    }
+  };
+
   C.getConnections = function (puzzle) {
+    if (!solved) return solveConnections(puzzle);
+    let answer = solved.get(puzzle);
+    if (!answer) solved.set(puzzle, (answer = solveConnections(puzzle)));
+    return answer;
+  };
+
+  function solveConnections(puzzle) {
     const valid = C.findNetworks(puzzle).filter((n) => {
       if (n.points.length < 2) return false;
       const types = new Set(n.points.map((side) => puzzle.pointTypes[side]));
@@ -543,7 +568,7 @@ window.Circuit = window.Circuit || {};
       liveWires,
       solved: valid.length > 0,
     };
-  };
+  }
 
   // A valid network as one line, walked from its point `from`: the pieces and
   // tiles in order, [{ piece, group, entry, exit }], with the sides the line
