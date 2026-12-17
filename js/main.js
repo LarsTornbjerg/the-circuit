@@ -103,18 +103,23 @@
       // that is lit now ripples and the tile that was just solved gets its cue.
       const before = snapshots.get(puzzle) || (cueTile ? { live: new Set(), signs: new Map() } : undefined);
       snapshots.delete(puzzle); // used once
-      game.view = C.createView(svg, puzzle, before ? { before, cueTile } : undefined);
-      C.setCamera(svg, C.boxOf(puzzle));
-      C.updateLocks(puzzle); // tiles solved while the player was away may open locks (drawn on the update below)
-      seen.add(puzzle);
-      showNames(puzzle);
-      showBackground(puzzle);
-      showInventory();
-      showTrophies(puzzle);
-      if (game.onShow) game.onShow();
+      // The board, the lock check, the background and the first update all ask for the same
+      // solutions: solve each puzzle once for all of them (see C.withSolveCache).
+      const connections = C.withSolveCache(() => {
+        game.view = C.createView(svg, puzzle, before ? { before, cueTile } : undefined);
+        C.setCamera(svg, C.boxOf(puzzle));
+        C.updateLocks(puzzle); // tiles solved while the player was away may open locks (drawn on the update below)
+        seen.add(puzzle);
+        showNames(puzzle);
+        showBackground(puzzle);
+        showInventory();
+        showTrophies(puzzle);
+        if (game.onShow) game.onShow();
+        return game.view.update();
+      });
       // Coming back from a sub-puzzle can finish this puzzle too (the tile
       // changed shape), so check for auto-return here as well as after moves.
-      checkReturn(game.view.update());
+      checkReturn(connections);
       game.view.openBoxes(); // linked boxes that have opened since last time
     },
 
@@ -308,7 +313,7 @@
     bg.el.innerHTML = '';
     bg.parent = parent;
     bg.tile = tile;
-    C.createView(bg.el, parent).update();
+    C.createView(bg.el, parent, { backdrop: true }).update();
     const own = bg.el.querySelector('[data-id="' + CSS.escape(String(tile.id)) + '"]');
     if (own) own.style.display = 'none';
     if (bg === near) gameEl.classList.add('bg-on');
@@ -326,9 +331,12 @@
   // wherever the board's camera is (`box`, in that background's units; the
   // tile's C.zoomBox when the zoom has ended), the background is scaled to match and
   // simply continues beyond the board's edges to fill the screen.
-  function placeBackground(bg, box) {
+  //   board - optional: the board's on-screen rectangle. A zoom measures it once and passes it
+  //           on every frame; asking the browser each frame, right after the camera moved,
+  //           would make it lay the page out again 60 times a second.
+  function placeBackground(bg, box, board) {
     if (!bg.tile) return;
-    const board = svg.getBoundingClientRect();
+    board = board || svg.getBoundingClientRect();
     if (!board.width) return;
     const cam = box || C.zoomBox(bg.tile);
     const scale = board.width / cam.w; // screen pixels per parent unit
@@ -553,31 +561,35 @@
     // neutral during the zoom, and game.show() then draws it in (Flow look).
     const left = snapshots.get(parent);
     const holdOutline = direction === 'out' && !(left && left.solved);
-    const outer = C.createView(svg, parent, { holdOutline });
-    const inner = C.createView(svg, innerPuzzle);
-    outer.update();
-    inner.update();
+    // Up to four views are built here in one go (the two layers and the two backgrounds), and
+    // they all need the same solutions: solve each puzzle once (see C.withSolveCache).
+    const { outer, inner, wide, close, fromParent } = C.withSolveCache(() => {
+      const outer = C.createView(svg, parent, { holdOutline });
+      const inner = C.createView(svg, innerPuzzle);
+      outer.update();
+      inner.update();
 
-    const fit = C.tileFit(tile); // inner is the tile's own puzzle
-    inner.root.setAttribute('transform', `translate(${fit.dx} ${fit.dy}) scale(${fit.scale})`);
+      const fit = C.tileFit(tile); // inner is the tile's own puzzle
+      inner.root.setAttribute('transform', `translate(${fit.dx} ${fit.dy}) scale(${fit.scale})`);
 
-    const wide = C.boxOf(parent);
-    const close = C.zoomBox(tile);
-    // The backgrounds are part of the zoom: they follow the camera and
-    // cross-fade. `near` (the parent, soft) is strongest with the tile on
-    // screen; `far` (the layer around the parent) with the parent on screen.
-    // A layer not seen yet gets none, so a reveal isn't spoiled.
-    near.el.style.transition = far.el.style.transition = 'none';
-    if (seen.has(parent)) buildBackground(near, parent, tile); else clearBackground(near);
-    const above = level.parentOf.get(parent);
-    let fromParent = null; // turns the parent's units into the layer above's
-    if (above && seen.has(above)) {
-      const parentTile = level.tileOf.get(parent);
-      buildBackground(far, above, parentTile);
-      fromParent = C.tileFit(parentTile);
-    } else {
-      clearBackground(far);
-    }
+      // The backgrounds are part of the zoom: they follow the camera and
+      // cross-fade. `near` (the parent, soft) is strongest with the tile on
+      // screen; `far` (the layer around the parent) with the parent on screen.
+      // A layer not seen yet gets none, so a reveal isn't spoiled.
+      near.el.style.transition = far.el.style.transition = 'none';
+      if (seen.has(parent)) buildBackground(near, parent, tile); else clearBackground(near);
+      const above = level.parentOf.get(parent);
+      let fromParent = null; // turns the parent's units into the layer above's
+      if (above && seen.has(above)) {
+        const parentTile = level.tileOf.get(parent);
+        buildBackground(far, above, parentTile);
+        fromParent = C.tileFit(parentTile);
+      } else {
+        clearBackground(far);
+      }
+      return { outer, inner, wide: C.boxOf(parent), close: C.zoomBox(tile), fromParent };
+    });
+    const boardRect = svg.getBoundingClientRect(); // measured once, not on every frame
     if (reveal && !C.look) { // (not in the Flow look: no circles)
       // A ring grows out from the tile that was just solved, across the new board.
       outer.ring(close.x + close.w / 2, close.y + close.h / 2, C.moveTypeOf(tile) || 'slide',
@@ -590,12 +602,12 @@
       const cam = C.cameraAt(wide, close, k);
       C.setCamera(svg, cam);
       if (near.tile) {
-        placeBackground(near, cam);
+        placeBackground(near, cam, boardRect);
         near.el.style.opacity = (BG_OPACITY * clamp(k)).toFixed(3);
       }
       if (fromParent) {
         const { scale, dx, dy } = fromParent;
-        placeBackground(far, { x: dx + cam.x * scale, y: dy + cam.y * scale, w: cam.w * scale, h: cam.h * scale });
+        placeBackground(far, { x: dx + cam.x * scale, y: dy + cam.y * scale, w: cam.w * scale, h: cam.h * scale }, boardRect);
         far.el.style.opacity = (BG_OPACITY * clamp(1 - k)).toFixed(3);
       }
       outer.root.style.opacity = clamp(1 - k);

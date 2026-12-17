@@ -83,4 +83,25 @@ check('dead ends are allowed', joined({
 check('the first puzzle of level 1 starts unsolved',
   C.getConnections(C.createPuzzle(require('./load-levels')[0].puzzle.cells[1].puzzle.cells[0].puzzle)).solved, false);
 
+// C.withSolveCache: inside it a puzzle is solved once; outside it every call solves afresh.
+{
+  const puzzle = C.createPuzzle({
+    points: ['top', 'bottom'],
+    cells: [0, 1, 2, 3, 4].map((row) => ({ at: [row, 2], piece: 'straight-v' })),
+  });
+  check('without the cache, every call solves afresh', C.getConnections(puzzle) === C.getConnections(puzzle), false);
+  const same = C.withSolveCache(() => C.getConnections(puzzle) === C.getConnections(puzzle));
+  check('inside the cache, a puzzle is solved once', same, true);
+  const nested = C.withSolveCache(() => {
+    const first = C.getConnections(puzzle);
+    C.withSolveCache(() => {}); // a cache inside a cache must not end the outer one
+    return C.getConnections(puzzle) === first;
+  });
+  check('a cache inside a cache keeps the outer answers', nested, true);
+  check('the answers are thrown away afterwards', C.getConnections(puzzle) === C.getConnections(puzzle), false);
+  let threw = false;
+  try { C.withSolveCache(() => { throw new Error('x'); }); } catch (e) { threw = true; }
+  check('an error inside the cache still switches it off', [threw, C.getConnections(puzzle) === C.getConnections(puzzle)], [true, false]);
+}
+
 finish();

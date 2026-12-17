@@ -555,6 +555,24 @@ window.Circuit = window.Circuit || {};
     });
   }
 
+  // A short text that changes whenever drawMiniContent would draw something different for
+  // this puzzle: where every piece sits and how it is wired, and for the tiles drawn as
+  // tiles (down to MINI_DEPTH) their state, type and own contents. Wiring already follows
+  // everything deeper, so a change anywhere inside shows up here. updateTile compares it
+  // with the last one and redraws the miniature only when it changed.
+  function miniKey(puzzle, depth) {
+    return puzzle.pieces.map((piece) => {
+      let key = piece.id + '@' + piece.row + ',' + piece.col + ':' + JSON.stringify(C.wiringOf(piece));
+      if (piece.box) key += piece.colour;
+      if (piece.puzzle && depth < MINI_DEPTH) {
+        const state = drawnState(piece);
+        key += '/' + state + '/' + C.moveTypeOf(piece);
+        if (state !== 'unvisited') key += '{' + miniKey(piece.puzzle, depth + 1) + '}';
+      }
+      return key;
+    }).join(';');
+  }
+
   // A tile inside a miniature: a base in its state's colour and, once it has
   // been visited, its own miniature one layer deeper.
   function drawMiniTile(tile, parent, depth) {
@@ -651,6 +669,65 @@ window.Circuit = window.Circuit || {};
     return g;
   }
 
+  // ---- The board's outline (Flow look) ----
+  // The outline's centre sits 1.5 outside the cells, with rounded corners of radius 17.5, and
+  // it is cut away for GAP_HALF either side of each connector (half of the connector's
+  // length, 24, plus the 8 of padding drawPoint leaves around it).
+  const OUT_R = 17.5;
+  const GAP_HALF = 20;
+
+  // The outline as a path that is open at every side in `sides`: it starts at the middle of the
+  // top, goes clockwise, and lifts the pen at each gap. With no gap at the top it closes.
+  function outlinePath(span, sides) {
+    const x0 = -1.5, y0 = -1.5, x1 = span + 1.5, y1 = span + 1.5, r = OUT_R, mid = span / 2;
+    const gap = (side) => (sides.includes(side) ? GAP_HALF : 0);
+    const arc = (x, y) => `A ${r} ${r} 0 0 1 ${x} ${y}`;
+    const top = gap('top');
+    // Each run is one unbroken stretch of the outline, written as "M x y L ...".
+    const runs = [`M ${mid + top} ${y0} L ${x1 - r} ${y0} ${arc(x1, y0 + r)} L ${x1} ${mid - gap('right')}`];
+    if (gap('right')) runs.push(`M ${x1} ${mid + GAP_HALF}`);
+    runs[runs.length - 1] += ` L ${x1} ${y1 - r} ${arc(x1 - r, y1)} L ${mid + gap('bottom')} ${y1}`;
+    if (gap('bottom')) runs.push(`M ${mid - GAP_HALF} ${y1}`);
+    runs[runs.length - 1] += ` L ${x0 + r} ${y1} ${arc(x0, y1 - r)} L ${x0} ${mid + gap('left')}`;
+    if (gap('left')) runs.push(`M ${x0} ${mid - GAP_HALF}`);
+    runs[runs.length - 1] += ` L ${x0} ${y0 + r} ${arc(x0 + r, y0)} L ${mid - top} ${y0}`;
+    if (top) return runs.join(' '); // a gap at the top: the first and last runs end apart
+    if (runs.length === 1) return runs[0] + ' Z'; // no gaps at all: a closed loop
+    // Gaps elsewhere but none at the top: the last run carries on into the first one, so the
+    // line is unbroken across the top middle (a Z would draw a stray line back to the last gap).
+    const last = runs.pop();
+    runs[0] = last + runs[0].replace(/^M [^L]*/, ' ');
+    return runs.join(' ');
+  }
+
+  // A clip (even-odd) that covers everything except the cuts at the connectors. Only the outline's
+  // draw-on animation uses it (sweepOutline), because it draws the whole outline and needs the
+  // same gaps; the resting outline has them built in.
+  function gapClipPath(span, sides) {
+    const big = span + 400;
+    let d = `M -200 -200 h ${big} v ${big} h ${-big} Z`;
+    sides.forEach((side) => {
+      const horizontal = side === 'top' || side === 'bottom';
+      const x = side === 'left' ? -1.5 : side === 'right' ? span + 1.5 : span / 2;
+      const y = side === 'top' ? -1.5 : side === 'bottom' ? span + 1.5 : span / 2;
+      const w = horizontal ? 2 * GAP_HALF : 20, h = horizontal ? 20 : 2 * GAP_HALF; // 20 deep: wider than the 5 thick line
+      d += ` M ${x - w / 2} ${y - h / 2} h ${w} v ${h} h ${-w} Z`;
+    });
+    return d;
+  }
+
+  // A blocked cell in the Flow look: the whole cell, with the board's rounded corner (radius 16,
+  // the inside of the outline) where it sits in a corner of the board.
+  function cornerCellPath(row, col, size) {
+    const last = size - 1, R = 16;
+    const x = col * CELL, y = row * CELL, X = x + CELL, Y = y + CELL;
+    const tl = row === 0 && col === 0 ? R : 0, tr = row === 0 && col === last ? R : 0;
+    const br = row === last && col === last ? R : 0, bl = row === last && col === 0 ? R : 0;
+    const arc = (r, px, py) => (r ? `A ${r} ${r} 0 0 1 ${px} ${py}` : '');
+    return `M ${x + tl} ${y} H ${X - tr} ${arc(tr, X, y + tr)} V ${Y - br} ${arc(br, X - br, Y)} ` +
+      `H ${x + bl} ${arc(bl, x, Y - bl)} V ${y + tl} ${arc(tl, x + tl, y)} Z`;
+  }
+
   function drawPoint(side, type, size, layer) {
     const mid = (size * CELL) / 2;
     const far = size * CELL;
@@ -679,7 +756,7 @@ window.Circuit = window.Circuit || {};
       const y = side === 'top' ? -OUT - THICK / 2 : side === 'bottom' ? far + OUT - THICK / 2 : mid - LONG / 2;
       // The padding is its own rectangle UNDER the pieces, so it never cuts the pieces' line.
       const PAD = 8; // the padding around the connector: the board's outline is cut away there
-      el('rect', { x: x - PAD, y: y - PAD, width: w + 2 * PAD, height: h + 2 * PAD, fill: 'black' }, layer.gapMask);
+      // (the gap in the board's outline: see outlinePath, which uses the same sizes)
       el('rect', { class: 'point-pad', x, y, width: w, height: h }, g);
       s.x = x; s.y = y; s.w = w; s.h = h; // where its ring is drawn
     } else {
@@ -1045,6 +1122,12 @@ window.Circuit = window.Circuit || {};
   //     holdOutline - Flow look, the layer shown while zooming out: leave the board's
   //               outline neutral, so the draw-on animation can run once the camera is there
   C.createView = function (svg, puzzle, options) {
+    return C.withSolveCache(() => buildView(svg, puzzle, options));
+  };
+
+  //     backdrop - the view is a blurred background: tiles skip their miniatures and wires
+  function buildView(svg, puzzle, options) {
+    const backdrop = !!(options && options.backdrop);
     // The goal layer (see C.newTrophies) shows its connectors and connections in
     // one colour of their own (violet), whatever their type. Only a look.
     const shownType = (type) => (puzzle.goal && type ? 'goal' : type);
@@ -1054,19 +1137,18 @@ window.Circuit = window.Circuit || {};
     // Flow look: the outline (3 wide) sits just outside the cells, its inner edge
     // exactly on the cells' edge, so pieces fit inside it without overlapping.
     const bo = flow() ? -1.5 : -4;
-    el('rect', { class: 'board', x: bo, y: bo, width: span - 2 * bo, height: span - 2 * bo, rx: 10 }, root);
+    if (flow()) {
+      // The outline is a path that already has a gap at each connector (see outlinePath), so
+      // nothing has to be cut away while it is drawn: masks and clips are slow on a phone,
+      // and a zoom redraws the board on every frame.
+      el('path', { class: 'board', d: outlinePath(span, puzzle.points) }, root);
+    } else {
+      el('rect', { class: 'board', x: bo, y: bo, width: span - 2 * bo, height: span - 2 * bo, rx: 10 }, root);
+    }
 
     // Flow look: the board's colour is its own rect under the cells; the outline (drawn over the cells) has no fill
     if (flow()) el('rect', { class: 'board-fill', x: 0, y: 0, width: span, height: span, rx: 16 }, root);
     const cellLayer = el('g', { class: 'cells' }, root);
-    if (flow()) {
-      // Flow look: cells are clipped to the outline's rounded inside, so a blocked cell in a
-      // corner doesn't poke out of the rounded corner.
-      const clipId = 'clip-' + Math.random().toString(36).slice(2);
-      const clip = el('clipPath', { id: clipId }, root);
-      el('rect', { x: 0, y: 0, width: span, height: span, rx: 16 }, clip);
-      cellLayer.setAttribute('clip-path', 'url(#' + clipId + ')');
-    }
     if (flow()) {
       // Flow look: free cells are not drawn as squares; thin rounded grid lines
       // run between them instead (blocked cells are still filled in).
@@ -1079,6 +1161,11 @@ window.Circuit = window.Circuit || {};
       for (let col = 0; col < puzzle.size; col++) {
         const blocked = C.isBlocked(puzzle, row, col);
         if (flow() && !blocked) continue;
+        if (flow()) {
+          // a blocked cell in a corner follows the board's rounded corner
+          el('path', { class: 'cell blocked', d: cornerCellPath(row, col, puzzle.size) }, cellLayer);
+          continue;
+        }
         el('rect', {
           class: blocked ? 'cell blocked' : 'cell',
           // Flow look: a blocked cell is the whole cell, filled in the outline's colour
@@ -1089,20 +1176,7 @@ window.Circuit = window.Circuit || {};
     }
 
     if (flow()) root.appendChild(root.querySelector('.board')); // the outline covers the cells' edge (cells are clipped 1 under it)
-    // Flow look: a mask that is white everywhere except the padding around each connector.
-    // The board's outline (and its draw-on, see sweepOutline) is drawn through it, so the gaps
-    // show whatever is behind the board.
-    let gapMask = null;
-    if (flow()) {
-      const id = 'gaps-' + Math.random().toString(36).slice(2);
-      const mask = el('mask', { id, maskUnits: 'userSpaceOnUse', x: -200, y: -200, width: span + 400, height: span + 400 }, root);
-      el('rect', { x: -200, y: -200, width: span + 400, height: span + 400, fill: 'white' }, mask);
-      gapMask = mask;
-      root.querySelector('.board').setAttribute('mask', 'url(#' + id + ')');
-      root.maskUrl = 'url(#' + id + ')';
-    }
     const pointLayer = el('g', { class: 'points' }, root);
-    pointLayer.gapMask = gapMask;
     const pointNodes = new Map();
     puzzle.points.forEach((side) => pointNodes.set(side, drawPoint(side, shownType(puzzle.pointTypes[side]), puzzle.size, pointLayer)));
 
@@ -1212,7 +1286,16 @@ window.Circuit = window.Circuit || {};
         }
       }
       // Old art: unvisited tiles keep their "?" and show no miniature (see style.css).
-      if (state !== 'unvisited') drawMiniContent(tile.puzzle, node.mini, 1);
+      // A blurred backdrop (js/main.js) hides miniatures and wires (style.css), so it never builds them.
+      if (backdrop) return;
+      // (Only when something inside changed: a move in one tile leaves the others' miniatures alone.)
+      if (state !== 'unvisited') {
+        const key = miniKey(tile.puzzle, 1);
+        if (node.miniKey !== key) {
+          node.miniKey = key;
+          drawMiniContent(tile.puzzle, node.mini, 1);
+        }
+      }
       node.wires.innerHTML = '';
       C.wiringOf(tile).forEach((sides, group) => {
         const wire = drawWire(tile, group, sides, node.wires, node.melted);
@@ -1274,7 +1357,10 @@ window.Circuit = window.Circuit || {};
         `A ${r} ${r} 0 0 1 ${x1 - r} ${y1} L ${x0 + r} ${y1} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} ` +
         `L ${x0} ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
       const starts = [...new Set(sides)].slice(0, 2); // the first two connected points
-      const wrap = el('g', { mask: root.maskUrl }, root); // cut by the same gaps as the board's outline
+      // cut by the same gaps as the board's outline (a clip made just for this animation)
+      const clipId = 'gaps-' + Math.random().toString(36).slice(2);
+      const wrap = el('g', { 'clip-path': 'url(#' + clipId + ')' }, root);
+      el('path', { 'clip-rule': 'evenodd', d: gapClipPath(span, puzzle.points) }, el('clipPath', { id: clipId }, wrap));
       const g = el('g', { class: 'board-draw' }, wrap);
       const paths = [];
       starts.forEach((side) => {
@@ -1417,7 +1503,13 @@ window.Circuit = window.Circuit || {};
       // Returns the current connections.
       //   hint - optional: { breaks: [{ row, col }] }, the cells a move just
       //          left, so a connection that broke drains away from there
+      // Runs with the solver's answer memory on (C.withSolveCache), so the tiles'
+      // insides are solved once for the whole redraw instead of once per question.
       update(hint) {
+        return C.withSolveCache(() => api.redraw(hint));
+      },
+
+      redraw(hint) {
         const calm = reducedMotion();
         const connections = C.getConnections(puzzle);
         const live = connections.liveWires; // "pieceId:group" -> type
@@ -1643,8 +1735,10 @@ window.Circuit = window.Circuit || {};
         }
         if (connections.solved && connections.valid[0]) setType(root, 'net', shownType(connections.valid[0].type)); // the board outline takes its colour (Flow look)
         if (!boardShown) {
-          root.getBoundingClientRect(); // makes the browser apply the colour before the fade is switched back on
-          root.classList.remove('instant');
+          // The colour is applied with the fade off; the fade comes back two frames later. (Forcing
+          // the browser to lay out the page here instead cost a full layout for every view built,
+          // and a zoom builds several.)
+          requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('instant')));
           boardShown = true;
         }
         lastLive = nowLive;
@@ -1970,5 +2064,5 @@ window.Circuit = window.Circuit || {};
     };
     const view = api;
     return api;
-  };
+  }
 })(window.Circuit);
