@@ -69,7 +69,8 @@
     // that it carries on exactly where the player left that set.
     play(set) {
       if (game.puzzle) sets.get(game.level.set).puzzle = game.puzzle; // remember where we were
-      if (!sets.has(set)) {
+      const fresh = !sets.has(set); // the first time this set is opened
+      if (fresh) {
         const data = C.LEVELS.find((l) => l.set === set);
         if (!data) throw new Error('No level for the level set "' + set + '"');
         const loaded = C.loadLevel(data);
@@ -85,6 +86,7 @@
       trophyRow.hidden = !level.root.goal;
       gameEl.classList.toggle('with-trophies', !!level.root.goal);
       game.lastZoom = null;
+      if (fresh) warmUp(level, record.puzzle);
       // The look of this level: 'flow-light' or 'flow-juice' (milestone 20), or
       // none for today's art. render.js reads C.look, style.css reads data-look.
       C.look = level.look || null;
@@ -294,6 +296,41 @@
     if (slot && level.focus && !game.inMenu) game.focusOn(+slot.dataset.slot);
   });
   game.inventoryEl = inventoryEl; // input reads the slots from here
+
+  // Warm-up: the first zoom out is the slowest, because the browser runs the drawing code and
+  // matches the stylesheet against these shapes for the first time right then. So when a level
+  // is opened for the first time, the layers a first zoom out will need (every puzzle above the
+  // starting one, as a board and as a blurred background) are drawn once, off screen, in the
+  // browser's idle time, one per slice, and thrown away. Nothing of the game changes: the
+  // views are never shown, and the one thing drawing touches in the data (`shownMet`, which
+  // tells a lock's rings apart from the ones that have just filled) is put back as it was.
+  function warmUp(warmLevel, start) {
+    const jobs = [];
+    for (let p = warmLevel.parentOf.get(start); p; p = warmLevel.parentOf.get(p)) {
+      jobs.push([p, false], [p, true]);
+    }
+    if (!jobs.length) return;
+    const idle = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 3000 }) : (f) => setTimeout(f, 400);
+    const stage = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); // in the page, so styles apply, but out of sight
+    Object.assign(stage.style, { position: 'fixed', left: '-9999px', top: '0', width: '300px', height: '300px', visibility: 'hidden', pointerEvents: 'none' });
+    stage.setAttribute('aria-hidden', 'true');
+    const next = () => {
+      if (level !== warmLevel) { stage.remove(); return; } // another level was opened: no point
+      if (game.busy || game.inMenu) { idle(next); return; } // never in the way of a zoom
+      const job = jobs.shift();
+      if (!job) { stage.remove(); return; }
+      const [puzzle, backdrop] = job;
+      const met = puzzle.pieces.map((piece) => piece.shownMet);
+      stage.innerHTML = '';
+      document.body.appendChild(stage);
+      C.withSolveCache(() => C.createView(stage, puzzle, backdrop ? { backdrop: true } : undefined).update());
+      stage.getBoundingClientRect(); // lets the browser work out the styles now
+      puzzle.pieces.forEach((piece, i) => { piece.shownMet = met[i]; });
+      stage.innerHTML = '';
+      idle(next);
+    };
+    idle(next);
+  }
 
   // The parent puzzle (the layer this one is nested in) as an abstract, soft
   // background behind the board: only blurred, faint shapes of its pieces and
