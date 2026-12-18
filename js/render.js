@@ -461,10 +461,12 @@ window.Circuit = window.Circuit || {};
   // The miniature: the sub-puzzle's grid shrunk to fit inside the tile frame.
   // It is drawn in the sub-puzzle's own units (one cell = CELL) inside a
   // scaled group, and redrawn on every update by drawMiniContent.
-  function drawMini(puzzle, parent) {
+  //   ox, oy - optional: the cell's corner, when the miniature is drawn straight into a
+  //            miniature (Flow look) instead of into a group placed on the cell
+  function drawMini(puzzle, parent, ox = 0, oy = 0) {
     const span = puzzle.size * CELL;
     const fit = flow() ? flowTileFit(puzzle, 0, 0) : C.fitInto({ x: 0, y: 0, w: span, h: span }, TILE_FRAME);
-    const g = el('g', { class: 'tile-mini', transform: `translate(${fit.dx} ${fit.dy}) scale(${fit.scale})` }, parent);
+    const g = el('g', { class: 'tile-mini', transform: `translate(${fit.dx + ox} ${fit.dy + oy}) scale(${fit.scale})` }, parent);
     return el('g', { class: 'mini-content' }, g);
   }
 
@@ -476,17 +478,17 @@ window.Circuit = window.Circuit || {};
   // A blocked cell in a Flow miniature: the whole cell, rounded only where it is a
   // corner of the board.
   const MINI_CORNER = 30;
-  function miniBlocked(puzzle, row, col, parent) {
+  function miniBlockedD(puzzle, row, col) {
     const last = puzzle.size - 1;
     const x = col * CELL, y = row * CELL, X = x + CELL, Y = y + CELL;
     const r = (isCorner) => (isCorner ? MINI_CORNER : 0);
     const tl = r(row === 0 && col === 0), tr = r(row === 0 && col === last);
     const br = r(row === last && col === last), bl = r(row === last && col === 0);
-    el('path', {
-      class: 'mini-blocked',
-      d: `M ${x + tl} ${y} L ${X - tr} ${y} Q ${X} ${y} ${X} ${y + tr} L ${X} ${Y - br} Q ${X} ${Y} ${X - br} ${Y} ` +
-        `L ${x + bl} ${Y} Q ${x} ${Y} ${x} ${Y - bl} L ${x} ${y + tl} Q ${x} ${y} ${x + tl} ${y} Z`,
-    }, parent);
+    return `M ${x + tl} ${y} L ${X - tr} ${y} Q ${X} ${y} ${X} ${y + tr} L ${X} ${Y - br} Q ${X} ${Y} ${X - br} ${Y} ` +
+      `L ${x + bl} ${Y} Q ${x} ${Y} ${x} ${Y - bl} L ${x} ${y + tl} Q ${x} ${y} ${x + tl} ${y} Z`;
+  }
+  function miniBlocked(puzzle, row, col, parent) {
+    el('path', { class: 'mini-blocked', d: miniBlockedD(puzzle, row, col) }, parent);
   }
 
   // true: Flow miniatures also draw the grid and the outlines of the pieces and tiles
@@ -503,8 +505,9 @@ window.Circuit = window.Circuit || {};
   function drawMiniContent(puzzle, parent, depth) {
     parent.innerHTML = '';
     parent.setAttribute('class', 'mini-content mini-depth-' + depth);
-    const holdsTiles = puzzle.pieces.some((p) => p.puzzle);
     const outlines = MINI_OUTLINES && flow() && depth === 1;
+    if (flow() && !outlines) return drawMiniFlow(puzzle, parent, depth);
+    const holdsTiles = puzzle.pieces.some((p) => p.puzzle);
     if (outlines) {
       for (let i = 1; i < puzzle.size; i++) {
         el('line', { class: 'mini-grid', x1: i * CELL, y1: 0, x2: i * CELL, y2: puzzle.size * CELL }, parent);
@@ -555,6 +558,51 @@ window.Circuit = window.Circuit || {};
     });
   }
 
+  // The Flow look's miniature, drawn with as few elements as it can: a layer 3 board has
+  // hundreds of lines and connectors in its tiles' miniatures, and the browser paints every
+  // element again on every frame of a zoom. So all the blocked cells are ONE path, all the
+  // unused connectors ONE path, and all the lines of one kind (lit in a type's colour, or
+  // not) ONE path; every cell's offset is written into the coordinates, with no group per
+  // piece. Looks the same (the classes are the ones style.css already styles); the lines
+  // of one kind are now one shape, so where two meet they no longer paint a darker tick.
+  function drawMiniFlow(puzzle, parent, depth) {
+    const blocked = [];
+    const pads = [];
+    const traces = new Map(); // class -> path pieces
+    const tiles = []; // the tiles that show a miniature of their own
+    for (let row = 0; row < puzzle.size; row++) {
+      for (let col = 0; col < puzzle.size; col++) {
+        if (C.isBlocked(puzzle, row, col)) blocked.push(miniBlockedD(puzzle, row, col));
+      }
+    }
+    const live = C.getConnections(puzzle).liveWires; // "pieceId:group" -> type
+    puzzle.pieces.forEach((piece) => {
+      const ox = piece.col * CELL, oy = piece.row * CELL;
+      const joins = joinsOf(puzzle, piece);
+      if (piece.puzzle && depth < MINI_DEPTH) {
+        if (depth === 1) pads.push(...tilePadRects(piece).map((r) => `M ${ox + r.x} ${oy + r.y} h ${r.w} v ${r.h} h ${-r.w} Z`));
+        if (drawnState(piece) !== 'unvisited') tiles.push({ piece, ox, oy });
+      }
+      if (piece.box) el('rect', { class: 'mini-box move-' + piece.colour + (piece.shape ? '' : ' closed'), x: ox + 14, y: oy + 14, width: CELL - 28, height: CELL - 28, rx: 12 }, parent);
+      // One wire group is one path (a corner bends), running to the cell's edge only where it is joined
+      C.wiringOf(piece).forEach((sides, group) => {
+        const type = live.get(piece.id + ':' + group); // undefined when not lit
+        const cls = type ? 'mini-trace lit net-' + type : 'mini-trace';
+        if (!traces.has(cls)) traces.set(cls, []);
+        traces.get(cls).push(flowPath(sides, (side) => (joins.melted.includes(side) ? 0 : GRID_HALF), (x, y) => `${ox + x} ${oy + y}`));
+      });
+    });
+    if (blocked.length) el('path', { class: 'mini-blocked', d: blocked.join(' ') }, parent);
+    if (pads.length) el('path', { class: 'mini-pad', d: pads.join(' ') }, parent);
+    // the miniatures of the tiles inside this one (a tile's own puzzle, one layer deeper)
+    tiles.forEach(({ piece, ox, oy }) => {
+      const inner = drawMini(piece.puzzle, parent, ox, oy);
+      inner.parentNode.classList.add('mini-inner'); // dimmed: the wire on top is what counts
+      drawMiniContent(piece.puzzle, inner, depth + 1);
+    });
+    traces.forEach((d, cls) => el('path', { class: cls, d: d.join(' ') }, parent));
+  }
+
   // A short text that changes whenever drawMiniContent would draw something different for
   // this puzzle: where every piece sits and how it is wired, and for the tiles drawn as
   // tiles (down to MINI_DEPTH) their state, type and own contents. Wiring already follows
@@ -592,13 +640,20 @@ window.Circuit = window.Circuit || {};
   // Flow look: each point of a tile that is not open right now is a small
   // connector on the tile's outline. classOf(side) names each one's class.
   function drawTilePads(tile, parent, classOf) {
+    tilePadRects(tile).forEach((r) => {
+      el('rect', { class: classOf(r.side), x: r.x, y: r.y, width: r.w, height: r.h }, parent);
+    });
+  }
+
+  // Where those connectors sit inside the tile's cell: [{ side, x, y, w, h }]
+  function tilePadRects(tile) {
     const open = C.openingsOf(tile);
-    tile.puzzle.points.filter((side) => !open.includes(side)).forEach((side) => {
+    return tile.puzzle.points.filter((side) => !open.includes(side)).map((side) => {
       const D = 8, W = LINE_W; // depth into the tile and width of the connector (as wide as the tile's line)
       const x = side === 'left' ? GRID_HALF : side === 'right' ? CELL - GRID_HALF - D : MID - W / 2;
       const y = side === 'top' ? GRID_HALF : side === 'bottom' ? CELL - GRID_HALF - D : MID - W / 2;
       const horizontal = side === 'top' || side === 'bottom';
-      el('rect', { class: classOf(side), x, y, width: horizontal ? W : D, height: horizontal ? D : W }, parent);
+      return { side, x, y, w: horizontal ? W : D, h: horizontal ? D : W };
     });
   }
 
